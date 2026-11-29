@@ -690,6 +690,150 @@
         }
       }
     },
+    "fieldCurrencyFooter" : {
+      "comment" : "Shown below the default currency of a monetary custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-letter currency code, such as EUR. Leave it empty to use your region’s currency."
+          }
+        }
+      }
+    },
+    "fieldCurrencyHeader" : {
+      "comment" : "Section header for the default currency of a monetary custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default currency"
+          }
+        }
+      }
+    },
+    "fieldCurrencyPlaceholder" : {
+      "comment" : "Placeholder of the currency text field when a monetary custom field has no default currency",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
+    "fieldDeleteConfirmationMessage" : {
+      "comment" : "Confirmation message before deleting a custom field. The argument is the name of the field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This permanently deletes “%@” and its values in all documents."
+          }
+        }
+      }
+    },
+    "fieldDeleteConfirmationTitle" : {
+      "comment" : "Title and button of the confirmation before deleting a custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete custom field"
+          }
+        }
+      }
+    },
+    "fieldName" : {
+      "comment" : "Label of the text field for the name of a custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "fieldOptionAdd" : {
+      "comment" : "Button that adds an option to a select custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add option"
+          }
+        }
+      }
+    },
+    "fieldOptionPlaceholder" : {
+      "comment" : "Placeholder of the text field for one option of a select custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option"
+          }
+        }
+      }
+    },
+    "fieldOptionsFooter" : {
+      "comment" : "Shown below the options of a select custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least one option is required, and every option needs a name."
+          }
+        }
+      }
+    },
+    "fieldOptionsHeader" : {
+      "comment" : "Section header for the options of a select custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options"
+          }
+        }
+      }
+    },
+    "fieldType" : {
+      "comment" : "Label of the data type of a custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        }
+      }
+    },
+    "fieldTypeFooter" : {
+      "comment" : "Shown below the type picker when creating a custom field",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The type can’t be changed once the field has been created."
+          }
+        }
+      }
+    },
     "filterAbandonButtonLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2439,6 +2583,78 @@
         }
       }
     },
+    "typeBoolean" : {
+      "comment" : "Custom field data type: boolean",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes/No"
+          }
+        }
+      }
+    },
+    "typeDate" : {
+      "comment" : "Custom field data type",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date"
+          }
+        }
+      }
+    },
+    "typeDocumentLink" : {
+      "comment" : "Custom field data type: links to other documents",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document link"
+          }
+        }
+      }
+    },
+    "typeFloat" : {
+      "comment" : "Custom field data type: decimal number",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number"
+          }
+        }
+      }
+    },
+    "typeInteger" : {
+      "comment" : "Custom field data type: whole number",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integer"
+          }
+        }
+      }
+    },
+    "typeLongText" : {
+      "comment" : "Custom field data type: multiple lines of text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long text"
+          }
+        }
+      }
+    },
     "typeMismatch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2488,6 +2704,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunucu tarafından döndürülen **`%@`** değeri, bu özel alanın veri türü olan **`%@`** ile çözümlenemedi. Bu, dahili bir veri tutarsızlığı olabilir. "
+          }
+        }
+      }
+    },
+    "typeMonetary" : {
+      "comment" : "Custom field data type: amount of money",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monetary"
+          }
+        }
+      }
+    },
+    "typeSelect" : {
+      "comment" : "Custom field data type: one of several options",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select"
+          }
+        }
+      }
+    },
+    "typeString" : {
+      "comment" : "Custom field data type: single line of text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "typeUrl" : {
+      "comment" : "Custom field data type",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
           }
         }
       }
