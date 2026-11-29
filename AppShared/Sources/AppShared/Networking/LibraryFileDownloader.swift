@@ -134,6 +134,8 @@ public final class LibraryFileDownloader {
   /// Servers with a task filed since their last refill. Refilled together
   /// once the events queued behind the first are handled.
   @ObservationIgnored private var needsRefill: Set<UUID> = []
+  /// The tasks cancelled without a refill, until their completion arrives.
+  @ObservationIgnored private var calledOff: Set<Int> = []
   /// Set once a test shut the session down: refills then queue nothing.
   @ObservationIgnored private var isInvalidated = false
 
@@ -241,11 +243,13 @@ public final class LibraryFileDownloader {
   /// the server's files runs after them; a completion that arrives later
   /// finds the server no longer wants the file and drops it.
   public func cancel(serverID: UUID) async {
-    await withCheckedContinuation { events.yield(.cancel(serverID, $0)) }
+    await withCheckedContinuation { events.yield(.cancel(serverID, refilling: true, $0)) }
   }
 
+  /// Call off every server's downloads, without a refill: the files are not
+  /// wanted now. The next pass queues them again.
   public func cancelAll() async {
-    await withCheckedContinuation { events.yield(.cancel(nil, $0)) }
+    await withCheckedContinuation { events.yield(.cancel(nil, refilling: false, $0)) }
   }
 
   /// Call iOS's handler now, if there is one.
@@ -300,7 +304,7 @@ public final class LibraryFileDownloader {
     case refill(UUID, CheckedContinuation<RefillOutcome, any Error>)
     case queueNow(UUID, Set<UInt>, CheckedContinuation<RefillOutcome, any Error>)
     /// `nil` calls off every server's.
-    case cancel(UUID?, CheckedContinuation<Void, Never>)
+    case cancel(UUID?, refilling: Bool, CheckedContinuation<Void, Never>)
     /// Refill the servers in ``needsRefill``.
     case refillFiled
     /// iOS delivered every event it relaunched the app for.
@@ -339,10 +343,15 @@ public final class LibraryFileDownloader {
       } catch {
         reply.resume(throwing: error)
       }
-    case .cancel(let serverID, let reply):
+    case .cancel(let serverID, let refilling, let reply):
       for (identifier, entry) in tasks where serverID == nil || entry.id.key.serverID == serverID {
         entry.task.cancel()
         tasks[identifier] = nil
+        if !refilling { calledOff.insert(identifier) }
+      }
+      if !refilling {
+        // One already owed to a download that just ended.
+        needsRefill = needsRefill.filter { serverID != nil && $0 != serverID }
       }
       publish()
       reply.resume()
@@ -364,6 +373,11 @@ public final class LibraryFileDownloader {
   private func file(task: Int, id: TaskID, size: Int64?, error: (any Error)?) async {
     tasks[task] = nil
     publish()
+    if calledOff.remove(task) != nil {
+      // One that still made it into the store is dropped with the rest.
+      if size != nil { try? store.delete(id.key) }
+      return
+    }
     let serverID = id.key.serverID
     if let size {
       if await isWanted(id) {
