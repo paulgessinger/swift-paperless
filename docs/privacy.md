@@ -12,7 +12,7 @@ that server, or for trusting whoever runs it.
 
 ## Anonymous usage statistics
 
-From version 1.11, you can choose to share anonymous usage statistics. This is
+From version 1.12, you can choose to share anonymous usage statistics. This is
 off unless you turn it on, and you can change it at any time in
 **Settings → Anonymous usage**. The reports contain no documents, no server
 address and no identifier, and the server keeps only totals. What is sent, and
