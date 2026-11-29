@@ -220,7 +220,9 @@ struct ContentFillTests {
     #expect(await kept)
   }
 
-  @Test("A library text pass seeds the rows first, then fetches every text and only kept files")
+  @Test(
+    "A library text pass seeds the rows, then fetches every text and the details, and only kept files"
+  )
   func libraryTextPass() async throws {
     let lease = await StubDownloadURLProtocol.lease()
     defer { lease.release() }
@@ -247,6 +249,9 @@ struct ContentFillTests {
     await harness.store.fillIfEnabled(phases: phases)
 
     #expect(await requests.batches == [[5, 4, 3, 2, 1]])
+    #expect(
+      try await harness.database.documentIDsNeedingFileMetadataFetch(serverID: harness.serverID)
+        .isEmpty)
     try await waitUntil(
       { StubDownloadURLProtocol.requests.count == 2 }, "the kept files were never requested")
     #expect(

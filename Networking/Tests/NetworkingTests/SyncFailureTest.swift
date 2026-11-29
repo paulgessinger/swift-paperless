@@ -8,6 +8,7 @@
 //
 
 import Common
+import DataModel
 import Foundation
 import Testing
 import os
@@ -131,10 +132,14 @@ import os
     #expect(SyncFailureClass.degraded.readFallbackLogLevel == .default)
   }
 
-  @Test("only the fills are Entire-library-only; the files also serve the kept documents")
-  func entireLibraryOnlySites() {
-    #expect(
-      Set(SyncFailureSite.allCases.filter(\.isEntireLibraryOnly)) == [.libraryFill, .detailFill])
+  @Test("a mode hides the failures of the fills it doesn't run")
+  func hiddenSites() {
+    func hidden(in mode: OfflineBrowsingMode) -> Set<SyncFailureSite> {
+      Set(SyncFailureSite.allCases.filter { !$0.isShown(in: mode) })
+    }
+    #expect(hidden(in: .recentlyBrowsed) == [.libraryFill, .detailFill])
+    #expect(hidden(in: .libraryText) == [.libraryFill])
+    #expect(hidden(in: .entireLibrary).isEmpty)
   }
 
   // MARK: - Ledger

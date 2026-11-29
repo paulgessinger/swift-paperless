@@ -226,8 +226,8 @@ struct SyncPlanTests {
   func phasesOfEveryMode() {
     let planned: [OfflineBrowsingMode: SyncPhases] = [
       .recentlyBrowsed: [.elements, .reconcile, .seed, .keptContents, .keptFiles],
-      .libraryText: [.elements, .reconcile, .seed, .libraryContents, .keptFiles],
-      .entireLibrary: [.elements, .reconcile, .fill, .libraryContents, .libraryFiles],
+      .libraryText: [.elements, .reconcile, .seed, .libraryContents, .details, .keptFiles],
+      .entireLibrary: [.elements, .reconcile, .fill, .libraryContents, .details, .libraryFiles],
     ]
     for mode in OfflineBrowsingMode.allCases {
       for optIn in [false, true] {
@@ -327,7 +327,7 @@ struct SyncPhasesTests {
   func orderedIsCanonical() {
     #expect(
       SyncPhases(SyncPhase.allCases.reversed()).ordered == [
-        .elements, .reconcile, .seed, .fill, .keptContents, .libraryContents, .keptFiles,
+        .elements, .reconcile, .seed, .fill, .keptContents, .libraryContents, .details, .keptFiles,
         .libraryFiles,
       ])
     #expect(SyncPhases([.keptFiles, .elements]).ordered == [.elements, .keptFiles])

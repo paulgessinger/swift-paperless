@@ -109,9 +109,7 @@ public struct OfflineSyncView: View {
 
         // Empty renders nothing.
         SyncFailuresSection(
-          failures: store.syncFailures.filter {
-            mode == .entireLibrary || !$0.site.isEntireLibraryOnly
-          })
+          failures: store.syncFailures.filter { $0.site.isShown(in: mode) })
 
         problemsSection
         transferSection
@@ -387,7 +385,8 @@ public struct OfflineSyncView: View {
     } else {
       let keepsAny =
         !store.keptOfflineViewIDs.isEmpty || !store.keptOfflineDocumentIDs.isEmpty
-      if keepsAny || mode.keepsLibraryContents { stages.insert(.contentFill) }
+      if mode == .libraryText { stages.formUnion([.contentFill, .detailFill]) }
+      if keepsAny { stages.insert(.contentFill) }
       if keepsAny { stages.insert(.fileDownload) }
     }
     return stages.union(store.syncActivities.map(\.stage))

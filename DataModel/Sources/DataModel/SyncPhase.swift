@@ -19,8 +19,7 @@ public enum SyncPhase: Int, Sendable, Equatable, CaseIterable, Comparable {
   /// delta keeps it complete afterwards. A no-op once that list has been
   /// paged to the end.
   case seed
-  /// The proactive *Entire library* fill: every query's pages, then the
-  /// per-document details.
+  /// The proactive *Entire library* fill: every query's pages.
   case fill
   /// The full text of the documents kept offline. Needs their rows, like every
   /// phase below. Texts come before files: they are small, so a pass that is
@@ -28,6 +27,9 @@ public enum SyncPhase: Int, Sendable, Equatable, CaseIterable, Comparable {
   case keptContents
   /// The full text of every document, the kept ones included.
   case libraryContents
+  /// Every document's notes and file metadata: small, but about a request per
+  /// document, so after the batched texts.
+  case details
   /// The archive PDF and thumbnail of the documents kept offline, queued on the
   /// background session.
   case keptFiles
@@ -59,9 +61,10 @@ public struct SyncPhases: Sendable, Equatable, ExpressibleByArrayLiteral {
   /// the server's offline mode or how expensive the link is.
   public static let cheap: Self = [.elements, .reconcile]
 
-  /// The cheap phases plus the proactive fill, every document's text and every file.
+  /// The cheap phases plus the proactive fill, every document's text and
+  /// details, and every file.
   public static let full: Self = [
-    .elements, .reconcile, .fill, .libraryContents, .libraryFiles,
+    .elements, .reconcile, .fill, .libraryContents, .details, .libraryFiles,
   ]
 
   /// No network work at all — an uncredentialed server.

@@ -32,12 +32,6 @@ import os
 /// Policy for the proactive per-document detail fill. Non-generic for the same
 /// reason as ``LibraryCoverage``.
 enum DetailFillPolicy {
-  /// How many documents the detail fill gets through between re-reads of the
-  /// server's offline browsing mode, to notice a downgrade mid-pass. Not per
-  /// document: the `server` row's accessors block, and this loop runs over the
-  /// whole library.
-  static let downgradeCheckStride = 32
-
   /// How many detail requests the fill keeps in flight, as many as the
   /// library file downloads.
   static let concurrency = 8
@@ -213,14 +207,14 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// there. Throws when the fill fails or is cancelled.
   func seedLibrary(progress: SyncProgressReporter?) async throws
 
-  /// Proactive per-document detail fill (*Entire library*): give every
+  /// Proactive per-document detail fill: give every
   /// cached document its notes and file-metadata so it's fully renderable
   /// offline even if never opened. Zero-note documents are seeded from the
   /// list payload's notes *count* for free (no request); only documents that
   /// actually have notes, and versions whose `/metadata/` isn't cached, cost a
   /// request. Driven off what's still missing, so it resumes rather than
   /// restarts; uncapped, reporting progress, stopped only by cancellation. Runs
-  /// after `fillLibrary`. No-op unless *Entire library* is enabled.
+  /// after the pass that caches the rows.
   ///
   /// A document whose `/notes/` or `/metadata/` fails doesn't abort the pass,
   /// and is tried again on the next one. Throws when cancelled or when the
@@ -859,7 +853,6 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   public func fillDocumentDetails(progress: SyncProgressReporter?) async throws
     -> DetailFillOutcome
   {
-    guard offlineBrowsingMode == .entireLibrary else { return .complete }
     // Before the seed and the two "what's missing" reads: they're quick, but a
     // gap here shows up as the activity flicking back to "Idle".
     progress?(SyncActivity(stage: .detailFill))
@@ -892,7 +885,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let permissions = try? await database.uiSettings(serverID: serverID)?.permissions
     let canViewNotes = permissions?.test(.view, for: .note) ?? true
 
-    let downgraded = try await NetworkTransfer.$category.withValue(.fill) { () -> Bool in
+    try await NetworkTransfer.$category.withValue(.fill) {
       // These throw: an empty list read as "nothing missing" would clear the
       // detail fill's sync error.
       let missingMetadata = try await database.documentIDsNeedingFileMetadataFetch(
@@ -921,19 +914,13 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
         reports.run { progress?(activity) }
       }
 
-      // A downgrade mid-pass means the rest is no longer wanted.
-      @MainActor func leftEntireLibrary() -> Bool {
-        guard done.isMultiple(of: DetailFillPolicy.downgradeCheckStride) else { return false }
-        return offlineBrowsingMode != .entireLibrary
-      }
-
       @MainActor func absorb(_ error: any Error) {
         failed += 1
         failure = SyncFailureClass.firstSurfaced(failure, error)
       }
 
       let work = missingMetadata.map(DetailFetch.metadata) + needsNotes.map(DetailFetch.notes)
-      return try await withThrowingTaskGroup(of: (DetailFetch, (any Error)?).self) { group in
+      try await withThrowingTaskGroup(of: (DetailFetch, (any Error)?).self) { group in
         var queued = 0
         while true {
           try Task.checkCancellation()
@@ -942,7 +929,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
             queued += 1
             group.addTask { (fetch, await self.fetchDetail(fetch)) }
           }
-          guard let (fetch, error) = try await group.next() else { return false }
+          guard let (fetch, error) = try await group.next() else { return }
           if let error {
             absorb(error)
           } else if case .metadata = fetch {
@@ -952,10 +939,6 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
           }
           done += 1
           reportThrottled()
-          if leftEntireLibrary() {
-            group.cancelAll()
-            return true
-          }
         }
       }
     }
@@ -963,10 +946,6 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     Logger.sync.info(
       "Detail fill: seeded \(seeded, privacy: .public) empty-notes rows, fetched \(fetchedNotes, privacy: .public) notes, \(fetchedMetadata, privacy: .public) metadata, \(failed, privacy: .public) failed"
     )
-    if downgraded {
-      Logger.sync.info("Detail fill: mode left Entire library mid-pass; stopping")
-      return .complete
-    }
     return DetailFillOutcome(failure: failure, failed: failed)
   }
 

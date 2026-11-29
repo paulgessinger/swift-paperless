@@ -1048,11 +1048,6 @@ extension DocumentStore {
   /// stopped doing when `SyncPlan` began emitting phases. Callers now ask
   /// ``SyncPlan/phases(mode:condition:)`` the question the sweep
   /// asks, and a caller the user asked outright plans for an unrestricted link.
-  ///
-  /// The two fills are one call because they are one decision: `.fill` covers
-  /// both, and the details must be walked *after* the pages that put their rows
-  /// on disk. Every caller already paired them — except the one that forgot,
-  /// leaving notes and file metadata to wait for the next launch.
   public func fillIfEnabled(phases: SyncPhases, force: Bool = false) async {
     // One session for every part: re-reading it between them would page one
     // server's library and then walk a different server's details.
@@ -1063,13 +1058,15 @@ extension DocumentStore {
       }
       if phases.contains(.fill) {
         await session.fillLibrary(force: force)
-        await session.fillDocumentDetails()
       }
       if phases.contains(.keptContents) {
         await session.fillContents(scope: .keptOffline)
       }
       if phases.contains(.libraryContents) {
         await session.fillContents(scope: .library)
+      }
+      if phases.contains(.details) {
+        await session.fillDocumentDetails()
       }
       if phases.contains(.keptFiles) {
         await session.fillFiles(scope: .keptOffline)

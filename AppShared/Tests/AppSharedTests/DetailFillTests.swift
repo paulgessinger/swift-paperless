@@ -49,7 +49,7 @@ struct DetailFillTests {
         id: harness.serverID,
         url: URL(string: "https://paperless.example.com/api/")!,
         user: .init(id: 1, isSuperUser: true, username: "preview"),
-        offlineBrowsingMode: "entireLibrary"))
+        offlineBrowsingMode: "libraryText"))
     let gauge = Gauge(fill: DetailFillPolicy.concurrency)
     harness.transient.onRequest = { name in
       guard name == "metadata" else { return }

@@ -203,7 +203,7 @@ struct ServerSessionTests {
     let (harness, stored) = try await fillingHarness(traffic)
     traffic.released = true
 
-    await harness.session.sync(stored: stored, phases: [.fill])
+    await harness.session.sync(stored: stored, phases: [.fill, .details])
 
     #expect(traffic.calls.contains("fetch"))
     #expect(traffic.calls.contains("notes") || traffic.calls.contains("metadata"))
@@ -220,7 +220,7 @@ struct ServerSessionTests {
     traffic.released = true
 
     await SyncRunContext.$current.withValue(SyncRunContext(trigger: .sweep)) {
-      await harness.session.sync(stored: stored, phases: [.fill, .libraryFiles])
+      await harness.session.sync(stored: stored, phases: [.fill, .details, .libraryFiles])
     }
 
     let rows = try await closedRows(harness.database, count: 4)
@@ -410,7 +410,7 @@ struct ServerSessionTests {
     let traffic = Traffic()
     let (harness, stored) = try await fillingHarness(traffic)
 
-    let pass = Task { await harness.session.sync(stored: stored, phases: [.fill]) }
+    let pass = Task { await harness.session.sync(stored: stored, phases: [.fill, .details]) }
     try await waitUntil({ traffic.fetchReached }, "library fill never reached the network")
     harness.session.cancelWork()
     traffic.released = true
@@ -448,7 +448,7 @@ struct ServerSessionTests {
     traffic.released = true
 
     await SyncRunContext.$current.withValue(SyncRunContext(trigger: .sweep)) {
-      await harness.session.sync(stored: stored, phases: [.fill])
+      await harness.session.sync(stored: stored, phases: [.fill, .details])
     }
 
     let rows = try await closedRows(harness.database, count: 3)

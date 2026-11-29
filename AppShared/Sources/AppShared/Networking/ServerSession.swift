@@ -906,8 +906,7 @@ public final class ServerSession {
   /// still missing), so it needs no `force`. Soft-fail.
   @discardableResult
   public func fillDocumentDetails() async -> Bool {
-    guard let backend = current, backend.offlineBrowsingMode == .entireLibrary
-    else {
+    guard let backend = current else {
       recordSuccess(at: .detailFill)
       return true
     }
@@ -1071,14 +1070,15 @@ public final class ServerSession {
           // unwanted; don't start paging the library behind it.
           guard !reconcile.cancelled else { continue }
           filled = await fillLibrary(force: false)
-          try Task.checkCancellation()
-          filled = await fillDocumentDetails() && filled
         case .keptContents:
           guard !reconcile.cancelled else { continue }
           filled = await fillContents(scope: .keptOffline) && filled
         case .libraryContents:
           guard !reconcile.cancelled else { continue }
           filled = await fillContents(scope: .library) && filled
+        case .details:
+          guard !reconcile.cancelled else { continue }
+          filled = await fillDocumentDetails() && filled
         case .keptFiles:
           guard !reconcile.cancelled else { continue }
           filled = await fillFiles(scope: .keptOffline) && filled

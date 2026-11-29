@@ -11,7 +11,8 @@
 /// - `recentlyBrowsed`: only the lists the user actually opens are cached
 ///   (the on-open eager fill), and only kept documents' files download.
 /// - `libraryText`: like `recentlyBrowsed`, and every document's text is
-///   downloaded and kept, without its PDF or thumbnail.
+///   downloaded and kept, and its notes and file metadata, without its PDF or
+///   thumbnail.
 /// - `entireLibrary`: a proactive fill caches every saved view, the default
 ///   list, every document's details and every file, so the whole library
 ///   browses offline even if never opened.
