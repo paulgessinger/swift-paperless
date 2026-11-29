@@ -154,8 +154,12 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
 
   @State private var showAddSheet = false
 
-  public init(document: Binding<D>) {
+  private let target: UInt?
+
+  /// - Parameter target: A field to scroll to.
+  public init(document: Binding<D>, target: UInt? = nil) {
     _document = document
+    self.target = target
   }
 
   private func fieldView(_ field: Binding<CustomFieldInstance>) -> some View {
@@ -205,93 +209,107 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
     }
   }
 
+  private func scrollToTarget(_ proxy: ScrollViewProxy) async {
+    guard let target, customFields.contains(where: { $0.id == target }) else { return }
+    // Again once the rows have their heights: a text editor or document links
+    // above the target grow after the first pass and push it out of view.
+    for delay in [0, 100, 400] {
+      try? await Task.sleep(for: .milliseconds(delay))
+      guard !Task.isCancelled else { return }
+      proxy.scrollTo(target, anchor: .center)
+    }
+  }
+
   public var body: some View {
-    Form {
-      if customFields.hasUnreadableValues {
-        Section {
-          VStack {
-            ContentUnavailableView(
-              .customFields(.invalidStateHeadline),
-              systemImage: "exclamationmark.triangle.fill",
-              description: Text(.customFields(.invalidStateDescription)))
+    ScrollViewReader { proxy in
+      Form {
+        if customFields.hasUnreadableValues {
+          Section {
+            VStack {
+              ContentUnavailableView(
+                .customFields(.invalidStateHeadline),
+                systemImage: "exclamationmark.triangle.fill",
+                description: Text(.customFields(.invalidStateDescription)))
+            }
+            .foregroundStyle(.red)
           }
-          .foregroundStyle(.red)
         }
-      }
 
-      if !store.permissions.test(.view, for: .customField) {
-        ContentUnavailableView(
-          .permissions(.noViewPermissionsDisplayTitle),
-          systemImage: "lock.fill",
-          description: Text(.permissions(.noViewPermissionsCustomFields))
-        )
-      } else {
-        if document.customFields.isEmpty {
+        if !store.permissions.test(.view, for: .customField) {
           ContentUnavailableView(
-            .customFields(.noCustomFieldsInDocument),
-            systemImage: "plus.square.dashed",
-            description: Text(.customFields(.noCustomFieldsInDocumentDescription)))
+            .permissions(.noViewPermissionsDisplayTitle),
+            systemImage: "lock.fill",
+            description: Text(.permissions(.noViewPermissionsCustomFields))
+          )
         } else {
-          ForEach($customFields) { $field in
-            fieldView($field)
-          }
-        }
-      }
-
-      if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
-        Section("decoded") {
-          ForEach(customFields, id: \.self) { field in
-            VStack(alignment: .leading) {
-              Text("\(field.field.name) (#\(field.field.id))").bold()
-              Text(String(describing: field.value))
+          if document.customFields.isEmpty {
+            ContentUnavailableView(
+              .customFields(.noCustomFieldsInDocument),
+              systemImage: "plus.square.dashed",
+              description: Text(.customFields(.noCustomFieldsInDocumentDescription)))
+          } else {
+            ForEach($customFields) { $field in
+              fieldView($field)
             }
           }
         }
 
-        Section("raw") {
-          ForEach(document.customFields, id: \.self) { entry in
-            VStack(alignment: .leading) {
-              let field =
-                customFields.first { $0.field.id == entry.field }?.field.name ?? "Unknown Field"
-              Text("#\(entry.field) (\(field))").bold()
-              Text(String(describing: entry.value))
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
+          Section("decoded") {
+            ForEach(customFields, id: \.self) { field in
+              VStack(alignment: .leading) {
+                Text("\(field.field.name) (#\(field.field.id))").bold()
+                Text(String(describing: field.value))
+              }
+            }
+          }
+
+          Section("raw") {
+            ForEach(document.customFields, id: \.self) { entry in
+              VStack(alignment: .leading) {
+                let field =
+                  customFields.first { $0.field.id == entry.field }?.field.name ?? "Unknown Field"
+                Text("#\(entry.field) (\(field))").bold()
+                Text(String(describing: entry.value))
+              }
             }
           }
         }
       }
-    }
-    .animation(.default, value: document.customFields)
+      .animation(.default, value: document.customFields)
 
-    .navigationTitle(.customFields(.title))
-    .navigationBarTitleDisplayMode(.inline)
+      .navigationTitle(.customFields(.title))
+      .navigationBarTitleDisplayMode(.inline)
 
-    .toolbar {
-      ToolbarItem(placement: .navigationBarTrailing) {
-        Button {
-          showAddSheet = true
-        } label: {
-          Image(systemName: "plus")
-            .accessibilityLabel(.app(.add))
+      .toolbar {
+        ToolbarItem(placement: .navigationBarTrailing) {
+          Button {
+            showAddSheet = true
+          } label: {
+            Image(systemName: "plus")
+              .accessibilityLabel(.app(.add))
+          }
+          .disabled(!store.permissions.test(.view, for: .customField))
+          .accessibilityAddTraits(.isButton)
         }
-        .disabled(!store.permissions.test(.view, for: .customField))
-        .accessibilityAddTraits(.isButton)
       }
-    }
 
-    .sheet(isPresented: $showAddSheet) {
-      AddCustomFieldView(customFields: $customFields)
-    }
-
-    .task {
-      if customFields.isEmpty {
-        customFields = [CustomFieldInstance].fromRawEntries(
-          document.customFields.values, customFields: store.customFields, locale: locale
-        )
+      .sheet(isPresented: $showAddSheet) {
+        AddCustomFieldView(customFields: $customFields)
       }
-    }
 
-    .onChange(of: customFields) {
-      document.customFields = customFields.rawEntries
+      .task {
+        if customFields.isEmpty {
+          customFields = [CustomFieldInstance].fromRawEntries(
+            document.customFields.values, customFields: store.customFields, locale: locale
+          )
+        }
+      }
+
+      .onChange(of: customFields) {
+        document.customFields = customFields.rawEntries
+      }
+      .task(id: customFields.isEmpty) { await scrollToTarget(proxy) }
     }
   }
 }

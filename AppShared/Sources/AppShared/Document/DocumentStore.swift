@@ -1144,6 +1144,12 @@ extension DocumentStore {
     return backend.database.observeDocument(serverID: backend.serverID, id: id)
   }
 
+  /// Live titles of the documents among `ids` that are cached. Makes no requests.
+  public func observeDocumentTitles(ids: [UInt]) -> AsyncThrowingStream<[UInt: String], Error> {
+    guard let backend = session?.backend else { return Self.emptyStream() }
+    return backend.database.observeDocumentTitles(serverID: backend.serverID, ids: ids)
+  }
+
   private static func emptyStream<T: Sendable>() -> AsyncThrowingStream<T, Error> {
     AsyncThrowingStream { $0.finish() }
   }
