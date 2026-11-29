@@ -105,6 +105,7 @@ private enum AuxiliarySheet: Identifiable, Hashable {
   case content
   case duplicates
   case shareLink
+  case detailFields
 
   var id: Self { self }
 }
@@ -289,28 +290,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       set: { activeFieldEdit = $0 })
   }
 
-  private func fieldName(_ field: DetailField) -> String {
-    switch field {
-    case .field(let field): field.localizedName(customFields: store.customFields)
-    case .customFieldsButton: String(localized: .customFields(.title))
-    }
-  }
-
-  private func fieldImage(_ field: DetailField) -> String {
-    switch field {
-    case .field(let field): field.systemImage(customFields: store.customFields)
-    case .customFieldsButton: "list.bullet.rectangle.fill"
-    }
-  }
-
   private func aspect(
     _ field: DetailField, label: AspectLabel, showsName: Bool = true
   ) -> some View {
     let edit = FieldEdit(field)
     return EditableAspect(
-      title: showsName ? fieldName(field) : nil,
+      title: showsName ? field.localizedName(customFields: store.customFields) : nil,
       label: label,
-      systemImage: fieldImage(field),
+      systemImage: field.systemImage(customFields: store.customFields),
       action: { activeFieldEdit = edit },
       transitionID: edit?.transitionID,
       namespace: namespace,
@@ -352,7 +339,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         LinkedDocumentsAspect(
           title: customField.name,
           ids: ids,
-          systemImage: fieldImage(field),
+          systemImage: field.systemImage(customFields: store.customFields),
           action: { activeFieldEdit = .customField(id) },
           transitionID: .customField(id),
           namespace: namespace,
@@ -364,25 +351,17 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private var tagsSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(.app(.tags))
-        .font(.caption2)
-        .fontWeight(.semibold)
-        .textCase(.uppercase)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .truncationMode(.tail)
-
-      DocumentTagsSection(
-        tags: viewModel.document.tags.map { store.tags[$0] },
-        action: {
-          activeFieldEdit = .tags
-        },
-        transitionID: .tags,
-        namespace: namespace,
-        enabled: store.userCanChange(document: viewModel.document)
-      )
-    }
+    DocumentTagsSection(
+      tags: viewModel.document.tags.map { store.tags[$0] },
+      action: {
+        activeFieldEdit = .tags
+      },
+      transitionID: .tags,
+      namespace: namespace,
+      enabled: store.userCanChange(document: viewModel.document)
+    )
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(.app(.tags)))
   }
 
   @ViewBuilder
@@ -426,9 +405,40 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     case .field(.customField(let id)):
       customFieldAspect(id)
     case .customFieldsButton:
-      aspect(field, label: .text(fieldName(field)), showsName: false)
+      aspect(
+        field, label: .text(field.localizedName(customFields: store.customFields)), showsName: false
+      )
     case .field:
       EmptyView()
+    }
+  }
+
+  private var fieldsHeader: some View {
+    HStack {
+      Text(.app(.documentDetailFieldsHeader))
+        .font(.caption2)
+        .fontWeight(.semibold)
+        .textCase(.uppercase)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityAddTraits(.isHeader)
+
+      Spacer()
+
+      Button {
+        activeSheet = .detailFields
+      } label: {
+        Image(systemName: "slider.horizontal.3")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .frame(width: 44, height: 44)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      // Keeps the full tap target without making the row as tall.
+      .padding(.vertical, -10)
+      .padding(.trailing, -8)
+      .accessibilityLabel(Text(.app(.documentDetailCustomizeFields)))
     }
   }
 
@@ -461,7 +471,6 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
                   $0
                 }
               }
-              .padding(.top, field == .field(.tags) ? 4 : 0)
           }
           if row.count < columns,
             !row.contains(where: { DetailLayout.isWide($0, customFields: customFields) })
@@ -819,8 +828,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
       duplicatesNotice
 
-      detailFields
-        .animation(.spring(duration: 0.25), value: viewModel.document)
+      VStack(alignment: .leading, spacing: 8) {
+        fieldsHeader
+
+        detailFields
+          .animation(.spring(duration: 0.25), value: viewModel.document)
+      }
     }
     .background(alignment: .top) {
       Color.clear
@@ -1069,6 +1082,16 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
       case .shareLink:
         ShareLinkView(document: viewModel.document)
+
+      case .detailFields:
+        NavigationStack {
+          DetailFieldsView()
+            .toolbar {
+              ToolbarItem(placement: .cancellationAction) {
+                CancelIconButton()
+              }
+            }
+        }
       }
     }
     .namedShareSheet(item: $sharedFile)

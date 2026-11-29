@@ -1,3 +1,4 @@
 - Web links in the app, such as Source code and Report a bug in Settings, now open in a Safari view inside the app instead of switching to Safari
 - The barcode scanner's camera now turns off while a scanned document is open, and resumes when you go back to it
 - If saving a document's custom fields, ASN, date or permissions fails, the unsaved change is no longer shown as if it had been saved, and you can try again
+- You can now choose which fields the document detail view shows and in which order, separately for each server. Individual custom fields can be shown there with their values, and fields you don't use, including tags, can be hidden. Date added, page count and notes can be added too. Tap the sliders above a document's fields, or find it in Preferences.
