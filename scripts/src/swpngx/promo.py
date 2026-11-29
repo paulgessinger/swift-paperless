@@ -222,8 +222,14 @@ def screenshots(
         Path, typer.Option("--config", "-c", help="Screenshot capture config")
     ] = Path("screenshots.toml"),
     output_dir: Annotated[
-        Path, typer.Option("-o", "--output-dir", help="Where `swpngx deliver` reads")
-    ] = Path("store/screenshots/framed"),
+        Path | None,
+        typer.Option(
+            "-o",
+            "--output-dir",
+            help="Default: store/screenshots/framed, where `swpngx deliver` reads; "
+            "store/device_screenshots with --bare",
+        ),
+    ] = None,
     bare: Annotated[
         bool,
         typer.Option(
@@ -236,7 +242,13 @@ def screenshots(
 
     Reads store/screenshots/<locale>/<device>-NN_<step>.png and writes
     <output-dir>/<App Store locale>/<same name>-framed.png without alpha.
+    With --bare, writes <same name>-device.png with a transparent background.
     """
+    if output_dir is None:
+        # Outside store/screenshots, which deliver, preview and frame scan.
+        output_dir = Path(
+            "store/device_screenshots" if bare else "store/screenshots/framed"
+        )
     capture_config = load_capture_config(config)
     headlines = load_headlines(HEADLINES)
     scene = SCENES_DIR / "screenshot.html"

@@ -1,3 +1,4 @@
 *.ttf
 metadata/review_information
 screenshots/**/*.png
+device_screenshots/
