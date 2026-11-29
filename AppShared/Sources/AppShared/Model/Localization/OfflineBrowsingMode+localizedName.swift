@@ -17,4 +17,16 @@ extension OfflineBrowsingMode {
       String(localized: .settings(.offlineBrowsingModeEntireLibrary))
     }
   }
+
+  /// What the mode keeps on the device, in a line.
+  public var localizedDescription: String {
+    switch self {
+    case .recentlyBrowsed:
+      String(localized: .settings(.offlineBrowsingModeRecentlyBrowsedSummary))
+    case .libraryText:
+      String(localized: .settings(.offlineBrowsingModeLibraryTextSummary))
+    case .entireLibrary:
+      String(localized: .settings(.offlineBrowsingModeEntireLibrarySummary))
+    }
+  }
 }

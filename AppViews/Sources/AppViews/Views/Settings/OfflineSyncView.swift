@@ -144,80 +144,86 @@ public struct OfflineSyncView: View {
 
   private var modeSection: some View {
     CustomSection {
-      CustomSectionRow {
-        LabeledContent {
-          Picker(
-            selection: Binding(
-              get: { connectionManager.activeOfflineBrowsingMode },
-              set: { newMode in
-                // Leaving Entire library lets downloaded files be evicted past
-                // the storage budget. Confirm first; until then the picker
-                // snaps back, because `get:` still reads the unchanged stored
-                // mode.
-                if connectionManager.activeOfflineBrowsingMode == .entireLibrary,
-                  newMode != .entireLibrary
-                {
-                  requestedDowngrade = newMode
-                } else {
-                  connectionManager.setOfflineBrowsingMode(newMode)
-                  if newMode.keepsLibraryContents {
-                    Task { await store.fillIfEnabled(phases: plannedPhases, force: true) }
-                  }
-                }
-              })
-          ) {
-            ForEach(OfflineBrowsingMode.allCases, id: \.self) { mode in
-              Text(mode.localizedName).tag(mode)
-            }
-          } label: {
-            Text(.settings(.offlineBrowsingModeLabel))
-          }
-          .labelsHidden()
-          .pickerStyle(.menu)
-          .tint(.secondary)
-        } label: {
-          Text(.settings(.offlineBrowsingModeLabel))
-        }
-        .confirmationDialog(
-          requestedDowngrade == .libraryText
-            ? String(localized: .settings(.offlineBrowsingDowngradeToTextTitle))
-            : String(localized: .settings(.offlineBrowsingDowngradeTitle)),
-          isPresented: Binding(
-            get: { requestedDowngrade != nil },
-            set: { if !$0 { requestedDowngrade = nil } }),
-          titleVisibility: .visible,
-          presenting: requestedDowngrade
-        ) { newMode in
-          Button(
-            newMode == .libraryText
-              ? String(localized: .settings(.offlineBrowsingDowngradeToTextConfirm))
-              : String(localized: .settings(.offlineBrowsingDowngradeConfirm))
-          ) {
-            connectionManager.setOfflineBrowsingMode(newMode)
-            // The texts that were still missing.
-            if newMode.keepsLibraryContents {
-              Task { await store.fillIfEnabled(phases: plannedPhases) }
-            }
-          }
-
-          Button(String(localized: .app(.cancel)), role: .cancel) {}
-        } message: { newMode in
-          Text(
-            newMode == .libraryText
-              ? .settings(.offlineBrowsingDowngradeToTextMessage)
-              : .settings(.offlineBrowsingDowngradeMessage))
+      VStack(spacing: 0) {
+        ForEach(Array(OfflineBrowsingMode.allCases.enumerated()), id: \.element) { index, option in
+          if index > 0 { Divider() }
+          CustomSectionRow { modeRow(option) }
         }
       }
     } header: {
-      Text(.settings(.offlineBrowsingModeHeader))
+      Text(.settings(.offlineBrowsingModeLabel))
     } footer: {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(.settings(.offlineBrowsingModeDescription))
-        Text(.settings(.offlineBrowsingModeLibraryTextDescription))
+      Group {
         if recommendsEntireLibrary {
           Text(.settings(.offlineBrowsingModeRecommendation))
         }
       }
+    }
+  }
+
+  /// One mode to choose, with what it keeps on the device.
+  private func modeRow(_ option: OfflineBrowsingMode) -> some View {
+    Button {
+      guard option != mode else { return }
+      // Leaving Entire library lets downloaded files be evicted past the
+      // storage budget. Confirm first; until then the selection stays.
+      if mode == .entireLibrary {
+        requestedDowngrade = option
+      } else {
+        connectionManager.setOfflineBrowsingMode(option)
+        if option.keepsLibraryContents {
+          Task { await store.fillIfEnabled(phases: plannedPhases, force: true) }
+        }
+      }
+    } label: {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(option.localizedName)
+            .foregroundStyle(.primary)
+          Text(option.localizedDescription)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+        Image(systemName: "checkmark")
+          .fontWeight(.semibold)
+          .foregroundStyle(Color.accentColor)
+          .opacity(option == mode ? 1 : 0)
+          .accessibilityHidden(true)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(option == mode ? .isSelected : [])
+    .confirmationDialog(
+      option == .libraryText
+        ? String(localized: .settings(.offlineBrowsingDowngradeToTextTitle))
+        : String(localized: .settings(.offlineBrowsingDowngradeTitle)),
+      isPresented: Binding(
+        get: { requestedDowngrade == option },
+        set: { if !$0, requestedDowngrade == option { requestedDowngrade = nil } }),
+      titleVisibility: .visible
+    ) {
+      Button(
+        option == .libraryText
+          ? String(localized: .settings(.offlineBrowsingDowngradeToTextConfirm))
+          : String(localized: .settings(.offlineBrowsingDowngradeConfirm))
+      ) {
+        connectionManager.setOfflineBrowsingMode(option)
+        // What was still missing of what the mode keeps.
+        if option.keepsLibraryContents {
+          Task { await store.fillIfEnabled(phases: plannedPhases) }
+        }
+      }
+
+      Button(String(localized: .app(.cancel)), role: .cancel) {}
+    } message: {
+      Text(
+        option == .libraryText
+          ? .settings(.offlineBrowsingDowngradeToTextMessage)
+          : .settings(.offlineBrowsingDowngradeMessage))
     }
   }
 
