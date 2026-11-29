@@ -131,7 +131,7 @@
   const S = SLIDES[slide];
   // Headline text comes from store/promo/headlines.toml via the query string.
   const text = (name) => params.get(name) ?? "";
-  const esc = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const esc = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
   const svg = document.getElementById("canvas");
   svg.setAttribute("width", L.W);
@@ -201,7 +201,7 @@
     <clipPath id="screen-clip">${rect(sx, sy, sw, sh, 0)}/></clipPath>
     ${rect(sx - b, sy - b, sw + 2 * b, sh + 2 * b, b)} fill="#1b1d1b" ${bare ? "" : 'filter="url(#device-shadow)"'}/>
     ${rect(sx - b + 3, sy - b + 3, sw + 2 * b - 6, sh + 2 * b - 6, b - 3)} fill="none" stroke="#9aa09a" stroke-width="6"/>
-    <image href="${img}" x="${sx}" y="${sy}" width="${sw}" height="${sh}" clip-path="url(#screen-clip)" preserveAspectRatio="xMidYMid slice"/>
+    <image href="${esc(img)}" x="${sx}" y="${sy}" width="${sw}" height="${sh}" clip-path="url(#screen-clip)" preserveAspectRatio="xMidYMid slice"/>
     ${cutout}
 
     ${bare ? "" : decorations("front")}`;
