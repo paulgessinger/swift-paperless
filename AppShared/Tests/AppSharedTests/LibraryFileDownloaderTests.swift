@@ -385,12 +385,14 @@ struct LibraryFileDownloaderTests {
     #expect(try await fixture.downloader.refill(serverID: server) == .queued(1))
 
     try await waitUntil { fixture.store.exists(self.key(2)) }
-    try await waitUntil { (fixture.downloader.inFlight[self.server] ?? 0) == 0 }
-    #expect(
-      try await fixture.database.libraryFileProgress(serverID: server, scope: .keptOffline)
-        .downloadedFiles == 1)
-    // The fixture seeds thumbnails, so only the archive; nothing queued it
+    // The count in flight drops before the row is written.
+    try await waitUntil {
+      try await fixture.database.libraryFileProgress(serverID: self.server, scope: .keptOffline)
+        .downloadedFiles == 1
+    }
+    // The fixture seeds thumbnails, so only the archive; nothing queues it
     // again.
+    #expect(try await fixture.downloader.refill(serverID: server) == .complete)
     #expect(StubDownloadURLProtocol.requests.count == 1)
     await fixture.downloader.invalidate()
   }
