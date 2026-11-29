@@ -77,10 +77,11 @@
   const bare = params.has("bare");
   const base = LAYOUTS[device];
   const k = bare ? parseFloat(params.get("screenW") ?? base.screenW) / base.screenW : 1;
+  // Whole pixels, so the bare device's capture isn't resampled.
+  const bezel = Math.round(base.bezel * k), screenH = Math.round(base.screenW * k * ar);
   const L = bare
-    ? { ...base, screenW: base.screenW * k, bezel: base.bezel * k, radius: base.radius * k,
-        screenY: base.bezel * k, W: base.screenW * k + 2 * base.bezel * k,
-        H: base.screenW * k * ar + 2 * base.bezel * k }
+    ? { ...base, screenW: base.screenW * k, bezel, radius: base.radius * k,
+        screenY: bezel, W: base.screenW * k + 2 * bezel, H: screenH + 2 * bezel }
     : base;
   if (bare) {
     document.documentElement.style.background = document.body.style.background = "transparent";
@@ -155,7 +156,7 @@
     `<path d="M -120 ${L.ribbonY - 170 * u + dy} C ${W * .23} ${L.ribbonY - 440 * u + dy}, ${W * .65} ${L.ribbonY + 220 * u + dy}, ${W + 120} ${L.ribbonY - 120 * u + dy}"
        fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}"/>`;
 
-  const sw = L.screenW, sh = sw * ar, sx = (W - sw) / 2, sy = L.screenY, b = L.bezel;
+  const sw = L.screenW, sh = bare ? screenH : sw * ar, sx = (W - sw) / 2, sy = L.screenY, b = L.bezel;
   // Camera cutout, in fractions of the screen width: the Dynamic Island, or
   // the outer iPhone Duo display's punch hole.
   const cutout = (c => {
