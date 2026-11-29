@@ -3,6 +3,7 @@
 //  swift-paperless
 //
 
+import DataModel
 import Foundation
 
 extension OfflineBrowsingMode {

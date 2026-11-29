@@ -1,10 +1,7 @@
 //
 //  OfflineBrowsingMode.swift
-//  AppShared
+//  DataModel
 //
-
-import DataModel
-import Foundation
 
 /// How aggressively the offline cache fills a given server's documents.
 ///
@@ -16,6 +13,7 @@ import Foundation
 /// - `entireLibrary`: a proactive fill caches every saved view, the default
 ///   list, every document's details and every file, so the whole library
 ///   browses offline even if never opened.
+/// `SyncPlan` turns the mode into the phases a pass runs.
 ///
 /// **Per-server**: persisted on each server's connection record
 /// (`ConnectionRecord.offlineBrowsingMode`) — a large work server can stay

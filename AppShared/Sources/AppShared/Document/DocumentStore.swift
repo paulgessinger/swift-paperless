@@ -1045,7 +1045,7 @@ extension DocumentStore {
   /// held a raw fact about the link, re-derived the fill rule from it, and
   /// passed the answer down — the same shape, one layer lower, that the sweep
   /// stopped doing when `SyncPlan` began emitting phases. Callers now ask
-  /// ``SyncPlan/phases(isEntireLibrary:condition:)`` the question the sweep
+  /// ``SyncPlan/phases(mode:condition:)`` the question the sweep
   /// asks, and a caller that means "everything, the user said so" says `.full`
   /// instead of lying about the network.
   ///

@@ -178,7 +178,7 @@ struct MainView: View {
   /// read — it needs nothing from here.
   private var activePhases: SyncPhases {
     SyncPlan.phases(
-      isEntireLibrary: manager.activeOfflineBrowsingMode == .entireLibrary,
+      mode: manager.activeOfflineBrowsingMode,
       condition: SyncCondition(
         cost: networkMonitor.cost, syncOverCellular: manager.activeSyncOverCellular))
   }

@@ -74,7 +74,7 @@ public struct OfflineSyncView: View {
   /// the "waiting for Wi-Fi" one.
   private var plannedPhases: SyncPhases {
     SyncPlan.phases(
-      isEntireLibrary: mode == .entireLibrary,
+      mode: mode,
       condition: SyncCondition(
         cost: networkMonitor?.cost ?? .unrestricted,
         syncOverCellular: connectionManager.activeSyncOverCellular))

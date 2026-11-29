@@ -1,4 +1,5 @@
 import Common
+import DataModel
 import Foundation
 import GRDB
 
@@ -53,7 +54,8 @@ public struct FileRecord:
     let libraryServer =
       ConnectionRecord
       .filter(Column("id") == file[Column("server_id")])
-      .filter(ConnectionRecord.Columns.offlineBrowsingMode == "entireLibrary")
+      .filter(
+        ConnectionRecord.Columns.offlineBrowsingMode == OfflineBrowsingMode.entireLibrary.rawValue)
     let kept = KeptOfflineRecord.keeping(
       server: file[Column("server_id")], document: file[Column("document_id")])
     return aliased(file)
