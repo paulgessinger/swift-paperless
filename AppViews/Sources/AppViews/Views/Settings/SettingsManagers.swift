@@ -320,3 +320,64 @@ public struct StoragePathManager: ManagerProtocol {
     }
   }
 }
+
+// MARK: - Custom Field Management
+
+public struct CustomFieldManager: ManagerProtocol {
+  public static var elementName: KeyPath<CustomField, String> { \.name }
+
+  public static func deleteConfirmation(for field: CustomField) -> DeleteConfirmation? {
+    DeleteConfirmation(
+      title: .customFields(.fieldDeleteConfirmationTitle),
+      message: .customFields(.fieldDeleteConfirmationMessage(field.name)))
+  }
+
+  public final class Model: ManagerModel {
+    public typealias Element = CustomField
+    public typealias ProtoElement = ProtoCustomField
+
+    private let store: DocumentStore
+
+    public init(store: DocumentStore) {
+      self.store = store
+    }
+
+    public func load() -> [CustomField] {
+      store.customFields.values
+        .sorted(by: {
+          $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        })
+    }
+
+    public func update(_ field: CustomField) async throws {
+      try await store.update(customField: field)
+    }
+
+    public func create(_ field: ProtoCustomField) async throws -> CustomField {
+      try await store.create(customField: field)
+    }
+
+    public func delete(_ field: CustomField) async throws {
+      try await store.delete(customField: field)
+      // The server also takes the field out of saved views.
+      Task { try? await store.sync() }
+    }
+
+    @MainActor
+    public var permissions: UserPermissions.PermissionSet {
+      store.permissions[.customField]
+    }
+  }
+
+  public typealias EditView = CustomFieldDefinitionEditView
+  public typealias CreateView = CustomFieldDefinitionCreateView
+
+  public struct RowView: RowViewProtocol {
+    var element: CustomField
+    public init(element: CustomField) { self.element = element }
+
+    public var body: some View {
+      LabeledContent(element.name, value: element.dataType.localizedName)
+    }
+  }
+}

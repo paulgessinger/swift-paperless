@@ -1,2 +1,3 @@
 - Web links in the app, such as Source code and Report a bug in Settings, now open in a Safari view inside the app instead of switching to Safari
 - The barcode scanner's camera now turns off while a scanned document is open, and resumes when you go back to it
+- Custom fields can now be created, renamed and deleted under Settings > Organization, including the options of select fields and the currency of monetary fields (needs Paperless-ngx 2.15 or newer)
