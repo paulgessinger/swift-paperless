@@ -398,6 +398,51 @@ struct ContentReclaimerTests {
     #expect(try await database.allFileKeys() == [key(server, 1)])
   }
 
+  @Test("A file re-recorded while the files are removed leaves no row without a file")
+  func removeAllFilesBesideAWriter() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    try await cache(store, database, key(server, 1), accessed: date(1000))
+    let rows = try await database.files(serverID: server)
+    try await reclaimer.recordStore(
+      key(server, 1), documentID: 1, size: 10, modified: date(1), checksum: nil,
+      storedAt: Date().addingTimeInterval(1), accessed: false)
+
+    try await reclaimer.removeAllFiles(serverID: server, rows: rows)
+
+    #expect(try await database.allFileKeys().isEmpty)
+    #expect(store.inventory().isEmpty)
+  }
+
+  @Test("Removing files takes everything, pinned or without a row, of one server or of all")
+  func removeAllFiles() async throws {
+    let server = UUID()
+    let other = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "entireLibrary")
+    try addServer(other, to: database)
+    try await database.upsertDocuments([doc(1)], serverID: other)
+    try await database.setKeptOffline(serverID: server, documentID: 2, kept: true)
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    for key in [key(server, 1), key(server, 2, .content), key(other, 1)] {
+      try await cache(store, database, key, accessed: date(1000))
+    }
+    try write(store, key(server, 7))
+
+    try await reclaimer.removeAllFiles(serverID: server)
+    #expect(try await database.allFileKeys() == [key(other, 1)])
+    #expect(store.inventory().map(\.key) == [key(other, 1)])
+    // Still kept: the next sync fetches it again.
+    #expect(try await database.keptOfflineIDs(serverID: server) == [2])
+
+    try await reclaimer.removeAllFiles(serverID: nil)
+    #expect(try await database.allFileKeys().isEmpty)
+    #expect(store.inventory().isEmpty)
+  }
+
   @Test("recordAccess records once per window and forget drops the row")
   func accessAndForget() async throws {
     let server = UUID()

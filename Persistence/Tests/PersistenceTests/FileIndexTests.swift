@@ -300,6 +300,7 @@ struct FileIndexTests {
     #expect(usage.documentsByServer[other] == DiskUsage(bytes: 50, files: 1))
     #expect(usage.text == DiskUsage(bytes: 25, files: 2))
     #expect(usage.thumbnails == DiskUsage(bytes: 7, files: 1))
+    #expect(usage.bytesByServer == [server: 427, other: 55])
     #expect(try await Database.seeded().fileUsage() == FileUsage())
   }
 

@@ -1152,6 +1152,29 @@ extension DocumentStore {
     }
   }
 
+  /// Remove every downloaded file of a server, or of all servers: documents,
+  /// texts and thumbnails, those the settings keep included, until the next
+  /// sync fetches them again. The lists and the documents' details stay.
+  public func removeDownloads(serverID: UUID?) async throws {
+    // The downloads first, or they would fill up again what is removed.
+    if let serverID {
+      await registry?.fileDownloader?.cancel(serverID: serverID, refilling: false)
+    } else {
+      await registry?.fileDownloader?.cancelAll()
+    }
+    try await registry?.contentReclaimer?.removeAllFiles(serverID: serverID)
+    // Nuke's memory cache and, through the data cache, the thumbnail variants:
+    // they are derived again from the thumbnails that stayed.
+    imagePipeline.cache.removeAll()
+    // Nothing reads it where there is a content store, but what an older build
+    // wrote still counts as thumbnails.
+    DataLoader.sharedUrlCache.removeAllCachedResponses()
+    // The variants are deleted behind the call; wait, off the main actor, so a
+    // measurement that follows doesn't count them.
+    let variants = thumbnailCache?.variants
+    await Task.detached { variants?.flush() }.value
+  }
+
   /// How much disk the offline data takes, for the Offline & Sync screen.
   ///
   /// Detached, because measuring the database walks its files, and that must

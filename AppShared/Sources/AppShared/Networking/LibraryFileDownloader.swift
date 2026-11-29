@@ -247,8 +247,12 @@ public final class LibraryFileDownloader {
   /// completions that arrived before it are filed, so a caller reclaiming
   /// the server's files runs after them; a completion that arrives later
   /// finds the server no longer wants the file and drops it.
-  public func cancel(serverID: UUID) async {
-    await withCheckedContinuation { events.yield(.cancel(serverID, refilling: true, $0)) }
+  ///
+  /// - Parameter refilling: whether to queue what the server's mode still wants
+  ///   afterwards. A mode switch does, so kept documents resume. Removing the
+  ///   files doesn't, or they would download again at once.
+  public func cancel(serverID: UUID, refilling: Bool = true) async {
+    await withCheckedContinuation { events.yield(.cancel(serverID, refilling: refilling, $0)) }
   }
 
   /// Call off every server's downloads, without a refill: the files are not

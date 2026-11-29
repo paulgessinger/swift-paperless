@@ -284,6 +284,17 @@ public struct ContentStore: Sendable {
     try createDirectory(canonicalRoot)
   }
 
+  /// Remove every blob of a server, or of all servers, whatever the index says
+  /// about it.
+  public func purge(serverID: UUID?) throws {
+    for directory in contents(of: canonicalRoot) {
+      guard let owner = UUID(uuidString: directory.lastPathComponent),
+        serverID == nil || owner == serverID
+      else { continue }
+      try FileManager.default.removeItem(at: directory)
+    }
+  }
+
   // MARK: - Inventory
 
   /// One blob found on disk, for the repair walk that matches the directory

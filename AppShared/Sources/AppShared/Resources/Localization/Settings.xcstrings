@@ -3807,6 +3807,96 @@
         }
       }
     },
+    "offlineStorageRemove" : {
+      "comment" : "Button in the Storage section that deletes all downloaded copies on this device, and the confirm button of its dialog",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove downloads"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveAllServers" : {
+      "comment" : "Option when deleting downloaded copies from this device, with several servers set up: those from every server. Nothing is deleted on the servers. %@ is the space it frees, e.g. 498 MB",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von allen Servern (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From all servers (%@)"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveMessage" : {
+      "comment" : "Body of the confirmation dialog for deleting the downloaded copies on this device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Server wird nichts gelöscht. Was deine Offline-Einstellungen behalten, wird bei der nächsten Synchronisierung erneut geladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is deleted on the server. What your offline settings keep downloads again with the next sync."
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveThisServer" : {
+      "comment" : "Option when deleting downloaded copies from this device, with several servers set up: only those from the current server. Nothing is deleted on the server. %@ is the space it frees, e.g. 310 MB",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von diesem Server (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From this server (%@)"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveTitle" : {
+      "comment" : "Title of the confirmation dialog for deleting the downloaded copies on this device. Nothing is deleted on the server",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads von diesem Gerät entfernen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove downloads from this device?"
+          }
+        }
+      }
+    },
     "offlineStorageThisServer" : {
       "comment" : "Caption under the Downloaded documents row, shown when several servers have downloads. %1$@ is the file count across all servers (e.g. \"1,234 files\"), %2$@ is the size of the downloaded files that belong to the server currently selected (e.g. \"310 MB\")",
       "extractionState" : "manual",

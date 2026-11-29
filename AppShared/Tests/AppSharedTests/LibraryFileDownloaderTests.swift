@@ -434,6 +434,22 @@ struct LibraryFileDownloaderTests {
     await fixture.downloader.invalidate()
   }
 
+  @Test("One server's downloads can be called off without a refill")
+  func cancelWithoutRefill() async throws {
+    let lease = await StubDownloadURLProtocol.lease()
+    defer { lease.release() }
+    StubDownloadURLProtocol.responder = { _ in nil }
+    let fixture = try await makeFixture(documents: [1])
+    #expect(try await fixture.downloader.refill(serverID: server) == .queued(1))
+    try await waitUntil { StubDownloadURLProtocol.requests.count == 1 }
+
+    await fixture.downloader.cancel(serverID: server, refilling: false)
+
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(StubDownloadURLProtocol.requests.count == 1)
+    await fixture.downloader.invalidate()
+  }
+
   @Test("The background events completion runs once the completions' refills are done")
   func backgroundEventsCompletion() async throws {
     let lease = await StubDownloadURLProtocol.lease()

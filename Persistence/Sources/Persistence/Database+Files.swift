@@ -29,15 +29,18 @@ public struct FileUsage: Sendable, Equatable {
   public var documentsByServer: [UUID: DiskUsage]
   public var text: DiskUsage
   public var thumbnails: DiskUsage
+  /// Every kind's bytes together.
+  public var bytesByServer: [UUID: Int64]
 
   public init(
     documents: DiskUsage = .zero, documentsByServer: [UUID: DiskUsage] = [:],
-    text: DiskUsage = .zero, thumbnails: DiskUsage = .zero
+    text: DiskUsage = .zero, thumbnails: DiskUsage = .zero, bytesByServer: [UUID: Int64] = [:]
   ) {
     self.documents = documents
     self.documentsByServer = documentsByServer
     self.text = text
     self.thumbnails = thumbnails
+    self.bytesByServer = bytesByServer
   }
 }
 
@@ -188,6 +191,16 @@ extension Database {
     }
   }
 
+  /// Every row of the server, or of all servers.
+  public func files(serverID: UUID?) async throws -> [FileRecord] {
+    try await wrappingAsync("files") {
+      try await writer.read { db in
+        guard let serverID else { return try FileRecord.fetchAll(db) }
+        return try FileRecord.filter(Column("server_id") == serverID).fetchAll(db)
+      }
+    }
+  }
+
   /// Every row the index holds.
   public func allFiles() async throws -> [FileRecord] {
     try await wrappingAsync("allFiles") {
@@ -269,6 +282,7 @@ extension Database {
       try await writer.read { db in
         var usage = FileUsage()
         for row in try Self.fileUsageByServerAndKind(db) {
+          usage.bytesByServer[row.serverID, default: 0] += row.usage.bytes
           switch ContentStore.Kind(rawValue: row.kind) {
           case .thumbnail:
             usage.thumbnails += row.usage

@@ -131,6 +131,23 @@ public actor ContentReclaimer: FileIndex {
     return await run(reason: reason)
   }
 
+  /// Remove every file of a server, or of all servers, the pinned ones and any
+  /// without a row included. The next sync fetches what the modes and kept
+  /// documents want.
+  public func removeAllFiles(serverID: UUID?) async throws {
+    try await removeAllFiles(serverID: serverID, rows: database.files(serverID: serverID))
+  }
+
+  /// `rows` are the server's as just read. One re-recorded since keeps its row
+  /// and loses its file to the purge, so the repair walk follows: a row without
+  /// a file would have the next sync take the file for stored.
+  func removeAllFiles(serverID: UUID?, rows: [FileRecord]) async throws {
+    _ = try await database.deleteFiles(rows)
+    try store?.purge(serverID: serverID)
+    await run(reason: .manual)
+    Logger.persistence.info("Removed every downloaded file on request")
+  }
+
   private func pass(_ reason: Reason) async -> Report {
     var report = Report(reason: reason)
     let now = now()
