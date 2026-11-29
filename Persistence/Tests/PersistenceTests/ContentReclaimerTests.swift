@@ -299,7 +299,7 @@ struct ContentReclaimerTests {
 
   // MARK: - Index conformance
 
-  @Test("recordStore stamps evictable kinds as accessed and starts a pass once over budget")
+  @Test("recordStore stamps an accessed file and starts a pass once over budget")
   func recordStoreOverBudget() async throws {
     let server = UUID()
     let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
@@ -310,11 +310,13 @@ struct ContentReclaimerTests {
     try write(store, key(server, 1), bytes: 100)
     let first = Date()
     try await reclaimer.recordStore(
-      key(server, 1), documentID: 1, size: 100, modified: date(1), checksum: nil, storedAt: first)
+      key(server, 1), documentID: 1, size: 100, modified: date(1), checksum: nil, storedAt: first,
+      accessed: true)
     try write(store, key(server, 1, .thumbnail), bytes: 100)
     try await reclaimer.recordStore(
       key(server, 1, .thumbnail), documentID: 1, size: 100, modified: nil, checksum: nil,
-      storedAt: first)
+      storedAt: first,
+      accessed: true)
     #expect(try await reclaimer.isFresh(key(server, 1), modified: date(1)))
     #expect(
       try await database.anyFile(key(server, 1))?.lastAccessedAt
@@ -324,7 +326,7 @@ struct ContentReclaimerTests {
     try write(store, key(server, 2), bytes: 100)
     try await reclaimer.recordStore(
       key(server, 2), documentID: 2, size: 100, modified: date(1), checksum: nil,
-      storedAt: Date())
+      storedAt: Date(), accessed: true)
 
     // The pass runs on its own task; join it.
     for _ in 0..<100 where store.exists(key(server, 1)) {
@@ -333,6 +335,50 @@ struct ContentReclaimerTests {
     #expect(!store.exists(key(server, 1)))
     #expect(store.exists(key(server, 2)))
     #expect(store.exists(key(server, 1, .thumbnail)))
+  }
+
+  @Test("A synced file is no access, and refreshing one keeps the access it had")
+  func syncedStoreIsNoAccess() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    let reclaimer = ContentReclaimer(database: database, store: try makeStore())
+    func sync(_ version: UInt, at storedAt: Date) async throws {
+      try await reclaimer.recordStore(
+        key(server, version, .content), documentID: version, size: 10, modified: date(1),
+        checksum: nil, storedAt: storedAt, accessed: false)
+    }
+
+    try await sync(1, at: date(1000))
+    #expect(try await database.anyFile(key(server, 1, .content))?.lastAccessedAt == nil)
+
+    try await reclaimer.recordAccess(key(server, 1, .content), at: date(2000))
+    try await sync(1, at: date(3000))
+    let refreshed = try #require(try await database.anyFile(key(server, 1, .content)))
+    #expect(refreshed.lastAccessedAt == date(2000).timeIntervalSinceReferenceDate)
+    #expect(refreshed.storedAt == date(3000).timeIntervalSinceReferenceDate)
+  }
+
+  @Test("Synced texts nobody opened are evicted before a PDF opened earlier")
+  func unopenedGoFirst() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
+    let store = try makeStore()
+    try await cache(store, database, key(server, 1), bytes: 100, accessed: date(1000))
+    for version: UInt in [2, 3] {
+      try write(store, key(server, version, .content), bytes: 100)
+      try await database.recordFile(
+        key(server, version, .content), documentID: version,
+        size: try #require(store.size(of: key(server, version, .content))), modified: nil,
+        checksum: nil, storedAt: Date(), lastAccessedAt: nil)
+    }
+    let size = try #require(store.size(of: key(server, 1)))
+    let reclaimer = ContentReclaimer(
+      database: database, store: store, budget: size, now: { self.date(9000) })
+
+    let report = await reclaimer.run(reason: .manual)
+
+    #expect(report.evictedFiles == 2)
+    #expect(try await database.allFileKeys() == [key(server, 1)])
   }
 
   @Test("recordAccess records once per window and forget drops the row")
@@ -364,7 +410,7 @@ struct ContentReclaimerTests {
     #expect(try await reclaimer.storedChecksum(key(server, 1)) == nil)
     try await reclaimer.recordStore(
       key(server, 1), documentID: 1, size: 10, modified: date(1000), checksum: "abc",
-      storedAt: date(1000))
+      storedAt: date(1000), accessed: false)
 
     #expect(try await reclaimer.isFresh(key(server, 1), modified: date(2000)) == false)
     #expect(try await reclaimer.storedChecksum(key(server, 1)) == "abc")

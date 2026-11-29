@@ -876,7 +876,7 @@ extension ApiRepository: Repository {
         do {
           try await fileIndex.recordStore(
             key, documentID: document.id, size: contentStore.size(of: key) ?? 0,
-            modified: modified, checksum: checksum, storedAt: storedAt)
+            modified: modified, checksum: checksum, storedAt: storedAt, accessed: true)
         } catch {
           // The file is in place; it just isn't accounted for until the next
           // download of it, and the walk removes it meanwhile if it ages.
@@ -1009,18 +1009,20 @@ extension ApiRepository: Repository {
   /// version and `modified` it was fetched against. Never for truncated text,
   /// so never from a list. Failures are logged, not thrown: the text rides
   /// along with a fetch that has already succeeded.
-  func storeText(_ text: String, documentID: UInt, versionID: UInt, modified: Date?) async {
+  func storeText(
+    _ text: String, documentID: UInt, versionID: UInt, modified: Date?, accessed: Bool
+  ) async {
     guard let contentStore, let fileIndex, let modified else { return }
     let key = ContentStore.Key(
       serverID: connection.serverID, versionID: versionID, kind: .content)
     await Self.storeText(
-      text, key: key, documentID: documentID, modified: modified, in: contentStore,
-      index: fileIndex)
+      text, key: key, documentID: documentID, modified: modified, accessed: accessed,
+      in: contentStore, index: fileIndex)
   }
 
   /// Off the main actor: compressing a long text takes a while.
   private nonisolated static func storeText(
-    _ text: String, key: ContentStore.Key, documentID: UInt, modified: Date,
+    _ text: String, key: ContentStore.Key, documentID: UInt, modified: Date, accessed: Bool,
     in contentStore: ContentStore, index fileIndex: any FileIndex
   ) async {
     let checksum = ContentStore.checksum(of: text)
@@ -1035,7 +1037,7 @@ extension ApiRepository: Repository {
       }
       try await fileIndex.recordStore(
         key, documentID: documentID, size: contentStore.size(of: key) ?? 0, modified: modified,
-        checksum: checksum, storedAt: storedAt)
+        checksum: checksum, storedAt: storedAt, accessed: accessed)
     } catch {
       Logger.networking.error("Storing a document's text failed: \(error)")
     }
@@ -1131,6 +1133,12 @@ extension ApiRepository: Repository {
   }
 
   public func document(id: UInt) async throws -> Document? {
+    try await document(id: id, accessed: true)
+  }
+
+  /// - Parameter accessed: whether the document is being opened, as opposed to
+  ///   synced; see ``FileIndex/recordStore``.
+  private func document(id: UInt, accessed: Bool) async throws -> Document? {
     guard let fetched = try await get(ApiDocument.self, endpoint: .document(id: id)) else {
       return nil
     }
@@ -1139,23 +1147,25 @@ extension ApiRepository: Repository {
     if let content = fetched.content {
       await storeText(
         content, documentID: document.id, versionID: document.currentVersionID,
-        modified: document.modified)
+        modified: document.modified, accessed: accessed)
     }
     return document
   }
 
   public func documents(ids: [UInt]) async throws -> [Document] {
     guard !ids.isEmpty else { return [] }
-    guard supports(feature: .documentIDFilter) else { return try await documentsOneByOne(ids: ids) }
+    guard supports(feature: .documentIDFilter) else {
+      return try await syncedOneByOne(ids: ids)
+    }
     return try await send(endpoint: .documents(ids: ids), returns: ListResponse<ApiDocument>.self)
       .results.map(\.domain)
   }
 
   public func fetchContents(ids: [UInt]) async throws -> Set<UInt> {
     guard !ids.isEmpty else { return [] }
-    // `document(id:)` keeps the text of each.
+    // Each detail request keeps its text.
     guard supports(feature: .documentIDFilter) else {
-      return Set(try await documentsOneByOne(ids: ids).map(\.id))
+      return Set(try await syncedOneByOne(ids: ids).map(\.id))
     }
     let results = try await send(
       endpoint: .documentContents(ids: ids), returns: ListResponse<ApiDocumentContent>.self
@@ -1164,9 +1174,20 @@ extension ApiRepository: Repository {
       guard let content = document.content else { continue }
       await storeText(
         content, documentID: document.id, versionID: document.currentVersionID,
-        modified: document.modified)
+        modified: document.modified, accessed: false)
     }
     return Set(results.filter { $0.content != nil }.map(\.id))
+  }
+
+  /// A batch on a backend without the id filter. Batches come from the sync,
+  /// so none of them counts as an access.
+  private func syncedOneByOne(ids: [UInt]) async throws -> [Document] {
+    var documents: [Document] = []
+    for id in ids {
+      try Task.checkCancellation()
+      if let document = try await document(id: id, accessed: false) { documents.append(document) }
+    }
+    return documents
   }
 
   public func document(asn: UInt) async throws -> Document? {

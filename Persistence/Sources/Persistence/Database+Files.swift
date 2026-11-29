@@ -63,7 +63,8 @@ extension Database {
     }
   }
 
-  /// Insert or replace the row for `key`. Returns the bytes the evictable
+  /// Insert or replace the row for `key`. A `nil` `lastAccessedAt` keeps the
+  /// replaced row's: refreshing a file is not an access. Returns the bytes the evictable
   /// files of `key`'s pool take after the write, for the caller to hold
   /// against that pool's budget.
   @discardableResult
@@ -73,10 +74,13 @@ extension Database {
   ) async throws -> Int64 {
     try await wrappingAsync("recordFile") {
       try await writer.write { db in
-        try FileRecord(
+        var record = FileRecord(
           key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-          storedAt: storedAt, lastAccessedAt: lastAccessedAt
-        ).save(db)
+          storedAt: storedAt, lastAccessedAt: lastAccessedAt)
+        if lastAccessedAt == nil {
+          record.lastAccessedAt = try Self.file(for: key).fetchOne(db)?.lastAccessedAt
+        }
+        try record.save(db)
         return try Self.evictableBytes(db, pool: EvictionPool(kind: key.kind))
       }
     }
@@ -146,8 +150,8 @@ extension Database {
     }
   }
 
-  /// The evictable rows of `pool` to remove, least recently accessed first,
-  /// so that what remains fits `budget`. Never the most recently accessed
+  /// The evictable rows of `pool` to remove, never accessed ones first and then
+  /// the least recently accessed, so that what remains fits `budget`. Never the most recently accessed
   /// row, so a single file larger than the budget stays; and never one
   /// accessed after `protectAccessedAfter`, which stops the walk since later
   /// rows are newer.

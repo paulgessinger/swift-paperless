@@ -19,9 +19,13 @@ public protocol FileIndex: Sendable {
   func storedChecksum(_ key: ContentStore.Key) async throws -> String?
 
   /// Record the file now at `key`, replacing any earlier entry.
+  ///
+  /// - Parameter accessed: whether the file was fetched to be shown, which
+  ///   counts as an access for the storage budget's order. A sync passes
+  ///   `false`, which keeps the last access of an entry it replaces.
   func recordStore(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date
+    storedAt: Date, accessed: Bool
   ) async throws
 
   /// Note that the file at `key` was served, for the storage budget's

@@ -281,11 +281,11 @@ public actor ContentReclaimer: FileIndex {
   /// that pool's budget, starts a pass to bring it back under.
   public func recordStore(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date
+    storedAt: Date, accessed: Bool
   ) async throws {
     let total = try await database.recordFile(
       key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-      storedAt: storedAt, lastAccessedAt: storedAt)
+      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil)
     if total > budget(for: EvictionPool(kind: key.kind)) {
       Task { await run(reason: .overBudget) }
     }

@@ -370,7 +370,7 @@ public final class LibraryFileDownloader {
         do {
           try await index.recordStore(
             id.key, documentID: id.documentID, size: size, modified: id.modified,
-            checksum: nil, storedAt: Date())
+            checksum: nil, storedAt: Date(), accessed: false)
         } catch {
           // The repair walk removes a rowless file after an hour and the
           // next pass downloads it again.

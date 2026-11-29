@@ -61,7 +61,7 @@ struct LibraryFileDownloaderTests {
 
     func recordStore(
       _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?,
-      checksum: String?, storedAt: Date
+      checksum: String?, storedAt: Date, accessed: Bool
     ) async throws {
       if holds {
         isHolding = true
@@ -69,7 +69,7 @@ struct LibraryFileDownloaderTests {
       }
       try await base.recordStore(
         key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-        storedAt: storedAt)
+        storedAt: storedAt, accessed: accessed)
     }
 
     func isFresh(_ key: ContentStore.Key, modified: Date) async throws -> Bool {
@@ -633,7 +633,7 @@ struct LibraryFileDownloaderTests {
     let fixture = try await makeFixture(documents: [1], storedThumbnails: false)
     try await fixture.reclaimer.recordStore(
       key(1), documentID: 1, size: 3, modified: doc(1).modified, checksum: nil,
-      storedAt: Date())
+      storedAt: Date(), accessed: false)
 
     #expect(try await fixture.downloader.refill(serverID: server) == .queued(1))
     try await waitUntil { StubDownloadURLProtocol.requests.count == 1 }

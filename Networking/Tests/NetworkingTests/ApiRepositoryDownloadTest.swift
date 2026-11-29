@@ -61,6 +61,7 @@ actor InMemoryFileIndex: FileIndex {
     var modified: Date?
     var checksum: String?
     var storedAt: Date
+    var accessed: Bool
   }
 
   private(set) var entries: [ContentStore.Key: Entry] = [:]
@@ -76,11 +77,11 @@ actor InMemoryFileIndex: FileIndex {
 
   func recordStore(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date
+    storedAt: Date, accessed: Bool
   ) async throws {
     entries[key] = Entry(
       documentID: documentID, size: size, modified: modified, checksum: checksum,
-      storedAt: storedAt)
+      storedAt: storedAt, accessed: accessed)
   }
 
   func recordAccess(_ key: ContentStore.Key, at date: Date) async throws {
@@ -778,6 +779,7 @@ struct ApiRepositoryDownloadTest {
     #expect(entry.modified == document.modified)
     #expect(entry.checksum == ContentStore.checksum(of: "Rechnung 4711"))
     #expect(entry.size == store.size(of: Self.contentKey))
+    #expect(entry.accessed)
   }
 
   @Test("The stored text is read without the network and without recording an access")
@@ -881,12 +883,15 @@ struct ApiRepositoryDownloadTest {
     let eight = ContentStore.Key(serverID: Self.serverID, versionID: 12, kind: .content)
     #expect(try store.text(for: eight) == "eight")
     #expect(await index.entries[eight]?.documentID == 8)
+    #expect(await index.entries[eight]?.accessed == false)
   }
 
   @Test("Without the id filter each document is fetched on its own and its text kept")
   func batchFallsBackToDetail() async throws {
     let (store, _) = try Self.makeStore()
-    let repo = Self.makeRepo(contentStore: store, backendVersion: Version(1, 17, 4))
+    let index = InMemoryFileIndex()
+    let repo = Self.makeRepo(
+      contentStore: store, index: index, backendVersion: Version(1, 17, 4))
     let paths = LastValue<[String]>([])
     DownloadMockURLProtocol.responder = { req in
       paths.set(paths.value + [req.url!.path])
@@ -897,5 +902,6 @@ struct ApiRepositoryDownloadTest {
     #expect(try await repo.fetchContents(ids: [7]) == [7])
     #expect(paths.value.map { $0.trimmingCharacters(in: ["/"]) } == ["api/documents/7"])
     #expect(try store.text(for: Self.contentKey) == "seven")
+    #expect(await index.entries[Self.contentKey]?.accessed == false)
   }
 }

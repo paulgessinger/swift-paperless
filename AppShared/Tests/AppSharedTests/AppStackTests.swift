@@ -79,7 +79,8 @@ struct AppStackTests {
     let key = ContentStore.Key(serverID: serverID, versionID: 1, kind: .archive)
     try store.storeData(Data("PDF".utf8), for: key)
     try await stack.contentReclaimer.recordStore(
-      key, documentID: 1, size: 3, modified: document.modified, checksum: nil, storedAt: Date())
+      key, documentID: 1, size: 3, modified: document.modified, checksum: nil, storedAt: Date(),
+      accessed: false)
     try await database.setLibraryCoverageAt(Date(), serverID: serverID)
     stack.connectionManager.setActiveConnection(id: serverID, animated: false)
 
