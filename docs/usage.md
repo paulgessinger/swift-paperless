@@ -37,7 +37,7 @@ Below you can find information on what exactly is collected locally and periodic
 | What | Example |
 |---|---|
 | Whether you got the app from the App Store or TestFlight | App Store |
-| App version | 1.11.2 |
+| App version | 1.12.0 |
 | iOS version, without the last number | 18.3 |
 | Device type | iPhone, iPad or Mac, never the model |
 | App language | English, never your region |
@@ -55,7 +55,7 @@ Below you can see an example setup report that looks exactly like the ones the a
 ```json
 {
   "api" : 9,
-  "app" : "1.11.2",
+  "app" : "1.12.0",
   "auth" : "token",
   "backend" : "2.14.3",
   "channel" : "appstore",
