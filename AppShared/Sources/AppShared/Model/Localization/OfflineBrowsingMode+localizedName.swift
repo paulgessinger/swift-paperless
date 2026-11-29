@@ -11,6 +11,8 @@ extension OfflineBrowsingMode {
     switch self {
     case .recentlyBrowsed:
       String(localized: .settings(.offlineBrowsingModeRecentlyBrowsed))
+    case .libraryText:
+      String(localized: .settings(.offlineBrowsingModeLibraryText))
     case .entireLibrary:
       String(localized: .settings(.offlineBrowsingModeEntireLibrary))
     }

@@ -134,6 +134,24 @@ extension Database {
     }
   }
 
+  /// Live count of the server's documents that have a fresh text.
+  public func observeLibraryTextCount(serverID: UUID) -> AsyncThrowingStream<Int, Error> {
+    let observation =
+      ValueObservation
+      .tracking { db in
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT COUNT(*) FROM document d
+            WHERE d.server_id = ? AND d.modified IS NOT NULL
+              AND \(Self.freshFileExists(.content))
+            """,
+          arguments: [serverID]) ?? 0
+      }
+      .removeDuplicates()
+    return stream(observation)
+  }
+
   /// The documents with a fresh archive, and their bytes, against all in the
   /// scope.
   public func libraryFileProgress(serverID: UUID, scope: LibraryFileScope)

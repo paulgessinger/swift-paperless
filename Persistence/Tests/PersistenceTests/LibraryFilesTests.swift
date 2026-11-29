@@ -52,6 +52,17 @@ struct LibraryFilesTests {
     #expect(ids == [3, 2])
   }
 
+  @Test("The text count covers fresh texts only")
+  func textCount() async throws {
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
+    try await recordArchive(database, 1, modified: date(500), kind: .content)
+    try await recordArchive(database, 2, modified: date(400), kind: .content)
+    try await recordArchive(database, 3, modified: date(500))
+
+    var counts = database.observeLibraryTextCount(serverID: server).makeAsyncIterator()
+    #expect(try await counts.next() == 1)
+  }
+
   @Test("An original does not stand in for the archive")
   func originalsDoNotCount() async throws {
     let database = try Database.seeded(serverID: server, documents: [doc(1)])

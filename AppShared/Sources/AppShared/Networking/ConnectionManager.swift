@@ -603,9 +603,9 @@ public final class ConnectionManager {
     }
   }
 
-  /// Called after a downgrade's reclaim landed, with the server, for what
-  /// lives outside the database: its downloads and files.
-  public var onDowngrade: (@MainActor (UUID) async -> Void)?
+  /// Called after a downgrade's reset landed, with the server and the mode it
+  /// left, for what lives outside the database: its downloads and files.
+  public var onDowngrade: (@MainActor (UUID, OfflineBrowsingMode) async -> Void)?
 
   public func setOfflineBrowsingMode(_ mode: OfflineBrowsingMode) {
     guard let activeConnectionId, var stored = connections[activeConnectionId] else {
@@ -630,26 +630,31 @@ public final class ConnectionManager {
     }
 
     // Only reset once the new mode is actually on disk: the pass that follows
-    // evicts the library's files, which is not something to run for a mode
-    // that comes back as `.entireLibrary` on the next launch.
-    if persisted, previousMode == .entireLibrary, mode == .recentlyBrowsed {
-      runDowngradeGC(serverID: stored.id)
+    // evicts what the mode kept, which is not something to run for a switch
+    // that is undone by the next launch.
+    if persisted,
+      previousMode.keepsLibraryContents && !mode.keepsLibraryContents
+        || previousMode.keepsLibraryFiles && !mode.keepsLibraryFiles
+    {
+      runDowngradeGC(serverID: stored.id, from: previousMode)
     }
   }
 
-  /// After a downgrade to `.recentlyBrowsed`: reset the *Entire library*
-  /// fill state (`resetAfterDowngrade`), then let `onDowngrade` run the
-  /// budget pass that trims the now-evictable library files.
+  /// After a downgrade: reset the *Entire library* fill state if that is the
+  /// mode left (`resetAfterDowngrade`), then let `onDowngrade` run the budget
+  /// pass that trims what is evictable now.
   ///
   /// Off the main actor because this is reached from a Settings picker
   /// binding. `Database` is `Sendable`, so a detached task is enough.
-  private func runDowngradeGC(serverID: UUID) {
+  private func runDowngradeGC(serverID: UUID, from previousMode: OfflineBrowsingMode) {
     let database = database
     let onDowngrade = onDowngrade
     Task.detached(priority: .utility) {
       do {
-        try await database.resetAfterDowngrade(serverID: serverID)
-        await onDowngrade?(serverID)
+        if previousMode == .entireLibrary {
+          try await database.resetAfterDowngrade(serverID: serverID)
+        }
+        await onDowngrade?(serverID, previousMode)
       } catch {
         Logger.api.error("Downgrade GC failed: \(error)")
       }

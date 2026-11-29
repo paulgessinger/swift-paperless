@@ -219,4 +219,69 @@ struct ContentFillTests {
     release.finish()
     #expect(await kept)
   }
+
+  @Test("A library text pass seeds the rows first, then fetches every text and only kept files")
+  func libraryTextPass() async throws {
+    let lease = await StubDownloadURLProtocol.lease()
+    defer { lease.release() }
+    StubDownloadURLProtocol.responder = { _ in nil }
+    let harness = try await StoreHarness.make(
+      fileDownloader: StoreHarness.stubbedDownloader, contentStore: contentStore())
+    try Self.setMode("libraryText", in: harness.database, serverID: harness.serverID)
+    for id in UInt(1)...5 {
+      var document = document(id)
+      document.modified = Self.modified
+      _ = try await harness.transient.update(document: document)
+    }
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 2, kept: true)
+    let requests = Requests()
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      return Set(ids)
+    }
+    let phases = SyncPlan.phases(
+      mode: .libraryText,
+      condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
+
+    await harness.store.fillIfEnabled(phases: phases)
+
+    #expect(await requests.batches == [[5, 4, 3, 2, 1]])
+    try await waitUntil(
+      { StubDownloadURLProtocol.requests.count == 2 }, "the kept files were never requested")
+    #expect(
+      Set(StubDownloadURLProtocol.requests.compactMap(\.url?.path))
+        == ["/documents/2/download", "/documents/2/thumb"])
+    await harness.fileDownloader?.invalidate()
+  }
+
+  @Test("An interrupted fill resumes with what is missing, and an edited document is refetched")
+  func resumesAndRefetches() async throws {
+    let harness = try await harness(documents: 30, mode: "libraryText")
+    let database = harness.database
+    let serverID = harness.serverID
+    let requests = Requests()
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      try await Self.record(ids, in: database, serverID: serverID)
+      return Set(ids)
+    }
+    let backend = try #require(harness.session.backend)
+    var checks = 0
+    _ = try await backend.fillContents(
+      scope: .library, progress: nil,
+      hasRoom: {
+        checks += 1
+        return checks <= 1
+      })
+
+    _ = try await backend.fillContents(scope: .library)
+    #expect(await requests.batches.last == [5, 4, 3, 2, 1])
+
+    var edited = document(7)
+    edited.modified = Self.modified.addingTimeInterval(10)
+    try await database.upsertDocuments([edited], serverID: serverID)
+    _ = try await backend.fillContents(scope: .library)
+    #expect(await requests.batches.last == [7])
+  }
 }

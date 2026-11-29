@@ -2871,6 +2871,60 @@
         }
       }
     },
+    "offlineBrowsingDowngradeToTextConfirm" : {
+      "comment" : "Confirm button that switches from 'Entire library' to 'All document text'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu „Text aller Dokumente“ wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to All document text"
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToTextMessage" : {
+      "comment" : "Body of the confirmation dialog explaining what happens to downloaded files when switching from 'Entire library' to 'All document text'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text jedes Dokuments bleibt auf dem Gerät. Heruntergeladene PDF-Dateien und Vorschaubilder bleiben, bis der Platz benötigt wird: Über dem Speicherlimit werden die am längsten nicht geöffneten zuerst entfernt. Dokumente, die du offline behältst, bleiben immer erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text of every document stays on the device. Downloaded PDF files and thumbnails stay until they need the space: past the storage limit, the least recently opened are removed first. Documents you keep offline always stay."
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToTextTitle" : {
+      "comment" : "Title of the confirmation dialog shown when the user switches from 'Entire library' to 'All document text'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu „Text aller Dokumente“ wechseln?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to All document text?"
+          }
+        }
+      }
+    },
     "offlineBrowsingModeDescription" : {
       "comment" : "Footer under the Offline browsing picker, explaining what Entire library downloads (lists, document records and every document's PDF) and that leaving it deletes the downloads",
       "extractionState" : "manual",
@@ -3083,6 +3137,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Çevrimdışı kullanım"
+          }
+        }
+      }
+    },
+    "offlineBrowsingModeLibraryText" : {
+      "comment" : "Offline browsing option: download the text of every document, but not the PDF files. Sits between 'Recently browsed' and 'Entire library'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text aller Dokumente"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All document text"
+          }
+        }
+      }
+    },
+    "offlineBrowsingModeLibraryTextDescription" : {
+      "comment" : "Footer under the Offline browsing picker, explaining what 'All document text' downloads",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei „Text aller Dokumente“ wird der Text jedes Dokuments über WLAN heruntergeladen und bleibt auf deinem Gerät, ohne die PDF-Dateien."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When set to All document text, the text of every document is downloaded over Wi-Fi and stays on your device, without the PDF files."
           }
         }
       }
@@ -5135,6 +5225,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son yenileme"
+          }
+        }
+      }
+    },
+    "offlineSyncLibraryTextCount" : {
+      "comment" : "Caption under the Documents status row with 'All document text'. %1$@ is how many documents have their text on the device, %2$@ how many documents there are",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text von %1$@ von %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text of %1$@ of %2$@"
           }
         }
       }

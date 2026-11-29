@@ -78,7 +78,7 @@ public final class AppStack {
             else { return nil }
             return LibraryDownloadServer(
               syncOverCellular: stored.syncOverCellular,
-              scope: stored.offlineBrowsingMode == .entireLibrary ? .library : .keptOffline,
+              scope: stored.offlineBrowsingMode.keepsLibraryFiles ? .library : .keptOffline,
               repository: { try await registry.session(for: id).prepareRepository(for: stored) })
           },
           allServerIDs: { [connectionManager] in Array(connectionManager.connections.keys) },
@@ -111,11 +111,13 @@ public final class AppStack {
         }
       }
     }
-    // Leaving Entire library makes the server's archives, texts and thumbnails
-    // evictable. A pass, after its downloads stop, trims them to the budgets,
-    // least recently accessed first.
-    connectionManager.onDowngrade = { serverID in
-      await fileDownloader?.cancel(serverID: serverID)
+    // What the new mode no longer keeps is evictable. A pass, after the
+    // library's downloads stop, trims it to the budgets.
+    connectionManager.onDowngrade = { serverID, previousMode in
+      // Without library files only kept documents download, and go on doing so.
+      if previousMode.keepsLibraryFiles {
+        await fileDownloader?.cancel(serverID: serverID)
+      }
       _ = await suspension.performBackgroundWork {
         await contentReclaimer.run(reason: .afterDowngrade)
       }

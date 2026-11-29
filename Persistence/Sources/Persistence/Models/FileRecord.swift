@@ -43,26 +43,30 @@ public struct FileRecord:
   }
 
   /// The kinds the file pass keeps on the device: a document's archive and
-  /// its text, for a server in *Entire library* or a document kept offline.
+  /// its text, for a server whose mode keeps them or a document kept offline.
   static let pinnableKinds = [ContentStore.Kind.archive, .content].map(\.rawValue)
 
   /// The rows a storage budget may evict, least recently accessed first: the
-  /// pool's kinds, except its pinned kinds for a server in *Entire library*
+  /// pool's kinds, except its pinned kinds for a server whose mode keeps them
   /// and for a document kept offline. The one definition of "evictable".
   static func evictable(_ pool: EvictionPool) -> QueryInterfaceRequest<FileRecord> {
     let file = TableAlias()
-    let libraryServer =
-      ConnectionRecord
-      .filter(Column("id") == file[Column("server_id")])
-      .filter(
-        ConnectionRecord.Columns.offlineBrowsingMode == OfflineBrowsingMode.entireLibrary.rawValue)
+    let server = ConnectionRecord.filter(Column("id") == file[Column("server_id")])
+    func keeps(_ keeps: (OfflineBrowsingMode) -> Bool) -> SQLExpression {
+      let modes = OfflineBrowsingMode.allCases.filter(keeps).map(\.rawValue)
+      return server.filter(modes.contains(ConnectionRecord.Columns.offlineBrowsingMode)).exists()
+    }
+    let isContent = Column("kind") == ContentStore.Kind.content.rawValue
+    let keptByMode =
+      (isContent && keeps(\.keepsLibraryContents))
+      || (!isContent && keeps(\.keepsLibraryFiles))
     let kept = KeptOfflineRecord.keeping(
       server: file[Column("server_id")], document: file[Column("document_id")])
     return aliased(file)
       .filter(pool.kinds.contains(Column("kind")))
       .filter(
         !(pool.pinnedKinds.contains(Column("kind"))
-          && (libraryServer.exists() || kept.exists())))
+          && (keptByMode || kept.exists())))
   }
 }
 
@@ -88,7 +92,8 @@ public enum EvictionPool: Sendable, CaseIterable {
     }
   }
 
-  /// The kinds an *Entire library* server or a kept document exempts.
+  /// The kinds that are exempt for a kept document, and for a server whose
+  /// mode keeps them.
   var pinnedKinds: [String] {
     switch self {
     case .documents: FileRecord.pinnableKinds

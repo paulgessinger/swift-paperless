@@ -46,11 +46,11 @@ public enum BackgroundSync {
     return completed
   }
 
-  /// Whether any server downloads its entire library, which is what the
-  /// long background task is for.
-  public static func hasEntireLibraryServer(in stack: AppStack) -> Bool {
+  /// Whether any server downloads something for its whole library, which is
+  /// what the long background task is for.
+  public static func hasLibraryServer(in stack: AppStack) -> Bool {
     stack.connectionManager.connections.values.contains {
-      $0.offlineBrowsingMode == .entireLibrary
+      $0.offlineBrowsingMode.keepsLibraryContents
     }
   }
 }

@@ -174,6 +174,7 @@ public enum SyncPlan {
     // and files still download.
     switch mode {
     case .recentlyBrowsed: return [.elements, .reconcile, .seed, .keptContents, .keptFiles]
+    case .libraryText: return [.elements, .reconcile, .seed, .libraryContents, .keptFiles]
     case .entireLibrary: return .full
     }
   }

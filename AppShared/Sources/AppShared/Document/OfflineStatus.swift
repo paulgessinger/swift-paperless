@@ -37,6 +37,10 @@ public final class OfflineStatus {
   /// index. Throttled: every finished download changes it.
   public private(set) var libraryFileProgress: LibraryFileProgress = .zero
 
+  /// How many of the server's documents have their text on the device.
+  /// Throttled, like the archives.
+  public private(set) var libraryTextCount = 0
+
   /// How many of the kept documents have their archive on the device, those
   /// kept by a saved view included. Throttled, like the library's.
   public private(set) var keptOfflineFileProgress: LibraryFileProgress = .zero
@@ -64,6 +68,9 @@ public final class OfflineStatus {
       observationLoop(
         database.observeLibraryFileProgress(serverID: serverID, scope: .library),
         into: \.libraryFileProgress, of: self, throttle: UpdateThrottle()),
+      observationLoop(
+        database.observeLibraryTextCount(serverID: serverID),
+        into: \.libraryTextCount, of: self, throttle: UpdateThrottle()),
       observationLoop(
         database.observeLibraryFileProgress(serverID: serverID, scope: .keptOffline),
         into: \.keptOfflineFileProgress, of: self, throttle: UpdateThrottle()),

@@ -319,6 +319,64 @@ struct FileIndexTests {
     #expect(candidates.compactMap(\.key) == [key(server, 1, .original)])
   }
 
+  @Test(
+    "What the budget may evict, by mode, kept or not, and kind",
+    arguments: OfflineBrowsingMode.allCases, [false, true])
+  func pinnedKinds(mode: OfflineBrowsingMode, kept: Bool) async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: mode.rawValue)
+    try await database.setKeptOffline(serverID: server, documentID: 1, kept: kept)
+    let sizes: [ContentStore.Kind: Int64] = [
+      .original: 1, .archive: 10, .content: 100, .thumbnail: 1000,
+    ]
+    for (kind, size) in sizes {
+      try await record(database, key(server, 1, kind), size: size, accessed: date(1000))
+    }
+
+    var evictable = sizes
+    if kept || mode == .entireLibrary {
+      evictable = [.original: 1]
+    } else if mode == .libraryText {
+      evictable[.content] = nil
+    }
+    let documents = evictable.filter { $0.key != .thumbnail }.values.reduce(0, +)
+    #expect(try await database.evictableFileBytes(pool: .documents) == documents)
+    #expect(
+      try await database.evictableFileBytes(pool: .thumbnails) == evictable[.thumbnail] ?? 0)
+  }
+
+  @Test("Library texts count for nothing against the budget other servers share")
+  func libraryTextsLeaveTheBudgetAlone() async throws {
+    let server = UUID()
+    let other = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    try addServer(server, to: database)
+    try FileFixtures.addServer(other, to: database, offlineBrowsingMode: "libraryText")
+    try await database.upsertDocuments([doc(3)], serverID: other)
+    try await record(database, key(server, 1), size: 40, accessed: date(1000))
+    try await record(database, key(server, 2, .content), size: 40, accessed: date(2000))
+    try await record(database, key(other, 3, .content), size: 5_000, accessed: date(500))
+
+    #expect(
+      try await database.evictionCandidates(budget: 80, protectAccessedAfter: date(9000)).isEmpty)
+    #expect(
+      try await database.evictionCandidates(budget: 40, protectAccessedAfter: date(9000))
+        .compactMap(\.key) == [key(server, 1)])
+  }
+
+  @Test("A superseded version's text is unreferenced even when the library's text is kept")
+  func supersededLibraryText() async throws {
+    let server = UUID()
+    let database = try Database.seeded(
+      serverID: server, documents: [versioned(1, versions: [1, 9])])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "libraryText")
+    try await record(database, key(server, 1, .content), size: 1, accessed: date(1))
+    try await record(database, key(server, 9, .content), size: 1, accessed: date(1))
+
+    #expect(try await database.unreferencedFiles().compactMap(\.key) == [key(server, 1, .content)])
+  }
+
   @Test("A text is evictable unless its document is kept, like the archive")
   func keptTextsAreNotEvictable() async throws {
     let server = UUID()

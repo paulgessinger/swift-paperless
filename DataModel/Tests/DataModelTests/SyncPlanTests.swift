@@ -222,6 +222,41 @@ struct SyncPlanTests {
         == [.elements, .reconcile, .seed])
   }
 
+  @Test("Every mode's phases, on every link, with and without the cellular opt-in")
+  func phasesOfEveryMode() {
+    let planned: [OfflineBrowsingMode: SyncPhases] = [
+      .recentlyBrowsed: [.elements, .reconcile, .seed, .keptContents, .keptFiles],
+      .libraryText: [.elements, .reconcile, .seed, .libraryContents, .keptFiles],
+      .entireLibrary: [.elements, .reconcile, .fill, .libraryContents, .libraryFiles],
+    ]
+    for mode in OfflineBrowsingMode.allCases {
+      for optIn in [false, true] {
+        func phases(expensive: Bool, constrained: Bool) -> SyncPhases {
+          SyncPlan.phases(
+            mode: mode,
+            condition: SyncCondition(
+              cost: LinkCost(isExpensive: expensive, isConstrained: constrained),
+              syncOverCellular: optIn))
+        }
+        #expect(phases(expensive: false, constrained: false) == planned[mode])
+        #expect(
+          phases(expensive: true, constrained: false)
+            == (optIn ? planned[mode] : [.elements, .reconcile, .seed]))
+        #expect(phases(expensive: false, constrained: true) == .cheap)
+        #expect(phases(expensive: true, constrained: true) == .cheap)
+      }
+    }
+  }
+
+  @Test("A sweep without allowsFill fetches no texts")
+  func noTextsWithoutAllowsFill() {
+    let actions = SyncPlan.actions(
+      connections: [snapshot(Self.a, mode: .libraryText)],
+      scope: .all, lastSweep: [:], now: now, throttle: throttle,
+      cost: .unrestricted, allowsFill: false)
+    #expect(actions.map(\.phases) == [.cheap])
+  }
+
   @Test("A server's own cellular opt-in reinstates the fill on a metered link")
   func cellularOptInPlansTheFill() {
     let opted = SyncCondition(
