@@ -23,6 +23,14 @@ public enum BackendFeature {
   // Dedicated tasks acknowledge endpoint / 2.14.0
   case taskAcknowledgeEndpoint
 
+  // Creating, changing and deleting custom fields / API v7, 2.15.0
+  // Select options are objects with stable ids there. Older backends take a list
+  // of labels instead.
+  case customFieldEditing
+
+  // https://github.com/paperless-ngx/paperless-ngx/pull/10846 / 2.19.0
+  case customFieldLongText
+
   // https://github.com/paperless-ngx/paperless-ngx/pull/10859 / 2.19.0
   case customFieldsOnCreate
 
@@ -66,7 +74,9 @@ public enum BackendFeature {
       backendVersion >= Version(2, 5, 0)
     case .taskAcknowledgeEndpoint:
       backendVersion >= Version(2, 14, 0)
-    case .customFieldsOnCreate:
+    case .customFieldEditing:
+      apiVersion >= 7 && backendVersion >= Version(2, 15, 0)
+    case .customFieldsOnCreate, .customFieldLongText:
       backendVersion >= Version(2, 19, 0)
     case .dateFilterModified, .dateFilterPreviousIntervals:
       backendVersion >= Version(2, 20, 0)

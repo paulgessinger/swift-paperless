@@ -131,6 +131,29 @@ struct ElementCacheTests {
     #expect(fetched == [view])
   }
 
+  @Test("custom field keeps that it had unreadable select options")
+  func customFieldUnreadableOptions() async throws {
+    let server = UUID()
+    let database = try makeDatabase(server: server)
+
+    let field = CustomField(
+      id: 4, name: "Status", dataType: .select,
+      extraData: .init(
+        selectOptions: [.init(id: "a", label: "Open")], hasUnreadableSelectOptions: true))
+    try await database.replaceElements([field], of: CustomFieldRecord.self, serverID: server)
+
+    #expect(try await database.elements(CustomFieldRecord.self, serverID: server) == [field])
+  }
+
+  @Test("custom field cached without the unreadable flag decodes as readable")
+  func customFieldPayloadWithoutFlag() throws {
+    let payload = try JSONDecoder().decode(
+      CustomFieldRecord.Payload.self,
+      from: Data(#"{"dataType":"select","selectOptions":[]}"#.utf8))
+    let record = CustomFieldRecord(serverId: UUID(), id: 1, name: "Status", payload: payload)
+    #expect(!record.domain.extraData.hasUnreadableSelectOptions)
+  }
+
   // MARK: - Reconcile
 
   @Test("replaceElements drops rows absent from the new set")
