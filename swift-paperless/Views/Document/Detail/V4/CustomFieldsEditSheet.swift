@@ -20,9 +20,28 @@ struct CustomFieldsEditSheet: View {
   @State private var document: Document
   @State private var saving = false
 
-  init(viewModel: DocumentDetailModel) {
+  private let target: UInt?
+  private let initial: CustomFieldRawEntryList
+
+  /// - Parameter target: A field to scroll to, added to the sheet if the document
+  ///   doesn't have it. Only saving adds it to the document.
+  init(viewModel: DocumentDetailModel, target: UInt? = nil) {
     self.viewModel = viewModel
-    _document = State(initialValue: viewModel.document)
+    self.target = target
+    var document = viewModel.document
+    if let target, let field = viewModel.store.customFields[target],
+      !document.customFields.contains(where: { $0.field == target })
+    {
+      document.customFields.values.append(
+        CustomFieldInstance.withDefaultValue(field: field, locale: .current).rawEntry)
+    }
+    initial = document.customFields
+    _document = State(initialValue: document)
+  }
+
+  /// The user changed something, beyond the target the sheet was opened with.
+  private var isEdited: Bool {
+    document.customFields != initial
   }
 
   private var hasChanges: Bool {
@@ -46,7 +65,7 @@ struct CustomFieldsEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      CustomFieldsEditView(document: $document)
+      CustomFieldsEditView(document: $document, target: target)
         .navigationTitle(.customFields(.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,6 +84,6 @@ struct CustomFieldsEditSheet: View {
           }
         }
     }
-    .interactiveDismissDisabled(saving || hasChanges)
+    .interactiveDismissDisabled(saving || isEdited)
   }
 }
