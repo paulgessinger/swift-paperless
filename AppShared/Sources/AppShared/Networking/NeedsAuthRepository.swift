@@ -349,6 +349,18 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     try await intercept { try await wrapped.customFields() }
   }
 
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    try await intercept { try await wrapped.create(customField: customField) }
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    try await intercept { try await wrapped.update(customField: customField) }
+  }
+
+  public func delete(customField: CustomField) async throws {
+    try await intercept { try await wrapped.delete(customField: customField) }
+  }
+
   // MARK: - Server configuration
 
   public func serverConfiguration() async throws -> ServerConfiguration {

@@ -231,3 +231,123 @@ struct CustomFieldDataTypeRawTest {
     #expect(try #require(CustomFieldDataType(rawValue: "select")) == .select)
   }
 }
+
+@Suite("ApiCustomFieldWriteTest")
+struct ApiCustomFieldWriteTest {
+  private func json(_ value: some Encodable) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try #require(String(data: encoder.encode(value), encoding: .utf8))
+  }
+
+  private let select = CustomField(
+    id: 1, name: "Status", dataType: .select,
+    extraData: .init(selectOptions: [.init(id: "a", label: "Open")]))
+
+  private func monetary(_ currency: String?) -> CustomField {
+    CustomField(
+      id: 2, name: "Total", dataType: .monetary, extraData: .init(defaultCurrency: currency))
+  }
+
+  @Test("Create leaves out extra data for types that have none")
+  func createString() throws {
+    let body = try json(ApiCustomFieldCreate(from: .init(name: "Note", dataType: .longText)))
+    #expect(body == #"{"data_type":"longtext","name":"Note"}"#)
+  }
+
+  @Test("Create sends new select options without an id")
+  func createSelect() throws {
+    let body = try json(
+      ApiCustomFieldCreate(
+        from: .init(
+          name: "Status", dataType: .select,
+          extraData: .init(selectOptions: [.init(id: "", label: "Open")]))))
+    #expect(
+      body
+        == #"{"data_type":"select","extra_data":{"select_options":[{"label":"Open"}]},"name":"Status"}"#
+    )
+  }
+
+  @Test(
+    "Create sends only the currency for a monetary field, null for none",
+    arguments: [("EUR", #""EUR""#), ("", "null"), (nil, "null")] as [(String?, String)])
+  func createMonetary(currency: String?, encoded: String) throws {
+    let body = try json(
+      ApiCustomFieldCreate(
+        from: .init(
+          name: "Total", dataType: .monetary,
+          extraData: .init(
+            selectOptions: [.init(id: "", label: "left over")], defaultCurrency: currency))))
+    #expect(
+      body
+        == #"{"data_type":"monetary","extra_data":{"default_currency":\#(encoded)},"name":"Total"}"#
+    )
+  }
+
+  @Test("Renaming a select field still sends its options")
+  func renameSelect() throws {
+    var edited = select
+    edited.name = "State"
+    let body = try json(ApiCustomFieldUpdate(from: edited))
+    #expect(
+      body
+        == #"{"extra_data":{"select_options":[{"id":"a","label":"Open"}]},"name":"State"}"#)
+  }
+
+  @Test("Added options go without an id next to those that keep theirs")
+  func addOption() throws {
+    var edited = select
+    edited.extraData.selectOptions.append(.init(id: "", label: "Done"))
+    let body = try json(ApiCustomFieldUpdate(from: edited))
+    #expect(
+      body
+        == #"{"extra_data":{"select_options":[{"id":"a","label":"Open"},{"label":"Done"}]},"name":"Status"}"#
+    )
+  }
+
+  @Test(
+    "Updating a monetary field sends its currency, null for none",
+    arguments: [("EUR", #""EUR""#), ("", "null"), (nil, "null")] as [(String?, String)])
+  func updateMonetary(currency: String?, encoded: String) throws {
+    #expect(
+      try json(ApiCustomFieldUpdate(from: monetary(currency)))
+        == #"{"extra_data":{"default_currency":\#(encoded)},"name":"Total"}"#)
+  }
+
+  @Test("Updating leaves out extra data for types that have none")
+  func updateString() throws {
+    let field = CustomField(id: 3, name: "Note", dataType: .string)
+    #expect(try json(ApiCustomFieldUpdate(from: field)) == #"{"name":"Note"}"#)
+  }
+
+  @Test("Editing needs 2.15 and API 7, long text 2.19")
+  func features() {
+    #expect(!BackendFeature.customFieldEditing.isSupported(on: Version(2, 14, 7), api: 7))
+    #expect(!BackendFeature.customFieldEditing.isSupported(on: Version(2, 15, 0), api: 6))
+    #expect(BackendFeature.customFieldEditing.isSupported(on: Version(2, 15, 0), api: 7))
+    #expect(!BackendFeature.customFieldLongText.isSupported(on: Version(2, 18, 4), api: 9))
+    #expect(BackendFeature.customFieldLongText.isSupported(on: Version(2, 19, 0), api: 9))
+  }
+
+  @Test("The repository refuses to write when the backend is too old or unknown")
+  @MainActor
+  func refusesOldBackend() async throws {
+    for version in [Version(2, 14, 7), nil] {
+      let repository = ApiRepository(
+        connection: Connection(
+          url: URL(string: "https://example.com")!, token: "t", identityName: nil,
+          serverID: UUID()),
+        mode: .release, contentStore: nil, urlSession: MockURLProtocol.makeSession(), apiVersion: 7,
+        backendVersion: version)
+      await #expect(throws: RequestError.unsupportedVersion(sentVersion: 7)) {
+        try await repository.create(customField: .init(name: "Note"))
+      }
+      await #expect(throws: RequestError.unsupportedVersion(sentVersion: 7)) {
+        try await repository.update(customField: select)
+      }
+      await #expect(throws: RequestError.unsupportedVersion(sentVersion: 7)) {
+        try await repository.delete(customField: select)
+      }
+    }
+  }
+}

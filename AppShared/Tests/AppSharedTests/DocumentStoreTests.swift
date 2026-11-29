@@ -256,6 +256,59 @@ struct DocumentStoreTests {
     }
   }
 
+  // MARK: - Custom fields
+
+  @Test("Custom field writes reach the repository and the projection")
+  func customFieldCRUD() async throws {
+    let harness = try await StoreHarness.make()
+    let store = harness.store
+
+    let created = try await store.create(
+      customField: ProtoCustomField(
+        name: "Status", dataType: .select,
+        extraData: .init(selectOptions: [.init(id: "", label: "Open")])))
+    #expect(created.extraData.selectOptions.allSatisfy { !$0.id.isEmpty })
+    try await waitUntil(
+      { store.customFields[created.id] == created }, "the projection never saw the field")
+
+    var edited = created
+    edited.name = "State"
+    try await store.update(customField: edited)
+    #expect(try await harness.transient.customFields() == [edited])
+    try await waitUntil(
+      { store.customFields[created.id] == edited }, "the projection never saw the rename")
+
+    try await store.delete(customField: edited)
+    #expect(try await harness.transient.customFields().isEmpty)
+    try await waitUntil(
+      { store.customFields.isEmpty }, "the projection never saw the delete")
+  }
+
+  @Test("Custom field writes are refused without the permission")
+  func customFieldPermissionDenied() async throws {
+    let field = CustomField(id: 1, name: "Note", dataType: .string)
+    let harness = try await StoreHarness.make(
+      permissions: .full {
+        $0.set(.add, to: false, for: .customField)
+        $0.set(.change, to: false, for: .customField)
+        $0.set(.delete, to: false, for: .customField)
+      })
+    _ = try await harness.transient.add(customField: field)
+
+    var edited = field
+    edited.name = "Changed"
+    await #expect(throws: PermissionsError.self) {
+      try await harness.store.create(customField: ProtoCustomField(name: "New"))
+    }
+    await #expect(throws: PermissionsError.self) {
+      try await harness.store.update(customField: edited)
+    }
+    await #expect(throws: PermissionsError.self) {
+      try await harness.store.delete(customField: field)
+    }
+    #expect(try await harness.transient.customFields() == [field])
+  }
+
   // MARK: - Tag hierarchy
 
   @Test("tagAncestors walks the parent chain, nearest first, and stops at a cycle")
