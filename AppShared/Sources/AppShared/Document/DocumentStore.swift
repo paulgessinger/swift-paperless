@@ -890,6 +890,31 @@ public final class DocumentStore: Sendable {
       method: repository.delete(storagePath:))
   }
 
+  /// Custom fields have no owner or object permissions, so there are no defaults
+  /// to apply.
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    Logger.api.info("Creating custom field with name \(customField.name)")
+    return try await performing(.add, on: .customField) {
+      try await repository.create(customField: customField)
+    }
+  }
+
+  public func update(customField: CustomField) async throws {
+    Logger.api.info("Updating custom field with ID \(customField.id)")
+    try await update(
+      customField,
+      resource: .customField,
+      method: repository.update(customField:))
+  }
+
+  public func delete(customField: CustomField) async throws {
+    Logger.api.info("Deleting custom field with ID \(customField.id)")
+    try await delete(
+      customField,
+      resource: .customField,
+      method: repository.delete(customField:))
+  }
+
   /// Runs `body` behind its permission check and gives whatever comes back the
   /// operation context the user needs. The local permission matrix and the
   /// server can disagree (object-level permissions aren't in the matrix, and it
