@@ -11,5 +11,5 @@
 // shipped. Refresh the placeholder with `just set-build N` if you want a local
 // build to line up with a particular TestFlight one.
 
-MARKETING_VERSION = 1.11.0
+MARKETING_VERSION = 1.12.0
 CURRENT_PROJECT_VERSION = 208
