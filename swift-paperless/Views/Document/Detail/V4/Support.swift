@@ -37,6 +37,7 @@ enum TransitionID: Hashable {
   case title
   case customFields
   case customField(UInt)
+  case detailFields
 }
 
 enum AspectLabel {

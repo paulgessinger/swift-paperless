@@ -71,6 +71,12 @@ struct PreferencesView: View {
         Text(.settings(.filterConfiguration))
       }
 
+      NavigationLink {
+        DetailFieldsView()
+      } label: {
+        Text(.settings(.detailFields))
+      }
+
       if let uploadDefaults {
         Section {
           NavigationLink {
