@@ -218,6 +218,10 @@ inner and outer displays). The scene is
 with Playwright's Chromium (`uv run --project scripts playwright install
 chromium` once).
 
+For web pages, `swpngx promo screenshots --bare` draws only the device on a
+transparent background, at the capture's resolution, and writes
+`store/device_screenshots/<App Store locale>/*-device.png`.
+
 `swpngx frame` is the older framer: Apple device bezels and titles from
 [`store/screenshots/Screenshots.xcstrings`](store/screenshots/Screenshots.xcstrings)
 (config: [`frames.toml`](frames.toml); bezels via `swpngx frames download`,
