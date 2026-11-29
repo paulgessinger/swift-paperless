@@ -340,8 +340,10 @@ struct SingleFlightTests {
 
       let first = Task {
         try await flight.run(key: "k") { report in
-          box.set(report)
+          // Before publishing `report`: the reporter starts as soon as the box
+          // is set, and must not get ahead of the value to be replayed.
           report(0.1)
+          box.set(report)
           await gate.wait()
           return 7
         }
