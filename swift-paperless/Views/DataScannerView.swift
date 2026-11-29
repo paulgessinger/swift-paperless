@@ -179,7 +179,7 @@ struct HighlightView: View {
 #if !targetEnvironment(macCatalyst)
   private struct DataScannerViewInternal: UIViewControllerRepresentable {
     var store: DocumentStore
-    var isScanning: Binding<Bool>
+    var isScanning: Bool
     var patterns: [Regex<AnyRegexOutput>]
     var action: ((Document) -> Void)?
 
@@ -322,7 +322,7 @@ struct HighlightView: View {
 
       viewController.delegate = context.coordinator
 
-      if isScanning.wrappedValue {
+      if isScanning {
         try? viewController.startScanning()
       }
 
@@ -330,7 +330,7 @@ struct HighlightView: View {
     }
 
     func updateUIViewController(_ uiViewController: DataScannerViewController, context _: Context) {
-      if isScanning.wrappedValue {
+      if isScanning {
         try? uiViewController.startScanning()
       } else {
         uiViewController.stopScanning()
@@ -586,9 +586,10 @@ struct DataScannerView: View {
     var body: some View {
       DataScannerViewInternal(
         store: store,
-        isScanning: $isScanning,
+        isScanning: isScanning && !showTypeAsn && document == nil,
         patterns: asnPatterns
       ) { document in
+        isScanning = false
         self.document = document
       }
       .transaction { t in
@@ -648,7 +649,13 @@ struct DataScannerView: View {
         }
       }
 
-      .sheet(item: $document) { document in
+      .sheet(
+        item: $document,
+        onDismiss: {
+          // A typed ASN returns to the keyboard entry, which keeps the camera off.
+          isScanning = !showTypeAsn
+        }
+      ) { document in
         DetailView(document: document)
       }
     }
