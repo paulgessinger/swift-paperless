@@ -170,10 +170,10 @@ public enum SyncPlan {
     guard condition.allowsProactiveSync else {
       return condition.cost.isConstrained ? .cheap : [.elements, .reconcile, .seed]
     }
-    // Outside *Entire library* there is no fill, but the kept documents'
-    // files still download.
+    // Outside *Entire library* there is no fill, but the kept documents' texts
+    // and files still download.
     switch mode {
-    case .recentlyBrowsed: return [.elements, .reconcile, .seed, .files]
+    case .recentlyBrowsed: return [.elements, .reconcile, .seed, .keptContents, .keptFiles]
     case .entireLibrary: return .full
     }
   }

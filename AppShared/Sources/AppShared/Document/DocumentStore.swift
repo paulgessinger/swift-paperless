@@ -156,7 +156,8 @@ public final class DocumentStore: Sendable {
 
   /// Debug: top the active server's download window up now.
   public func refillLibraryFiles() async {
-    await session?.fillFiles()
+    guard let session else { return }
+    _ = try? await registry?.fileDownloader?.refill(serverID: session.serverID)
   }
 
   /// The active server's documents kept offline, observed from the membership.
@@ -1046,16 +1047,13 @@ extension DocumentStore {
   /// passed the answer down — the same shape, one layer lower, that the sweep
   /// stopped doing when `SyncPlan` began emitting phases. Callers now ask
   /// ``SyncPlan/phases(mode:condition:)`` the question the sweep
-  /// asks, and a caller that means "everything, the user said so" says `.full`
-  /// instead of lying about the network.
+  /// asks, and a caller the user asked outright plans for an unrestricted link.
   ///
   /// The two fills are one call because they are one decision: `.fill` covers
   /// both, and the details must be walked *after* the pages that put their rows
   /// on disk. Every caller already paired them — except the one that forgot,
   /// leaving notes and file metadata to wait for the next launch.
   public func fillIfEnabled(phases: SyncPhases, force: Bool = false) async {
-    guard phases.contains(.seed) || phases.contains(.fill) || phases.contains(.files)
-    else { return }
     // One session for every part: re-reading it between them would page one
     // server's library and then walk a different server's details.
     guard let session else { return }
@@ -1067,9 +1065,17 @@ extension DocumentStore {
         await session.fillLibrary(force: force)
         await session.fillDocumentDetails()
       }
-      if phases.contains(.files) {
-        await session.fillFiles()
-        await session.fillContents()
+      if phases.contains(.keptContents) {
+        await session.fillContents(scope: .keptOffline)
+      }
+      if phases.contains(.libraryContents) {
+        await session.fillContents(scope: .library)
+      }
+      if phases.contains(.keptFiles) {
+        await session.fillFiles(scope: .keptOffline)
+      }
+      if phases.contains(.libraryFiles) {
+        await session.fillFiles(scope: .library)
       }
     }
   }

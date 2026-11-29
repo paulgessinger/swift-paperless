@@ -266,11 +266,11 @@ public struct OfflineSyncView: View {
             errorController.push(readError: error)
           }
         }
-        // `.full` rather than the planned phases: this is the user asking
-        // for the work outright, so the link gate doesn't apply. Saying so
-        // in the phase set beats claiming the network is unmetered when it
-        // isn't.
-        await store.fillIfEnabled(phases: .full, force: true)
+        // Planned for an unrestricted link: this is the user asking for the
+        // work outright, so the link gate doesn't apply.
+        let phases = SyncPlan.phases(
+          mode: mode, condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
+        await store.fillIfEnabled(phases: phases, force: true)
       }
     } label: {
       Label(String(localized: .settings(.offlineSyncNow)), systemImage: "arrow.clockwise")

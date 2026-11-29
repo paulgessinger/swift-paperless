@@ -216,7 +216,7 @@ struct SyncPlanTests {
     // The kept documents' files need the link, not the mode.
     #expect(
       SyncPlan.phases(mode: .recentlyBrowsed, condition: unmetered)
-        == [.elements, .reconcile, .seed, .files])
+        == [.elements, .reconcile, .seed, .keptContents, .keptFiles])
     #expect(
       SyncPlan.phases(mode: .recentlyBrowsed, condition: metered)
         == [.elements, .reconcile, .seed])
@@ -291,20 +291,22 @@ struct SyncPhasesTests {
   @Test("ordered is dependency order regardless of how the set was built")
   func orderedIsCanonical() {
     #expect(
-      SyncPhases([.files, .fill, .seed, .elements, .reconcile]).ordered == [
-        .elements, .reconcile, .seed, .fill, .files,
+      SyncPhases(SyncPhase.allCases.reversed()).ordered == [
+        .elements, .reconcile, .seed, .fill, .keptContents, .libraryContents, .keptFiles,
+        .libraryFiles,
       ])
-    #expect(SyncPhases([.files, .elements]).ordered == [.elements, .files])
+    #expect(SyncPhases([.keptFiles, .elements]).ordered == [.elements, .keptFiles])
   }
 
   @Test("cheap omits the fill and the files, full includes both")
   func presets() {
     #expect(!SyncPhases.cheap.contains(.fill))
-    #expect(!SyncPhases.cheap.contains(.files))
+    #expect(SyncPhases.cheap == [.elements, .reconcile])
     #expect(SyncPhases.cheap.contains(.elements))
     #expect(SyncPhases.cheap.contains(.reconcile))
     #expect(SyncPhases.full.contains(.fill))
-    #expect(SyncPhases.full.contains(.files))
+    #expect(SyncPhases.full.contains(.libraryContents))
+    #expect(SyncPhases.full.contains(.libraryFiles))
     #expect(SyncPhases.nothing.isEmpty)
   }
 
@@ -316,7 +318,11 @@ struct SyncPhasesTests {
         let phases = SyncPlan.phases(
           mode: entire ? .entireLibrary : .recentlyBrowsed,
           condition: SyncCondition(cost: cost, syncOverCellular: false))
-        #expect(phases.contains(.files) == !cost.isExpensive)
+        let allowed = !cost.isExpensive
+        #expect(phases.contains(.keptContents) == (allowed && !entire))
+        #expect(phases.contains(.keptFiles) == (allowed && !entire))
+        #expect(phases.contains(.libraryContents) == (allowed && entire))
+        #expect(phases.contains(.libraryFiles) == (allowed && entire))
         #expect(phases.contains(.fill) == (entire && !cost.isExpensive))
       }
     }
