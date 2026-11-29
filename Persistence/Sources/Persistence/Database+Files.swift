@@ -66,12 +66,14 @@ extension Database {
   /// Insert or replace the row for `key`. A `nil` `lastAccessedAt` keeps the
   /// replaced row's: refreshing a file is not an access. Returns the bytes the evictable
   /// files of `key`'s pool take after the write, for the caller to hold
-  /// against that pool's budget.
+  /// against that pool's budget; `nil` for a file that is pinned, which adds
+  /// nothing to them. The sum reads the whole pool, and a library fill stores
+  /// thousands of pinned files.
   @discardableResult
   public func recordFile(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
     storedAt: Date, lastAccessedAt: Date?
-  ) async throws -> Int64 {
+  ) async throws -> Int64? {
     try await wrappingAsync("recordFile") {
       try await writer.write { db in
         var record = FileRecord(
@@ -81,7 +83,14 @@ extension Database {
           record.lastAccessedAt = try Self.file(for: key).fetchOne(db)?.lastAccessedAt
         }
         try record.save(db)
-        return try Self.evictableBytes(db, pool: EvictionPool(kind: key.kind))
+        let pool = EvictionPool(kind: key.kind)
+        let isEvictable = try !FileRecord.evictable(pool)
+          .filter(
+            Column("server_id") == key.serverID && Column("version_id") == key.versionID
+              && Column("kind") == key.kind.rawValue
+          )
+          .isEmpty(db)
+        return isEvictable ? try Self.evictableBytes(db, pool: pool) : nil
       }
     }
   }

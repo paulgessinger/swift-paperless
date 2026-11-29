@@ -204,6 +204,23 @@ struct ContentReclaimerTests {
     #expect(!store.exists(key(server, 1)))
   }
 
+  @Test("Storing a pinned file reports no evictable total")
+  func pinnedStoreReportsNoTotal() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    func record(_ kind: ContentStore.Kind) async throws -> Int64? {
+      try await database.recordFile(
+        key(server, 1, kind), documentID: 1, size: 10, modified: nil, checksum: nil,
+        storedAt: date(1), lastAccessedAt: nil)
+    }
+    #expect(try await record(.original) == 10)
+    #expect(try await record(.content) == 20)
+
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "entireLibrary")
+    #expect(try await record(.content) == nil)
+    #expect(try await record(.original) == 10)
+  }
+
   @Test("A file accessed inside the protection window is not evicted")
   func recentAccessIsProtected() async throws {
     let server = UUID()

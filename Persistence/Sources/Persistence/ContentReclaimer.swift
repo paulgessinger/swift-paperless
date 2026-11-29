@@ -286,7 +286,7 @@ public actor ContentReclaimer: FileIndex {
     let total = try await database.recordFile(
       key, documentID: documentID, size: size, modified: modified, checksum: checksum,
       storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil)
-    if total > budget(for: EvictionPool(kind: key.kind)) {
+    if let total, total > budget(for: EvictionPool(kind: key.kind)) {
       Task { await run(reason: .overBudget) }
     }
   }
