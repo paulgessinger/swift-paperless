@@ -143,6 +143,31 @@ public final class DocumentStore: Sendable {
     return await UploadDefaults.load(database: backend.database, serverID: backend.serverID)
   }
 
+  /// The field keys picked for `surface` on the active server, in display order;
+  /// `nil` for the default.
+  public func fieldSelection(for surface: FieldSurface) -> [String]? {
+    projection?.fieldSelections[surface.rawValue]
+  }
+
+  /// Stores the field keys shown on `surface` for the active server; `nil` goes
+  /// back to the default. Writes land in the order of the calls. A failed one is
+  /// logged.
+  public func setFieldSelection(_ fields: [String]?, for surface: FieldSurface) {
+    guard let backend = session?.backend else { return }
+    fieldSelectionSave = Task { [fieldSelectionSave] in
+      await fieldSelectionSave?.value
+      do {
+        try await backend.database.setFieldSelection(
+          fields, surface: surface.rawValue, serverID: backend.serverID)
+      } catch {
+        Logger.shared.error("Could not save the field selection: \(error)")
+      }
+    }
+  }
+
+  /// The latest ``setFieldSelection(_:for:)``. Each one waits for the one before it.
+  @ObservationIgnored private(set) var fieldSelectionSave: Task<Void, Never>?
+
   /// The active server's documents downloading on the background session.
   public var libraryFilesInFlight: Int {
     guard let session, let downloader = registry?.fileDownloader else { return 0 }

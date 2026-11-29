@@ -70,6 +70,10 @@ public final class ServerProjection {
   /// badge.
   public private(set) var downloadedDocumentIDs: Set<UInt> = []
 
+  /// The field keys picked for each surface, by ``FieldSurface`` raw value. A
+  /// surface without an entry shows its default.
+  public private(set) var fieldSelections: [String: [String]] = [:]
+
   // MARK: Members
 
   @ObservationIgnored
@@ -126,6 +130,8 @@ public final class ServerProjection {
       observeValue(
         database.observeDownloadedDocumentIDs(serverID: serverID),
         into: \.downloadedDocumentIDs),
+      observeValue(
+        database.observeFieldSelections(serverID: serverID), into: \.fieldSelections),
     ])
   }
 
