@@ -20,8 +20,10 @@ final class ViewHost {
   private let window: UIWindow
 
   init(_ view: some View) throws {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let scene = try #require(
-      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      scenes.first { $0.activationState == .foregroundActive },
+      "the app isn't in the foreground, so nothing would be rendered")
     window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: view)
     window.makeKeyAndVisible()
