@@ -247,7 +247,7 @@ struct CustomFieldInstanceTest {
     // Test conversion back to raw entries
     let rawEntries2 = instances.map(\.rawEntry)
     #expect(rawEntries2[0].value == .string("https://paperless-ngx.com"))
-    #expect(rawEntries2[1].value == .none)
+    #expect(rawEntries2[1].value == .string(""))
   }
 
   @Test("Test document link field conversion")
@@ -926,5 +926,35 @@ struct CustomFieldInstanceToRawEntryTest {
 
     #expect(rawEntry.field == 10)
     #expect(rawEntry.value == .string("bb"))
+  }
+
+  @Test("Test an edit that isn't valid can't be encoded")
+  func testInvalidEditIsUnknown() throws {
+    var instance = CustomFieldInstance(
+      field: CustomFieldInstanceTest.customFields[5]!, rawValue: .string("USD1.00"),
+      locale: CustomFieldInstanceTest.locale)
+
+    instance.value = .monetary(currency: "US", amount: 1)
+    #expect(instance.rawEntry.value == .unknown)
+
+    instance.value = .monetary(currency: "USD", amount: 2)
+    #expect(instance.rawEntry.value == .string("USD2.00"))
+
+    instance.value = .monetary(currency: "USD", amount: 1)
+    #expect(instance.rawEntry.value == .string("USD1.00"))
+  }
+
+  @Test("Test only values that can't be sent back count as unreadable")
+  func testUnreadableValues() throws {
+    let unsynced = CustomFieldRawEntry(field: 99, value: .string("x"))
+    let unknown = CustomFieldRawEntry(field: 7, value: .unknown)
+    func unreadable(_ entries: [CustomFieldRawEntry]) -> Bool {
+      [CustomFieldInstance].fromRawEntries(
+        entries, customFields: CustomFieldInstanceTest.customFields,
+        locale: CustomFieldInstanceTest.locale
+      ).hasUnreadableValues
+    }
+    #expect(!unreadable([unsynced]))
+    #expect(unreadable([unsynced, unknown]))
   }
 }

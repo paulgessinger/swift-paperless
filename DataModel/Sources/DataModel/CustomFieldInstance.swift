@@ -8,6 +8,7 @@ public enum CustomFieldValue: Sendable, Equatable, Hashable {
     case invalidMonetary(String)
     case invalidSelectOption(String)
     case unknownValue
+    case unknownField(UInt)
     case unknownDataType(String)
     case typeMismatch(dataType: CustomField.DataType, value: CustomFieldRawValue)
   }
@@ -92,6 +93,14 @@ public struct CustomFieldInstance: Sendable, Hashable {
   public let field: CustomField
   public var value: CustomFieldValue
 
+  private struct Received: Sendable, Hashable {
+    let raw: CustomFieldRawValue
+    let value: CustomFieldValue
+  }
+
+  /// What the server sent, kept because parsing it is lossy.
+  private var received: Received?
+
   public init(field: CustomField, value: CustomFieldValue) {
     self.field = field
     self.value = value
@@ -174,6 +183,18 @@ public struct CustomFieldInstance: Sendable, Hashable {
 
 extension CustomFieldInstance {
   public init(field: CustomField, rawValue: CustomFieldRawValue, locale: Locale) {
+    self.init(parsing: rawValue, field: field, locale: locale)
+    received = Received(raw: rawValue, value: value)
+  }
+
+  /// An entry whose definition isn't available locally.
+  fileprivate init(unknownField entry: CustomFieldRawEntry) {
+    field = CustomField(id: entry.field, name: "#\(entry.field)", dataType: .other(""))
+    value = .invalid(.unknownField(entry.field))
+    received = Received(raw: entry.value, value: value)
+  }
+
+  private init(parsing rawValue: CustomFieldRawValue, field: CustomField, locale: Locale) {
     self.field = field
     switch (field.dataType, rawValue) {
     case (.string, .string(let value)):
@@ -311,8 +332,16 @@ extension CustomFieldInstance {
     }
   }
 
+  /// The raw value to send: the one received if the value is unchanged, and
+  /// `.unknown`, which can't be encoded, if the new value isn't valid.
   public var rawEntry: CustomFieldRawEntry {
-    CustomFieldRawEntry(field: field.id, value: value.rawValue)
+    let raw: CustomFieldRawValue =
+      if let received, received.value == value {
+        received.raw
+      } else {
+        isValid ? value.rawValue : .unknown
+      }
+    return CustomFieldRawEntry(field: field.id, value: raw)
   }
 }
 
@@ -320,24 +349,24 @@ extension [CustomFieldInstance] {
   public static func fromRawEntries(
     _ rawEntries: [CustomFieldRawEntry], customFields: [UInt: CustomField], locale: Locale
   ) -> [CustomFieldInstance] {
-    let result: [CustomFieldInstance] = rawEntries.compactMap {
-      (entry: CustomFieldRawEntry) -> CustomFieldInstance? in
+    rawEntries.map { entry in
       guard let customField = customFields[entry.field] else {
         Logger.dataModel.error("Unknown custom field: \(entry.field, privacy: .public)")
-        return nil
+        return CustomFieldInstance(unknownField: entry)
       }
 
       return CustomFieldInstance(field: customField, rawValue: entry.value, locale: locale)
     }
-
-    return result
   }
 
   public var rawEntries: CustomFieldRawEntryList {
     .init(map(\.rawEntry))
   }
 
-  public var hasInvalidValues: Bool {
-    contains { !$0.isValid }
+  /// Whether any value could neither be read nor be sent back as received.
+  public var hasUnreadableValues: Bool {
+    contains {
+      if case .invalid = $0.value { $0.rawEntry.value == .unknown } else { false }
+    }
   }
 }

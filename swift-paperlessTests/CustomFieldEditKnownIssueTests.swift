@@ -74,9 +74,7 @@ struct CustomFieldEditKnownIssueTests {
     let document = try document(json)
     _ = try await openEditor(document)
     let before = try entries(json)
-    withKnownIssue {
-      #expect(document.value.customFields == before)
-    }
+    #expect(document.value.customFields == before)
   }
 
   @Test("A linked document that can't be loaded stays linked")
