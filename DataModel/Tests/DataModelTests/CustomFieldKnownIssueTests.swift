@@ -34,18 +34,14 @@ struct CustomFieldKnownIssueTests {
     ])
   func untouchedValueRoundTrips(json: String) throws {
     let (before, after) = try openAndSave(json)
-    withKnownIssue {
-      #expect(after == before)
-    }
+    #expect(after == before)
   }
 
   @Test("A field without a local definition survives saving")
   func unsyncedFieldSurvives() throws {
     let (before, after) = try openAndSave(
       #"[{"field": 99, "value": "not synced"}, {"field": 7, "value": "a"}]"#)
-    withKnownIssue {
-      #expect(after == before)
-    }
+    #expect(after == before)
   }
 
   // All are accepted by the server's `monetary_validator`.

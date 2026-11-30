@@ -33,6 +33,8 @@ private struct InvalidFieldView: View {
             option, instance.field.extraData.selectOptions.map(\.label).joined(separator: ", ")))
       case .unknownValue:
         .customFields(.unknownValue)
+      case .unknownField(let id):
+        .customFields(.unknownCustomField(id))
       case .unknownDataType(let dataType):
         .customFields(.unknownDataType(dataType))
       case .typeMismatch(let dataType, let rawValue):
@@ -151,7 +153,6 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
   @Environment(\.isEnabled) private var isEnabled
 
   @State private var showAddSheet = false
-  @State private var showInvalidFields = false
 
   public init(document: Binding<D>) {
     _document = document
@@ -207,7 +208,7 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
 
   public var body: some View {
     Form {
-      if showInvalidFields {
+      if customFields.hasUnreadableValues {
         Section {
           VStack {
             ContentUnavailableView(
@@ -289,12 +290,10 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
           document.customFields.values, customFields: store.customFields, locale: locale
         )
       }
-      showInvalidFields = customFields.hasInvalidValues
     }
 
     .onChange(of: customFields) {
       document.customFields = customFields.rawEntries
-      showInvalidFields = customFields.hasInvalidValues
     }
   }
 }
