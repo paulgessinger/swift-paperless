@@ -97,11 +97,14 @@ struct SettingsView: View {
 
       if store.repository.supports(feature: .customFieldEditing) {
         NavigationLink {
-          ManageView<CustomFieldManager>()
-            .navigationTitle(Text(.app(.customFields)))
-            // A select field's options are saved as a whole, so start from the
-            // server's current ones.
-            .task { try? await store.sync() }
+          // A select field's options are saved as a whole, so an edit must not
+          // start from outdated ones.
+          LoadFirstView(failureTitle: .customFields(.fieldsUnavailable)) {
+            try await store.syncElements()
+          } content: {
+            ManageView<CustomFieldManager>()
+          }
+          .navigationTitle(Text(.app(.customFields)))
         } label: {
           Label(
             String(localized: .app(.customFields)),
