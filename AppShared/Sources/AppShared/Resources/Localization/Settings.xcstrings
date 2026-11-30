@@ -2716,13 +2716,13 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fjern hentede dokumenter"
+            "value" : "Skift til Senest gennemsete"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heruntergeladene Dokumente entfernen"
+            "value" : "Zu „Zuletzt angesehen“ wechseln"
           }
         },
         "en" : {
@@ -2734,31 +2734,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer les documents téléchargés"
+            "value" : "Passer à « Récemment consultés »"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rimuovi i documenti scaricati"
+            "value" : "Passa a «Consultati di recente»"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gedownloade documenten verwijderen"
+            "value" : "Overschakelen naar Onlangs bekeken"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usuń pobrane dokumenty"
+            "value" : "Przełącz na Ostatnio przeglądane"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İndirilen dokümanları kaldır"
+            "value" : "Son görüntülenenler seçeneğine geç"
           }
         }
       }
@@ -2875,6 +2875,12 @@
       "comment" : "Confirm button that switches from 'Entire library' to 'All document text'",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skift til Al dokumenttekst"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2885,6 +2891,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to All document text"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à « Texte de tous les documents »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passa a «Testo di tutti i documenti»"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overschakelen naar Alle documenttekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przełącz na Tekst wszystkich dokumentów"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri seçeneğine geç"
           }
         }
       }
@@ -2911,6 +2947,12 @@
       "comment" : "Title of the confirmation dialog shown when the user switches from 'Entire library' to 'All document text'",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skift til Al dokumenttekst?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2921,6 +2963,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch to All document text?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à « Texte de tous les documents » ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passare a «Testo di tutti i documenti»?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overschakelen naar Alle documenttekst?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przełączyć na Tekst wszystkich dokumentów?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri seçeneğine geçilsin mi?"
           }
         }
       }
@@ -2983,6 +3055,12 @@
       "comment" : "One-line description under the 'Entire library' offline browsing option",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt, også gemte visninger, PDF-filer og miniaturer."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2993,6 +3071,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everything, including saved views, PDF files and thumbnails."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout, y compris les vues enregistrées, les fichiers PDF et les miniatures."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto, incluse viste salvate, file PDF e miniature."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles, ook opgeslagen weergaven, PDF-bestanden en miniaturen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wszystko, w tym zapisane widoki, pliki PDF i miniatury."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kayıtlı görünümler, PDF dosyaları ve küçük resimler dahil her şey."
           }
         }
       }
@@ -3055,6 +3163,12 @@
       "comment" : "Offline browsing option: download the text of every document, but not the PDF files. Sits between 'Recently browsed' and 'Entire library'",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dokumenttekst"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3066,6 +3180,36 @@
             "state" : "translated",
             "value" : "All document text"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte de tous les documents"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo di tutti i documenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle documenttekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst wszystkich dokumentów"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri"
+          }
         }
       }
     },
@@ -3073,6 +3217,12 @@
       "comment" : "One-line description under the 'All document text' offline browsing option",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desuden tekst, noter og detaljer for alle dokumenter. Ingen PDF-filer."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3083,6 +3233,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Also every document's text, notes and details. No PDF files."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En plus, le texte, les notes et les détails de chaque document. Pas de fichiers PDF."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inoltre testo, note e dettagli di ogni documento. Nessun file PDF."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ook de tekst, notities en gegevens van elk document. Geen PDF-bestanden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodatkowo tekst, notatki i szczegóły każdego dokumentu. Bez plików PDF."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ek olarak her dokümanın metni, notları ve ayrıntıları. PDF dosyaları hariç."
           }
         }
       }
@@ -3145,6 +3325,12 @@
       "comment" : "One-line description under the 'Recently browsed' offline browsing option",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din dokumentliste og alt, hvad du åbner."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3155,6 +3341,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your document list and whatever you open."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre liste de documents et tout ce que vous ouvrez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo elenco dei documenti e tutto ciò che apri."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je documentlijst en alles wat je opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista dokumentów i wszystko, co otworzysz."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doküman listeniz ve açtığınız her şey."
           }
         }
       }
@@ -5161,16 +5377,52 @@
       "comment" : "Caption under the Documents status row with 'All document text'. %1$@ is how many documents have their text on the device, %2$@ how many documents there are",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ af %2$@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text von %1$@ von %2$@"
+            "value" : "Text: %1$@ von %2$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text of %1$@ of %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte : %1$@ sur %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo: %1$@ di %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ van %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ z %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin: %1$@ / %2$@"
           }
         }
       }
