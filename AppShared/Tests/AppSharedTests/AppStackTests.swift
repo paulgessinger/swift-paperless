@@ -99,6 +99,28 @@ struct AppStackTests {
     await downloader.invalidate()
   }
 
+  @Test("Opening a document counts its stored files as accessed, its version's only")
+  func openingRecordsAccess() async throws {
+    let serverID = UUID()
+    let database = try Database.seeded(serverID: serverID, documents: [document(1), document(2)])
+    let stack = AppStack(database: database, contentStore: try makeStore())
+    for id: UInt in [1, 2] {
+      for kind in [ContentStore.Kind.archive, .content, .thumbnail] {
+        try await stack.contentReclaimer.recordStore(
+          ContentStore.Key(serverID: serverID, versionID: id, kind: kind), documentID: id, size: 1,
+          modified: nil, checksum: nil, storedAt: Date(), accessed: false)
+      }
+    }
+    let store = DocumentStore(registry: stack.sessionRegistry)
+    let stored = try #require(stack.connectionManager.connections[serverID])
+    try await store.activate(connection: stored, reload: false)
+
+    await store.recordOpened(document(1))
+
+    let opened = try await database.allFiles().filter { $0.lastAccessedAt != nil }
+    #expect(opened.map(\.documentId) == [1, 1, 1])
+  }
+
   private func makeStore() throws -> ContentStore {
     let root = FileManager.default.temporaryDirectory
       .appendingPathComponent("AppStackTests-\(UUID().uuidString)")

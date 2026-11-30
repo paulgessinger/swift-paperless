@@ -1132,6 +1132,23 @@ extension DocumentStore {
     imagePipeline.cache.removeAll()
   }
 
+  /// Note that the user opened `document`: its stored files count as accessed,
+  /// whether or not they are fresh and the server can be reached. Reading the
+  /// files records no access of its own.
+  public func recordOpened(_ document: Document) async {
+    guard let session, let reclaimer = registry?.contentReclaimer else { return }
+    let now = Date()
+    for kind in [ContentStore.Kind.archive, .content, .thumbnail] {
+      let key = ContentStore.Key(
+        serverID: session.serverID, versionID: document.currentVersionID, kind: kind)
+      do {
+        try await reclaimer.recordAccess(key, at: now)
+      } catch {
+        Logger.shared.debug("Recording a document as opened failed: \(error)")
+      }
+    }
+  }
+
   /// How much disk the offline data takes, for the Offline & Sync screen.
   ///
   /// Detached, because measuring the database walks its files, and that must
