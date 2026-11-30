@@ -44,8 +44,7 @@ struct OwnerEditSheet: View {
     Task {
       do {
         saving = true
-        viewModel.document = document
-        try await viewModel.updateDocument()
+        try await viewModel.updateDocument { $0 = document }
         Haptics.shared.notification(.success)
         saving = false
         dismiss()
