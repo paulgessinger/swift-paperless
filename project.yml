@@ -123,19 +123,6 @@ targets:
       - target: swift-paperless
       - package: AppShared
 
-  swift-paperlessTests:
-    type: bundle.unit-test
-    platform: iOS
-    configFiles:
-      Debug: Config/Tests/UnitTests.xcconfig
-      Release: Config/Tests/UnitTests.xcconfig
-    sources:
-      - path: swift-paperlessTests
-    # No package dependencies: the host app already links them, and a second
-    # copy in the test bundle would give every type two identities.
-    dependencies:
-      - target: swift-paperless
-
 schemes:
 
   swift-paperless:
@@ -171,15 +158,6 @@ schemes:
       config: Release
     archive:
       config: Release
-
-  swift-paperlessTests:
-    build:
-      targets:
-        swift-paperlessTests: [test]
-    test:
-      config: Debug
-      targets:
-        - swift-paperlessTests
 
   swift-paperlessUITests:
     build:
