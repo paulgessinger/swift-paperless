@@ -33,8 +33,7 @@ struct CustomFieldsEditSheet: View {
     Task {
       do {
         saving = true
-        viewModel.document.customFields = document.customFields
-        try await viewModel.updateDocument()
+        try await viewModel.updateDocument { $0.customFields = document.customFields }
         Haptics.shared.notification(.success)
         saving = false
         dismiss()

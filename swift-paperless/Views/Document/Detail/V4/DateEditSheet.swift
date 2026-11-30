@@ -36,8 +36,7 @@ struct DateEditSheet: View {
     Task {
       do {
         saving = true
-        viewModel.document.created = date
-        try await viewModel.updateDocument()
+        try await viewModel.updateDocument { $0.created = date }
         Haptics.shared.notification(.success)
         saving = false
         dismiss()
