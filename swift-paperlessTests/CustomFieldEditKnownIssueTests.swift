@@ -131,9 +131,7 @@ struct CustomFieldEditKnownIssueTests {
       Form { FloatView(instance: box.binding) }.environment(\.locale, germany))
     await host.settle()
     await host.type("1,5", into: try #require(host.textFields.first))
-    withKnownIssue {
-      #expect(box.value.value == .float(1.5))
-    }
+    #expect(box.value.value == .float(1.5))
   }
 
   @Test("A float field accepts typed digits")
@@ -171,6 +169,47 @@ struct CustomFieldEditKnownIssueTests {
     #expect(box.value.value == .boolean(true))
   }
 
+  @Test("Text that isn't a number is rejected")
+  func rejectedText() async throws {
+    let box = try instance(1, .float(nil))
+    let host = try await ViewHost(Form { FloatView(instance: box.binding) })
+    await host.settle()
+    let field = try #require(host.textFields.first)
+    await host.type("1a2", into: field)
+    #expect(field.text == "12")
+    #expect(box.value.value == .float(12))
+    await host.clear(field)
+    #expect(field.text == "")
+    #expect(box.value.value == .float(nil))
+  }
+
+  @Test("A number field follows the value")
+  func externalChange() async throws {
+    let box = try instance(1, .float(1.5))
+    let host = try await ViewHost(Form { FloatView(instance: box.binding) })
+    await host.settle()
+    let field = try #require(host.textFields.first)
+    await host.type("2", into: field)
+    #expect(box.value.value == .float(1.52))
+    box.value.value = .float(7)
+    await host.settle()
+    #expect(field.text == "7")
+  }
+
+  @Test("A currency is typed letter by letter and invalid until complete")
+  func typedCurrency() async throws {
+    let box = try instance(4, .monetary(currency: "EUR", amount: 1))
+    let host = try await ViewHost(Form { MonetaryView(instance: box.binding) })
+    await host.settle()
+    let field = try #require(host.textFields.first { $0.text == "EUR" })
+    await host.clear(field)
+    await host.type("us", into: field)
+    #expect(!box.value.isValid)
+    await host.type("d1x", into: field)
+    #expect(field.text == "USD")
+    #expect(box.value.value == .monetary(currency: "USD", amount: 1))
+  }
+
   // Neither pad has a minus key.
   @Test("Number fields can be given a negative value", arguments: [1, 3, 4] as [UInt])
   func minusKey(fieldID: UInt) async throws {
@@ -191,9 +230,10 @@ struct CustomFieldEditKnownIssueTests {
       })
     await host.settle()
     let field = try #require(host.textFields.last)
-    withKnownIssue {
-      #expect(![.numberPad, .decimalPad].contains(field.keyboardType))
-    }
+    #expect(![.numberPad, .decimalPad].contains(field.keyboardType))
+
+    await host.type("-5", into: field)
+    #expect(box.value.value.number == -5)
   }
 
   @Test("Clearing the currency and then typing an amount uses the default currency")
@@ -208,14 +248,12 @@ struct CustomFieldEditKnownIssueTests {
     )
     await host.settle()
     let currency = try #require(host.textFields.first { $0.text == "EUR" })
-    let amount = try #require(host.textFields.first { $0.text == "1.00" })
+    let amount = try #require(host.textFields.first { $0.text == "1" })
     await host.clear(currency)
     #expect(box.value.value == .monetary(currency: "CHF", amount: 1))
     await host.clear(amount)
     await host.type("5", into: amount)
-    withKnownIssue {
-      #expect(box.value.value == .monetary(currency: "CHF", amount: 5))
-    }
+    #expect(box.value.value == .monetary(currency: "CHF", amount: 5))
   }
 
   @Test("Deleting a field leaves the other fields showing their own value")
