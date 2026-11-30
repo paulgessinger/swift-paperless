@@ -1,3 +1,4 @@
+import Common
 import DataModel
 import Foundation
 import Networking
@@ -250,6 +251,103 @@ struct DocumentStoreTests {
       try await harness.store.delete(customField: field)
     }
     #expect(try await harness.transient.customFields() == [field])
+  }
+
+  private func customFieldDocument(_ id: UInt, _ json: String) throws -> Document {
+    var doc = document(id)
+    doc.customFields = try JSONDecoder().decode(
+      CustomFieldRawEntryList.self, from: Data(json.utf8))
+    return doc
+  }
+
+  @Test("Removed options and fields are taken out of cached documents")
+  func customFieldCachedDocuments() async throws {
+    let harness = try await StoreHarness.make()
+    let (store, database, server) = (harness.store, harness.database, harness.serverID)
+    let field = try await store.create(
+      customField: ProtoCustomField(
+        name: "Status", dataType: .select,
+        extraData: .init(selectOptions: [.init(id: "", label: "A"), .init(id: "", label: "B")])))
+    let (a, b) = (field.extraData.selectOptions[0].id, field.extraData.selectOptions[1].id)
+    func entry(_ value: String) -> String { #"{"field":\#(field.id),"value":\#(value)}"# }
+    let other = #"{"field":999,"value":"x"}"#
+    try await database.upsertDocuments(
+      [
+        customFieldDocument(1, "[\(entry("\"\(a)\"")),\(other)]"),
+        customFieldDocument(2, "[\(entry("\"\(b)\""))]"),
+      ], serverID: server)
+
+    var edited = field
+    edited.extraData.selectOptions.removeFirst()
+    try await store.update(customField: edited)
+    #expect(
+      try await database.document(serverID: server, id: 1)
+        == customFieldDocument(1, "[\(entry("null")),\(other)]"))
+    #expect(
+      try await database.document(serverID: server, id: 2)
+        == customFieldDocument(2, "[\(entry("\"\(b)\""))]"))
+
+    try await store.delete(customField: edited)
+    #expect(
+      try await database.document(serverID: server, id: 1)
+        == customFieldDocument(1, "[\(other)]"))
+    #expect(
+      try await database.document(serverID: server, id: 2) == customFieldDocument(2, "[]"))
+  }
+
+  @Test("An option that a sync brings in during the save keeps its values")
+  func customFieldOptionAddedDuringSave() async throws {
+    let harness = try await StoreHarness.make()
+    let (database, server) = (harness.database, harness.serverID)
+    let field = try await harness.store.create(
+      customField: ProtoCustomField(
+        name: "Status", dataType: .select,
+        extraData: .init(selectOptions: [.init(id: "", label: "A")])))
+    var synced = field
+    synced.extraData.selectOptions.append(.init(id: "elsewhere", label: "B"))
+    let doc = try customFieldDocument(1, #"[{"field":\#(field.id),"value":"elsewhere"}]"#)
+
+    harness.transient.onRequest = { [synced] request in
+      guard request == "customField" else { return }
+      try? await database.upsertElement(synced, of: CustomFieldRecord.self, serverID: server)
+      try? await database.upsertDocument(doc, serverID: server)
+    }
+    var edited = field
+    edited.name = "State"
+    try await harness.store.update(customField: edited)
+
+    #expect(try await database.document(serverID: server, id: 1) == doc)
+  }
+
+  @Test("A rejected save or delete leaves cached documents alone")
+  func customFieldRejected() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server)
+    // Refuses both requests: the backend is too old.
+    let repository = await CachingRepository(
+      wrapping: ApiRepository(
+        connection: Connection(
+          url: URL(string: "http://localhost:1")!, token: "t", identityName: nil,
+          serverID: server),
+        mode: .release, contentStore: nil, fileIndex: nil,
+        knownVersions: BackendVersions(apiVersion: 7, backendVersion: Version(2, 14, 7))),
+      database: database, serverID: server)
+    let field = CustomField(
+      id: 1, name: "Status", dataType: .select,
+      extraData: .init(selectOptions: [.init(id: "a", label: "A")]))
+    let doc = try customFieldDocument(1, #"[{"field":1,"value":"a"}]"#)
+    try await database.upsertElement(field, of: CustomFieldRecord.self, serverID: server)
+    try await database.upsertDocument(doc, serverID: server)
+
+    var edited = field
+    edited.extraData.selectOptions = []
+    await #expect(throws: RequestError.self) {
+      _ = try await repository.update(customField: edited)
+    }
+    await #expect(throws: RequestError.self) {
+      try await repository.delete(customField: field)
+    }
+    #expect(try await database.document(serverID: server, id: 1) == doc)
   }
 
   // MARK: - Tag hierarchy

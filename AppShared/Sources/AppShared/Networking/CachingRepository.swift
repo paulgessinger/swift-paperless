@@ -1342,9 +1342,14 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public func update(customField: CustomField) async throws -> CustomField {
+    // Read before the request: by the time it returns, a sync may have brought in
+    // options this save didn't remove. Failing to read it only leaves the documents'
+    // values as they are.
+    let previous = try? await database.element(
+      CustomFieldRecord.self, serverID: serverID, id: customField.id)
     let updated = try await wrapped.update(customField: customField)
     await commitCache("update(customField:)", heal: .elements) { [database, serverID] in
-      try await database.upsertElement(updated, of: CustomFieldRecord.self, serverID: serverID)
+      try await database.saveCustomField(updated, previous: previous, serverID: serverID)
     }
     return updated
   }
@@ -1353,7 +1358,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.delete(customField: customField)
     await commitCache("delete(customField:)", heal: .elements) {
       [database, serverID, id = customField.id] in
-      try await database.deleteElement(CustomFieldRecord.self, serverID: serverID, id: id)
+      try await database.deleteCustomField(id: id, serverID: serverID)
     }
   }
 
