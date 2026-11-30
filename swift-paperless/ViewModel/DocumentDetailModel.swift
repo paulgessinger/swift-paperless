@@ -556,6 +556,17 @@ class DocumentDetailModel {
     try await loadSuggestions()
   }
 
+  /// Saves the document with `change` applied. The document keeps its values if
+  /// that fails: every save sends all of them, so a leftover edit would go out
+  /// with the next one.
+  func updateDocument(_ change: (inout Document) -> Void) async throws {
+    var changed = document
+    change(&changed)
+    document = try await store.updateDocument(changed)
+    TelemetryService.record(.documentEdit)
+    try await loadSuggestions()
+  }
+
   var userCanChange: Bool {
     store.userCanChange(document: document)
   }
