@@ -99,6 +99,11 @@ import Testing
     #expect(BackendFeature.documentIDFilter.isSupported(on: Version(2, 0, 0), api: 3))
   }
 
+  @Test func testRemoveInboxTagsNeedsVersion2_5() {
+    #expect(!BackendFeature.removeInboxTags.isSupported(on: Version(2, 4, 3), api: 4))
+    #expect(BackendFeature.removeInboxTags.isSupported(on: Version(2, 5, 0), api: 4))
+  }
+
   @Test func testDocumentsIdOnlyOmitsFullPerms() {
     // The id-only (Tier-0) projection stays lean — `fields=id` + expanded
     // permissions would be contradictory anyway.

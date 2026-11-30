@@ -152,6 +152,15 @@ extension TransientRepository: Repository {
     return document
   }
 
+  public func removeInboxTags(documentID: UInt) async throws -> Document {
+    guard var document = documents[documentID] else {
+      throw RequestError.unexpectedStatusCode(code: .notFound, body: Data())
+    }
+    document.tags.removeAll { tags[$0]?.isInboxTag == true }
+    documents[documentID] = document
+    return document
+  }
+
   public func document(id: UInt) async throws -> Document? {
     documents[id]
   }
