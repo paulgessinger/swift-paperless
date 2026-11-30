@@ -2821,6 +2821,12 @@
       "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'Recently browsed'. Only the copies on the device are removed",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filer for dokumenter, du ikke har åbnet, fjernes fra denne enhed, undtagen for dokumenter, du beholder offline. Intet slettes på serveren."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2831,6 +2837,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Files of documents you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers des documents que vous n'avez pas ouverts sont supprimés de cet appareil, sauf ceux des documents que vous conservez hors ligne. Rien n'est supprimé sur le serveur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file dei documenti che non hai aperto vengono rimossi da questo dispositivo, tranne quelli dei documenti che mantieni offline. Sul server non viene eliminato nulla."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestanden van documenten die je niet hebt geopend, worden van dit apparaat verwijderd, behalve die van documenten die je offline bewaart. Op de server wordt niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki dokumentów, które nie były otwierane, zostaną usunięte z tego urządzenia, z wyjątkiem dokumentów zachowanych offline. Na serwerze nic nie zostanie usunięte."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açmadığınız dokümanların dosyaları bu cihazdan kaldırılır; çevrimdışı tuttuğunuz dokümanlar hariçtir. Sunucuda hiçbir şey silinmez."
           }
         }
       }
@@ -2893,6 +2929,12 @@
       "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'All document text'. Only the copies on the device are removed",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-filer, du ikke har åbnet, fjernes fra denne enhed, undtagen for dokumenter, du beholder offline. Intet slettes på serveren."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2903,6 +2945,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF files you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers PDF que vous n'avez pas ouverts sont supprimés de cet appareil, sauf ceux des documents que vous conservez hors ligne. Rien n'est supprimé sur le serveur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file PDF che non hai aperto vengono rimossi da questo dispositivo, tranne quelli dei documenti che mantieni offline. Sul server non viene eliminato nulla."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-bestanden die je niet hebt geopend, worden van dit apparaat verwijderd, behalve die van documenten die je offline bewaart. Op de server wordt niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki PDF, które nie były otwierane, zostaną usunięte z tego urządzenia, z wyjątkiem dokumentów zachowanych offline. Na serwerze nic nie zostanie usunięte."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açmadığınız PDF dosyaları bu cihazdan kaldırılır; çevrimdışı tuttuğunuz dokümanlar hariçtir. Sunucuda hiçbir şey silinmez."
           }
         }
       }
@@ -3775,6 +3847,12 @@
       "comment" : "Button in the Storage section that deletes all downloaded copies on this device, and the confirm button of its dialog",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern downloads"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3786,6 +3864,36 @@
             "state" : "translated",
             "value" : "Remove downloads"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les téléchargements"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi i download"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads verwijderen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń pobrane dane"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilenleri kaldır"
+          }
         }
       }
     },
@@ -3793,16 +3901,52 @@
       "comment" : "Option when deleting downloaded copies from this device, with several servers set up: those from every server. Nothing is deleted on the servers. %@ is the space it frees, e.g. 498 MB",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For alle servere (%@)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von allen Servern (%@)"
+            "value" : "Für alle Server (%@)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "From all servers (%@)"
+            "value" : "For all servers (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour tous les serveurs (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per tutti i server (%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor alle servers (%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla wszystkich serwerów (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm sunucular için (%@)"
           }
         }
       }
@@ -3811,16 +3955,52 @@
       "comment" : "Body of the confirmation dialog for deleting the downloaded copies on this device",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intet slettes på serveren. Det, som dine offlineindstillinger beholder, hentes igen ved næste synkronisering."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf dem Server wird nichts gelöscht. Was deine Offline-Einstellungen behalten, wird bei der nächsten Synchronisierung erneut geladen."
+            "value" : "Auf dem Server wird nichts gelöscht. Was deine Offline-Einstellungen vorsehen, wird bei der nächsten Synchronisierung erneut heruntergeladen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing is deleted on the server. What your offline settings keep downloads again with the next sync."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n'est supprimé sur le serveur. Ce que vos paramètres hors ligne conservent sera retéléchargé lors de la prochaine synchronisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul server non viene eliminato nulla. Ciò che le tue impostazioni offline prevedono di conservare viene riscaricato alla prossima sincronizzazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Op de server wordt niets verwijderd. Wat volgens je offline-instellingen bewaard blijft, wordt bij de volgende synchronisatie opnieuw gedownload."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na serwerze nic nie zostanie usunięte. To, co ma być zachowane zgodnie z ustawieniami offline, zostanie pobrane ponownie przy następnej synchronizacji."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucuda hiçbir şey silinmez. Çevrimdışı ayarlarınıza göre tutulanlar, bir sonraki eşitlemede yeniden indirilir."
           }
         }
       }
@@ -3829,16 +4009,52 @@
       "comment" : "Option when deleting downloaded copies from this device, with several servers set up: only those from the current server. Nothing is deleted on the server. %@ is the space it frees, e.g. 310 MB",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For denne server (%@)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von diesem Server (%@)"
+            "value" : "Für diesen Server (%@)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "From this server (%@)"
+            "value" : "For this server (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour ce serveur (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per questo server (%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor deze server (%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla tego serwera (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucu için (%@)"
           }
         }
       }
@@ -3847,6 +4063,12 @@
       "comment" : "Title of the confirmation dialog for deleting the downloaded copies on this device. Nothing is deleted on the server",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern downloads fra denne enhed?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3857,6 +4079,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove downloads from this device?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les téléchargements de cet appareil ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere i download da questo dispositivo?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads van dit apparaat verwijderen?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usunąć pobrane dane z tego urządzenia?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilenler bu cihazdan kaldırılsın mı?"
           }
         }
       }
