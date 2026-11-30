@@ -462,6 +462,12 @@ public final class ServerSession {
     retirePhases()
   }
 
+  /// Call off the library's text fill, if one is in flight: the mode no longer
+  /// keeps the texts. Not waited for, so the batch it is on may still be stored.
+  public func cancelLibraryContentFill() {
+    libraryContentFillSlot.retire()
+  }
+
   /// Drop the retained stack. Used when the server row goes away — the row
   /// delete FK-cascades the cache, so there is nothing else to clean up.
   public func invalidate() {

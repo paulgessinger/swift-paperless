@@ -35,7 +35,6 @@ public actor ContentReclaimer: FileIndex {
     case connectionRemoved
     case overBudget
     case afterReconcile
-    case afterDowngrade
     case manual
   }
 
@@ -129,6 +128,21 @@ public actor ContentReclaimer: FileIndex {
       return nil
     }
     return await run(reason: reason)
+  }
+
+  /// Remove what a sync fetched for a server and nobody opened, as far as its
+  /// mode and kept documents don't pin it, whatever the budgets. After a switch
+  /// to a mode that keeps less: what is left is what the user opened, which is
+  /// what it would hold had the server been in that mode all along.
+  public func removeUnopenedFiles(serverID: UUID) async throws {
+    guard let store else { return }
+    var removed: Int64 = 0
+    // Safe beside a running pass: a file is unlinked by whoever claimed its row.
+    for row in try await database.claimUnopenedFiles(serverID: serverID) {
+      removed += unlink(row)
+    }
+    store.removeEmptyDirectories()
+    Logger.persistence.info("Removed \(removed, privacy: .public) bytes of unopened files")
   }
 
   /// Remove every file of a server, or of all servers, the pinned ones and any

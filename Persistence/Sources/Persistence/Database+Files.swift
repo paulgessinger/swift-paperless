@@ -191,6 +191,26 @@ extension Database {
     }
   }
 
+  /// Delete and return the server's evictable rows that were never accessed:
+  /// what a sync fetched and nobody opened. The caller unlinks their files. In
+  /// one transaction, so a document opened or kept meanwhile isn't claimed.
+  public func claimUnopenedFiles(serverID: UUID) async throws -> [FileRecord] {
+    try await wrappingAsync("claimUnopenedFiles") {
+      try await writer.write { db in
+        let rows = try EvictionPool.allCases.flatMap { pool in
+          try FileRecord.evictable(pool)
+            .filter(Column("server_id") == serverID && Column("last_accessed_at") == nil)
+            .fetchAll(db)
+        }
+        for row in rows {
+          try Self.file(serverID: row.serverId, versionID: row.versionId, kind: row.kind)
+            .deleteAll(db)
+        }
+        return rows
+      }
+    }
+  }
+
   /// Every row of the server, or of all servers.
   public func files(serverID: UUID?) async throws -> [FileRecord] {
     try await wrappingAsync("files") {

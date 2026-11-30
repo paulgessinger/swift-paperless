@@ -165,8 +165,8 @@ public struct OfflineSyncView: View {
   private func modeRow(_ option: OfflineBrowsingMode) -> some View {
     Button {
       guard option != mode else { return }
-      // Leaving Entire library lets downloaded files be evicted past the
-      // storage budget. Confirm first; until then the selection stays.
+      // Leaving Entire library removes the files nobody opened. Confirm first;
+      // until then the selection stays.
       if mode == .entireLibrary {
         requestedDowngrade = option
       } else {
@@ -223,7 +223,7 @@ public struct OfflineSyncView: View {
       Text(
         option == .libraryText
           ? .settings(.offlineBrowsingDowngradeToTextMessage)
-          : .settings(.offlineBrowsingDowngradeMessage))
+          : .settings(.offlineBrowsingDowngradeToRecentMessage))
     }
   }
 

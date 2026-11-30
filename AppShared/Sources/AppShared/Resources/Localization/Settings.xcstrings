@@ -2763,60 +2763,6 @@
         }
       }
     },
-    "offlineBrowsingDowngradeMessage" : {
-      "comment" : "Body of the confirmation dialog explaining what is deleted when whole-library offline browsing is turned off",
-      "extractionState" : "manual",
-      "localizations" : {
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dokumenter og PDF-filer, der er hentet til offlinebrug på denne server, bliver fjernet – bortset fra de nyeste dokumenter i din dokumentliste og de dokumenter, du beholder offline. Filerne hentes igen, når du åbner et dokument."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für die Offline-Nutzung auf diesem Server heruntergeladene Dokumente und PDF-Dateien werden entfernt – außer den neuesten Dokumenten in deiner Dokumentliste und den Dokumenten, die du offline behältst. Dateien werden erneut heruntergeladen, sobald du ein Dokument öffnest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Files downloaded for offline use on this server, such as documents, their text and thumbnails, stay on the device until they need the space: past the storage limit, the least recently opened are removed first. Documents you keep offline always stay, and so does your document list."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les documents et fichiers PDF téléchargés pour une utilisation hors ligne sur ce serveur seront supprimés, à l'exception des documents les plus récents de votre liste de documents et de ceux que vous conservez hors ligne. Les fichiers sont téléchargés à nouveau lorsque vous ouvrez un document."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I documenti e i file PDF scaricati per l'uso offline su questo server verranno rimossi, tranne i documenti più recenti nel tuo elenco di documenti e quelli che mantieni offline. I file vengono scaricati di nuovo quando apri un documento."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Documenten en pdf-bestanden die op deze server voor offlinegebruik zijn gedownload, worden verwijderd, behalve de meest recente documenten in je documentenlijst en de documenten die je offline bewaart. Bestanden worden opnieuw gedownload zodra je een document opent."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dokumenty i pliki PDF pobrane do użytku offline na tym serwerze zostaną usunięte, z wyjątkiem najnowszych dokumentów z Twojej listy dokumentów i dokumentów zachowanych offline. Pliki zostaną pobrane ponownie po otwarciu dokumentu."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu sunucuda çevrimdışı kullanım için indirilen dokümanlar ve PDF dosyaları, doküman listenizdeki en yeni dokümanlar ve çevrimdışı tuttuğunuz dokümanlar dışında kaldırılacak. Dosyalar, bir dokümanı açtığınızda yeniden indirilir."
-          }
-        }
-      }
-    },
     "offlineBrowsingDowngradeTitle" : {
       "comment" : "Title of the confirmation dialog shown when the user turns off whole-library offline browsing, which deletes downloaded documents",
       "extractionState" : "manual",
@@ -2867,6 +2813,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son görüntülenenler seçeneğine geçilsin mi?"
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToRecentMessage" : {
+      "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'Recently browsed'. Only the copies on the device are removed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien von Dokumenten, die du nicht geöffnet hast, werden von diesem Gerät entfernt, außer bei Dokumenten, die du offline behältst. Auf dem Server wird nichts gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files of documents you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
           }
         }
       }
@@ -2926,19 +2890,19 @@
       }
     },
     "offlineBrowsingDowngradeToTextMessage" : {
-      "comment" : "Body of the confirmation dialog explaining what happens to downloaded files when switching from 'Entire library' to 'All document text'",
+      "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'All document text'. Only the copies on the device are removed",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text und Details bleiben auf dem Gerät. PDF-Dateien und Vorschaubilder werden entfernt, sobald sie das Speicherlimit überschreiten, außer bei Dokumenten, die du offline behältst."
+            "value" : "PDF-Dateien, die du nicht geöffnet hast, werden von diesem Gerät entfernt, außer bei Dokumenten, die du offline behältst. Auf dem Server wird nichts gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text and details stay on the device. PDF files and thumbnails are removed once they exceed the storage limit, except for documents you keep offline."
+            "value" : "PDF files you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
           }
         }
       }

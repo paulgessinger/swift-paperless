@@ -111,15 +111,25 @@ public final class AppStack {
         }
       }
     }
-    // What the new mode no longer keeps is evictable. A pass, after the
-    // library's downloads stop, trims it to the budgets.
-    connectionManager.onDowngrade = { serverID, previousMode in
+    // What the new mode no longer keeps goes, after the library's downloads
+    // stop, unless the user opened it.
+    connectionManager.onDowngrade = {
+      [weak connectionManager, weak sessionRegistry] serverID, previousMode in
+      // A text fill in flight would store again what goes below.
+      if connectionManager?.connections[serverID]?.offlineBrowsingMode.keepsLibraryContents != true
+      {
+        sessionRegistry?.sessions[serverID]?.cancelLibraryContentFill()
+      }
       // Without library files only kept documents download, and go on doing so.
       if previousMode.keepsLibraryFiles {
         await fileDownloader?.cancel(serverID: serverID)
       }
-      _ = await suspension.performBackgroundWork {
-        await contentReclaimer.run(reason: .afterDowngrade)
+      await suspension.performBackgroundWork {
+        do {
+          try await contentReclaimer.removeUnopenedFiles(serverID: serverID)
+        } catch {
+          Logger.shared.error("Removing the files after a downgrade failed: \(error)")
+        }
       }
     }
 

@@ -416,6 +416,41 @@ struct ContentReclaimerTests {
     #expect(store.inventory().isEmpty)
   }
 
+  @Test(
+    "A downgrade removes the unopened files the mode doesn't keep, of that server only",
+    arguments: [OfflineBrowsingMode.recentlyBrowsed, .libraryText])
+  func removeUnopenedFiles(mode: OfflineBrowsingMode) async throws {
+    let server = UUID()
+    let other = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: mode.rawValue)
+    try addServer(other, to: database)
+    try await database.upsertDocuments([doc(1)], serverID: other)
+    try await database.setKeptOffline(serverID: server, documentID: 3, kept: true)
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    let kinds: [ContentStore.Kind] = [.archive, .content, .thumbnail]
+    func files(_ server: UUID, _ version: UInt) -> Set<ContentStore.Key> {
+      Set(kinds.map { key(server, version, $0) })
+    }
+    // 1 was never opened, 2 was, 3 is kept.
+    for key in files(server, 1).union(files(server, 2)).union(files(server, 3))
+      .union(files(other, 1))
+    {
+      try write(store, key)
+      try await database.recordFile(
+        key, documentID: key.versionID, size: 10, modified: nil, checksum: nil, storedAt: Date(),
+        lastAccessedAt: key.versionID == 2 ? date(1000) : nil)
+    }
+
+    try await reclaimer.removeUnopenedFiles(serverID: server)
+
+    var left = files(server, 2).union(files(server, 3)).union(files(other, 1))
+    if mode == .libraryText { left.insert(key(server, 1, .content)) }
+    #expect(try await database.allFileKeys() == left)
+    #expect(Set(store.inventory().map(\.key)) == left)
+  }
+
   @Test("Removing files takes everything, pinned or without a row, of one server or of all")
   func removeAllFiles() async throws {
     let server = UUID()

@@ -57,8 +57,8 @@ struct AppStackTests {
     await downloader.invalidate()
   }
 
-  @Test("Leaving Entire library calls the server's downloads off and keeps archives within budget")
-  func downgradeKeepsArchivesWithinBudget() async throws {
+  @Test("Leaving Entire library calls the server's downloads off and removes the unopened archives")
+  func downgradeRemovesUnopenedArchives() async throws {
     let lease = await StubDownloadURLProtocol.lease()
     defer { lease.release() }
     StubDownloadURLProtocol.responder = { _ in nil }
@@ -92,10 +92,10 @@ struct AppStackTests {
     }
     #expect(try await database.libraryCoverageAt(serverID: serverID) == nil)
     #expect(try await downloader.refill(serverID: serverID) == .complete)
-    // Evictable now, but far under the budget: it stays.
-    await stack.contentReclaimer.run(reason: .manual)
-    #expect(store.exists(key))
-    #expect(try await database.allFileKeys() == [key])
+    // Under the budget, but nobody opened it.
+    for _ in 0..<500 where store.exists(key) { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(!store.exists(key))
+    #expect(try await database.allFileKeys().isEmpty)
     await downloader.invalidate()
   }
 

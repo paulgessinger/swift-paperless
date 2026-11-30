@@ -289,4 +289,25 @@ struct ContentFillTests {
     _ = try await backend.fillContents(scope: .library)
     #expect(await requests.batches.last == [7])
   }
+
+  @Test("Calling the library's text fill off stops it before the next batch")
+  func cancelLibraryContentFill() async throws {
+    let harness = try await harness(
+      documents: 60, mode: "libraryText", contentStore: contentStore())
+    let requests = Requests()
+    let (gate, release) = AsyncStream.makeStream(of: Void.self)
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      for await _ in gate {}
+      return Set(ids)
+    }
+    async let fill = harness.session.fillContents(scope: .library)
+    #expect(try await firstBatch(of: requests)?.count == 25)
+
+    harness.session.cancelLibraryContentFill()
+    release.finish()
+
+    #expect(await fill == false)
+    #expect(await requests.batches.count == 1)
+  }
 }
