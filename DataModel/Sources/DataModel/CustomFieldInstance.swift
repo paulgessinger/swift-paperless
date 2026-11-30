@@ -89,8 +89,9 @@ public enum CustomFieldValue: Sendable, Equatable, Hashable {
   }
 }
 
-public struct CustomFieldInstance: Sendable, Hashable {
+public struct CustomFieldInstance: Sendable, Hashable, Identifiable {
   public let field: CustomField
+  public var id: UInt { field.id }
   public var value: CustomFieldValue
 
   private struct Received: Sendable, Hashable {

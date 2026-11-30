@@ -200,9 +200,7 @@ struct CustomFieldEditKnownIssueTests {
       try host.delete(host.rows[0])
       await host.settle(.seconds(2))
       #expect(document.value.customFields.map(\.field) == [8, 9])
-      withKnownIssue {
-        #expect(host.textFields.map(\.text) == ["b", "c"])
-      }
+      #expect(host.textFields.map(\.text) == ["b", "c"])
     }
   }
 
@@ -217,9 +215,7 @@ struct CustomFieldEditKnownIssueTests {
       await host.settle(.milliseconds(200))
       try host.delete(rowB)
       await host.settle(.seconds(2))
-      withKnownIssue {
-        #expect(document.value.customFields.map(\.field) == [9])
-      }
+      #expect(document.value.customFields.map(\.field) == [9])
     }
   }
 }
