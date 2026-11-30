@@ -54,25 +54,19 @@ struct CustomFieldKnownIssueTests {
     let field = try #require(Self.fields[5])
     let instance = CustomFieldInstance(
       field: field, rawValue: .string(raw), locale: Self.locale)
-    withKnownIssue {
-      #expect(instance.isValid)
-    }
+    #expect(instance.isValid)
   }
 
   #if os(macOS)
     // `Locale.current` is fixed per process, so each locale needs its own.
     @Test("Dates are written as ISO dates with a Thai locale")
     func isoDateThai() async {
-      await withKnownIssue {
-        await #expect(processExitsWith: .success) { Self.exitWithDateCheck(locale: "th_TH") }
-      }
+      await #expect(processExitsWith: .success) { Self.exitWithDateCheck(locale: "th_TH") }
     }
 
     @Test("Dates are written as ISO dates with a Saudi locale")
     func isoDateSaudi() async {
-      await withKnownIssue {
-        await #expect(processExitsWith: .success) { Self.exitWithDateCheck(locale: "ar_SA") }
-      }
+      await #expect(processExitsWith: .success) { Self.exitWithDateCheck(locale: "ar_SA") }
     }
 
     // Guards the two tests above against failing for an unrelated reason.
