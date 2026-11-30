@@ -26,7 +26,9 @@ struct WhatsNewDeckView: View {
       // Not a paging `TabView`: inside this layout it drops animated selection
       // changes, and jumps instead of sliding when the parent re-renders.
       ScrollView(.horizontal) {
-        LazyHStack(spacing: 0) {
+        // Not lazy: after Next, a lazy stack makes a swipe back jump to where
+        // it started.
+        HStack(spacing: 0) {
           ForEach(deck.pages.indices, id: \.self) { index in
             PageView(page: deck.pages[index])
               // Pages scroll under the footer, but end above it.
