@@ -158,8 +158,7 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
     _document = document
   }
 
-  @ViewBuilder
-  private func fieldView(index: Int, field: Binding<CustomFieldInstance>) throws -> some View {
+  private func fieldView(_ field: Binding<CustomFieldInstance>) -> some View {
     Group {
       if case .invalid(let reason) = field.wrappedValue.value {
         InvalidFieldView(instance: field.wrappedValue, reason: reason)
@@ -193,16 +192,16 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
     }
     .swipeActions {
       Button(.customFields(.delete), role: .destructive) {
-        deleteField(index: index)
+        deleteField(id: field.wrappedValue.id)
       }
       .disabled(!isEnabled)
     }
   }
 
-  @MainActor private func deleteField(index: Int) {
+  @MainActor private func deleteField(id: UInt) {
     Task {
       try? await Task.sleep(for: .seconds(0.5))  // Small delay to prevent jank
-      customFields.remove(at: index)
+      customFields.removeAll { $0.id == id }
     }
   }
 
@@ -233,9 +232,8 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
             systemImage: "plus.square.dashed",
             description: Text(.customFields(.noCustomFieldsInDocumentDescription)))
         } else {
-          ForEach(0..<customFields.count, id: \.self) { index in
-            let field = $customFields[index]
-            try? fieldView(index: index, field: field)
+          ForEach($customFields) { $field in
+            fieldView($field)
           }
         }
       }
