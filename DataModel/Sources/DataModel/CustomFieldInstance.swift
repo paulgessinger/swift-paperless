@@ -112,6 +112,11 @@ extension CustomFieldValue {
     set { self = .select(newValue) }
   }
 
+  public var documentLink: [UInt] {
+    get { if case .documentLink(let value) = self { value } else { [] } }
+    set { self = .documentLink(newValue) }
+  }
+
   /// The value of an integer or float, or the amount of a monetary value.
   public var number: Decimal? {
     get {
