@@ -12,22 +12,14 @@ import SwiftUI
 public struct DateView: View {
   @Binding public var instance: CustomFieldInstance
 
-  @State private var value: Date = .now
-  @State private var hasValue: Bool = false
-
   public init(instance: Binding<CustomFieldInstance>) {
     _instance = instance
-    if case .date(let date) = instance.wrappedValue.value {
-      if let date {
-        _value = State(initialValue: date)
-        _hasValue = State(initialValue: true)
-      }
-    }
   }
 
-  private func clear() {
-    value = .now
-    hasValue = false
+  private var value: Date? { instance.value.date }
+
+  private func set(_ date: Date) {
+    instance.value.date = Calendar.current.startOfDay(for: date)
   }
 
   public var body: some View {
@@ -36,20 +28,22 @@ public struct DateView: View {
         VStack(alignment: .leading) {
           Text(instance.field.name)
             .frame(maxWidth: .infinity, alignment: .leading)
-          if !hasValue {
+          if value == nil {
             Text(.customFields(.noDateDescription))
               .font(.caption)
           }
         }
 
-        if hasValue {
-          DatePicker(selection: $value, displayedComponents: .date) {
+        if let value {
+          DatePicker(
+            selection: Binding(get: { value }, set: { set($0) }), displayedComponents: .date
+          ) {
             Image(systemName: "xmark.circle.fill")
               .foregroundColor(.secondary)
               .accessibilityLabel(String(localized: .customFields(.dateClear)))
               .contentShape(Rectangle())
               .onTapGesture {
-                clear()
+                instance.value.date = nil
               }
           }
         } else {
@@ -59,32 +53,12 @@ public struct DateView: View {
           }
           .foregroundColor(.accentColor)
           .onTapGesture {
-            hasValue = true
+            set(.now)
           }
         }
       }
     }
-    .animation(.spring, value: hasValue)
-    .onChange(of: value) {
-      if hasValue {
-        guard let val = Calendar.current.date(bySettingHour: 0, minute: 0, second: 0, of: value)
-        else {
-          return
-        }
-        instance.value = .date(val)
-      } else {
-        instance.value = .date(nil)
-      }
-    }
-    .onChange(of: hasValue) {
-      if hasValue {
-        guard let val = Calendar.current.date(bySettingHour: 0, minute: 0, second: 0, of: value)
-        else {
-          return
-        }
-        instance.value = .date(val)
-      }
-    }
+    .animation(.spring, value: value == nil)
   }
 }
 

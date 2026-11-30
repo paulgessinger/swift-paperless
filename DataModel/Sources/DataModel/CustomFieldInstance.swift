@@ -89,6 +89,30 @@ public enum CustomFieldValue: Sendable, Equatable, Hashable {
   }
 }
 
+/// The payload of each case as a property, for use in key paths and bindings.
+/// Reading a property of another case gives its empty value.
+extension CustomFieldValue {
+  public var string: String {
+    get { if case .string(let value) = self { value } else { "" } }
+    set { self = .string(newValue) }
+  }
+
+  public var boolean: Bool {
+    get { if case .boolean(let value) = self { value } else { false } }
+    set { self = .boolean(newValue) }
+  }
+
+  public var date: Date? {
+    get { if case .date(let value) = self { value } else { nil } }
+    set { self = .date(newValue) }
+  }
+
+  public var select: CustomField.SelectOption? {
+    get { if case .select(let value) = self { value } else { nil } }
+    set { self = .select(newValue) }
+  }
+}
+
 public struct CustomFieldInstance: Sendable, Hashable, Identifiable {
   public let field: CustomField
   public var id: UInt { field.id }

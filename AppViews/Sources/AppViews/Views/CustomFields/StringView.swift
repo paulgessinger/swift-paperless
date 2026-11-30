@@ -12,30 +12,24 @@ import SwiftUI
 public struct StringView: View {
   @Binding public var instance: CustomFieldInstance
 
-  @State private var text: String = ""
-
   public init(instance: Binding<CustomFieldInstance>) {
     _instance = instance
-    if case .string(let string) = instance.wrappedValue.value {
-      _text = State(initialValue: string)
-    }
   }
 
   public var body: some View {
+    let isEmpty = instance.value.string.isEmpty
+
     VStack(alignment: .leading) {
-      if !text.isEmpty {
+      if !isEmpty {
         Text(instance.field.name)
           .font(.footnote)
           .bold()
           .transition(.opacity.combined(with: .move(edge: .bottom)))
       }
 
-      TextField(instance.field.name, text: $text)
+      TextField(instance.field.name, text: $instance.value.string)
     }
-    .animation(.spring(), value: text)
-    .onChange(of: text) {
-      instance.value = .string(text)
-    }
+    .animation(.spring(), value: isEmpty)
   }
 }
 
