@@ -6,34 +6,33 @@
 //
 
 import AppShared
+import Common
 import DataModel
 import Networking
 import SwiftUI
 import os
 
 private struct SearchView: View {
-  @Binding public var selected: [Document]
+  @Binding public var documentIds: [UInt]
+  @Binding public var documents: [UInt: Document]
   public let document: Document?
 
   @Environment(DocumentStore.self) private var store
   @State private var searchText = ""
   @State private var matchingDocuments: [Document] = []
 
-  @State private var searchTask: Task<Void, Never>?
-  @Namespace private var namespace
-
   @State private var searching: Bool = false
 
   public var body: some View {
     List {
-      if !selected.isEmpty {
+      if !documentIds.isEmpty {
         Section(.customFields(.documentLinkSelectedLabel)) {
-          ForEach(selected) { document in
+          ForEach(documentIds, id: \.self) { id in
             Button {
-              selected = selected.filter { $0.id != document.id }
+              documentIds.removeAll { $0 == id }
             } label: {
               HStack {
-                Text(document.title)
+                Text(documents.title(id))
                   .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "checkmark.circle.fill")
                   .contentTransition(.symbolEffect)
@@ -45,11 +44,12 @@ private struct SearchView: View {
 
       Section {
         let show = matchingDocuments.filter {
-          !selected.contains($0) && document != $0
+          !documentIds.contains($0.id) && document?.id != $0.id
         }
         ForEach(show) { document in
           Button {
-            selected.append(document)
+            documents[document.id] = document
+            documentIds.append(document.id)
           } label: {
             HStack {
               Text(document.title)
@@ -71,7 +71,7 @@ private struct SearchView: View {
       }
     }
     .animation(.spring, value: matchingDocuments)
-    .animation(.spring, value: selected)
+    .animation(.spring, value: documentIds)
     .animation(.spring, value: searching)
     .searchable(
       text: $searchText,
@@ -80,23 +80,28 @@ private struct SearchView: View {
       prompt: .customFields(.documentLinkSearchPlaceholder),
     )
 
-    .onChange(of: searchText) {
+    .task(id: searchText) {
       guard searchText.count >= 3 else {
         matchingDocuments = []
         return
       }
 
-      searchTask?.cancel()
-      searchTask = Task {
-        try? await Task.sleep(for: .seconds(0.3))
-
-        do {
-          matchingDocuments = try await store.repository.documents(containsTitle: searchText)
-        } catch {
-          Logger.shared.error("Error searching documents: \(error, privacy: .public)")
-        }
+      do {
+        try await Task.sleep(for: .seconds(0.3))
+        matchingDocuments = try await store.repository.documents(containsTitle: searchText)
+      } catch  where error.isCancellationError {
+        // Superseded by a newer search
+      } catch {
+        Logger.shared.error("Error searching documents: \(error, privacy: .public)")
       }
     }
+  }
+}
+
+extension [UInt: Document] {
+  /// The document's title, or its ID if it isn't loaded or can't be.
+  fileprivate func title(_ id: UInt) -> String {
+    self[id]?.title ?? "#\(id)"
   }
 }
 
@@ -114,42 +119,26 @@ public struct DocumentSelectionView: View {
   @Environment(DocumentStore.self) private var store
   @Environment(\.colorScheme) private var colorScheme
 
-  @State private var selected: [Document] = []
-
-  @State private var initial = true
+  // Only for display: what is linked is decided by the IDs alone, so a document
+  // that can't be loaded stays linked.
+  @State private var documents: [UInt: Document] = [:]
 
   private let backgroundColor: Color = .accentColor
   private let foregroundColor: Color = .white
 
-  private func loadSelected() async {
-    Logger.shared.trace("Loading documents for \(documentIds.count) document links")
-    selected = await withTaskGroup(of: Document?.self, returning: [Document].self) { group in
-      for id in documentIds {
-        group.addTask {
-          do {
-            return try await store.repository.document(id: id)
-          } catch {
-            Logger.shared.error("Error loading document with ID \(id): \(error, privacy: .public)")
-            return nil
-          }
-        }
+  private func loadDocuments() async {
+    for id in documentIds where documents[id] == nil {
+      do {
+        documents[id] = try await store.repository.document(id: id)
+      } catch {
+        Logger.shared.error("Error loading document with ID \(id): \(error, privacy: .public)")
       }
-
-      var documents = [Document]()
-
-      for await document in group {
-        if let document {
-          Logger.shared.trace("Loaded document: \(document.title, privacy: .public)")
-          documents.append(document)
-        }
-      }
-      return documents
     }
   }
 
   public var body: some View {
     NavigationLink {
-      SearchView(selected: $selected, document: document)
+      SearchView(documentIds: $documentIds, documents: $documents, document: document)
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(title)
     } label: {
@@ -160,11 +149,11 @@ public struct DocumentSelectionView: View {
             .bold()
 
           HFlow {
-            ForEach(selected) { document in
+            ForEach(documentIds, id: \.self) { id in
               HStack {
                 Image(systemName: "doc.text")
 
-                Text(document.title)
+                Text(documents.title(id))
               }
               .lineLimit(1)
               .padding(5)
@@ -179,19 +168,14 @@ public struct DocumentSelectionView: View {
           .frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        if selected.isEmpty {
+        if documentIds.isEmpty {
           Text(.customFields(.documentLinkEmptyLabel))
         }
       }
     }
 
-    .task {
-      await loadSelected()
-    }
-
-    .onChange(of: selected) {
-      Logger.shared.trace("Selected documents changed: \(selected.count) selected")
-      documentIds = selected.map(\.id)
+    .task(id: documentIds) {
+      await loadDocuments()
     }
   }
 }
@@ -200,32 +184,11 @@ public struct DocumentLinkView: View {
   @Binding public var instance: CustomFieldInstance
   public let document: Document?
 
-  @State private var documentIds = [UInt]()
-  @State private var initial = true
-
   public var body: some View {
-    // This is here because the `task` modifier triggers too late
-    VStack {
-      DocumentSelectionView(
-        title: instance.field.name,
-        documentIds: $documentIds,
-        document: document)
-    }
-
-    .task {
-      guard initial else { return }
-      initial = false
-
-      if case .documentLink(let ids) = instance.value {
-        documentIds = ids
-      } else {
-        instance.value = .documentLink([])
-      }
-    }
-
-    .onChange(of: documentIds) {
-      instance.value = .documentLink(documentIds)
-    }
+    DocumentSelectionView(
+      title: instance.field.name,
+      documentIds: $instance.value.documentLink,
+      document: document)
   }
 }
 
