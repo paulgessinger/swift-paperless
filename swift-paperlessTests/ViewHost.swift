@@ -19,14 +19,24 @@ final class Box<Value> {
 final class ViewHost {
   private let window: UIWindow
 
-  init(_ view: some View) throws {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let scene = try #require(
-      scenes.first { $0.activationState == .foregroundActive },
-      "the app isn't in the foreground, so nothing would be rendered")
+  init(_ view: some View) async throws {
+    let scene = try await Self.activeScene()
     window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: view)
     window.makeKeyAndVisible()
+  }
+
+  /// The app may still be launching when the first test starts.
+  private static func activeScene() async throws -> UIWindowScene {
+    for _ in 0..<100 {
+      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      if let scene = scenes.first(where: { $0.activationState == .foregroundActive }) {
+        return scene
+      }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    let states = UIApplication.shared.connectedScenes.map(\.activationState.rawValue)
+    return try #require(nil, "no active scene, nothing would be rendered: \(states)")
   }
 
   isolated deinit {

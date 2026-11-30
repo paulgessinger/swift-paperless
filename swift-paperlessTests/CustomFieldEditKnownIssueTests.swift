@@ -31,7 +31,7 @@ struct CustomFieldEditKnownIssueTests {
   /// Opens the document editor and returns once it has loaded.
   private func openEditor(_ document: Box<ProtoDocument>) async throws -> ViewHost {
     let store = try await customFieldStore(Self.fields)
-    let host = try ViewHost(
+    let host = try await ViewHost(
       NavigationStack { CustomFieldsEditView(document: document.binding) }
         .environment(store)
         .environmentObject(ErrorController()))
@@ -90,7 +90,7 @@ struct CustomFieldEditKnownIssueTests {
     let links = ids + [4711]
 
     let box = try instance(5, .documentLink(links))
-    let host = try ViewHost(
+    let host = try await ViewHost(
       NavigationStack { Form { DocumentLinkView(instance: box.binding, document: nil) } }
         .environment(store))
     await host.settle(.seconds(1))
@@ -114,7 +114,7 @@ struct CustomFieldEditKnownIssueTests {
     }
     let ids = store.previewRepository(as: TransientRepository.self).allDocuments().map(\.id)
     let box = try instance(5, .documentLink(ids.reversed()))
-    let host = try ViewHost(
+    let host = try await ViewHost(
       NavigationStack { Form { DocumentLinkView(instance: box.binding, document: nil) } }
         .environment(store))
     await host.settle(.seconds(1))
@@ -126,7 +126,7 @@ struct CustomFieldEditKnownIssueTests {
   @Test("A decimal comma can be typed into a float field")
   func decimalComma() async throws {
     let box = try instance(1, .float(nil))
-    let host = try ViewHost(
+    let host = try await ViewHost(
       Form { FloatView(instance: box.binding) }.environment(\.locale, germany))
     await host.settle()
     await host.type("1,5", into: try #require(host.textFields.first))
@@ -138,7 +138,7 @@ struct CustomFieldEditKnownIssueTests {
   @Test("A float field accepts typed digits")
   func decimalControl() async throws {
     let box = try instance(1, .float(nil))
-    let host = try ViewHost(Form { FloatView(instance: box.binding) })
+    let host = try await ViewHost(Form { FloatView(instance: box.binding) })
     await host.settle()
     await host.type("15", into: try #require(host.textFields.first))
     #expect(box.value.value == .float(15))
@@ -154,7 +154,7 @@ struct CustomFieldEditKnownIssueTests {
       default: .monetary(currency: "EUR", amount: nil)
       }
     let box = try instance(fieldID, value)
-    let host = try ViewHost(
+    let host = try await ViewHost(
       Form {
         switch fieldID {
         case 1: FloatView(instance: box.binding)
@@ -175,7 +175,7 @@ struct CustomFieldEditKnownIssueTests {
     field.extraData.defaultCurrency = "CHF"
     let box = Box(
       CustomFieldInstance(field: field, value: .monetary(currency: "EUR", amount: 1)))
-    let host = try ViewHost(
+    let host = try await ViewHost(
       Form { MonetaryView(instance: box.binding) }.environment(
         \.locale, Locale(identifier: "en_US"))
     )
