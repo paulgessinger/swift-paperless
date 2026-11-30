@@ -111,6 +111,32 @@ extension CustomFieldValue {
     get { if case .select(let value) = self { value } else { nil } }
     set { self = .select(newValue) }
   }
+
+  /// The value of an integer or float, or the amount of a monetary value.
+  public var number: Decimal? {
+    get {
+      switch self {
+      case .integer(let value): value.map { Decimal($0) }
+      // The shortest description, as `Decimal(Double)` isn't exact.
+      case .float(let value): value.flatMap { Decimal(string: "\($0)") }
+      case .monetary(_, let amount): amount
+      default: nil
+      }
+    }
+    set {
+      switch self {
+      case .integer: self = .integer(newValue.flatMap { Int("\($0)") })
+      case .float: self = .float(newValue.flatMap { Double("\($0)") })
+      case .monetary(let currency, _): self = .monetary(currency: currency, amount: newValue)
+      default: break
+      }
+    }
+  }
+
+  public var currency: String {
+    get { if case .monetary(let currency, _) = self { currency } else { "" } }
+    set { self = .monetary(currency: newValue, amount: number) }
+  }
 }
 
 public struct CustomFieldInstance: Sendable, Hashable, Identifiable {

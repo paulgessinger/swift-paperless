@@ -12,20 +12,17 @@ import SwiftUI
 public struct MonetaryView: View {
   @Binding public var instance: CustomFieldInstance
 
-  @State private var amount: Decimal? = nil
-  @State private var amountString: String = ""
-
-  @State private var currency: String = ""
+  @State private var typedCurrency: String
 
   @Environment(\.locale) private var locale
-  @Environment(\.colorScheme) private var colorScheme
 
   public init(instance: Binding<CustomFieldInstance>) {
     _instance = instance
+    _typedCurrency = State(initialValue: instance.wrappedValue.value.currency)
   }
 
   private var defaultCurrency: String {
-    instance.field.extraData.defaultCurrency ?? Locale.current.currency?.identifier ?? ""
+    instance.field.extraData.defaultCurrency ?? locale.currency?.identifier ?? ""
   }
 
   public var body: some View {
@@ -48,68 +45,22 @@ public struct MonetaryView: View {
             .contentTransition(.numericText())
         }
 
-        TextField(defaultCurrency, text: $currency)
-          .textInputAutocapitalization(.never)
+        TextField(defaultCurrency, text: $typedCurrency)
+          .textInputAutocapitalization(.characters)
           .autocorrectionDisabled(true)
+          .foregroundStyle(instance.isValid ? Color.primary : Color.red)
           .fixedSize()
 
-        TextField(.customFields(.monetaryAmountPlaceholder), text: $amountString)
-          .keyboardType(.decimalPad)
+        NumberField(
+          String(localized: .customFields(.monetaryAmountPlaceholder)),
+          value: $instance.value.number, fractionDigits: 2)
       }
     }
-    .onChange(of: amountString) { old, new in
-      guard amountString.count > 0 else {
-        amount = nil
-        instance.value = .monetary(currency: currency, amount: nil)
-        return
-      }
-
-      // @FIXME: This lets through characters in the string, not sure if this is a problem
-      guard let val = Decimal(string: new, locale: locale) else {
-        amountString = old  // Revert to old value if invalid
-        return
-      }
-
-      amount = val
-      instance.value = .monetary(currency: currency, amount: val)
-    }
-
-    .onChange(of: currency) { old, new in
-
-      // check if is valid currency code
-      let ex = /^[A-Z]*$/
-      if new.wholeMatch(of: ex) == nil {
-        currency = old  // Revert to old value if invalid
-        return
-      }
-
-      currency = new
-
-      var setCurrency = new
-      if setCurrency.isEmpty {
-        setCurrency = defaultCurrency
-      }
-
-      if new.count == 0 || new.count == 3 {
-        instance.value = .monetary(currency: setCurrency, amount: amount)
-      }
-    }
-
-    .task {
-      if case .monetary(let currency, let amount) = instance.value {
-        self.amount = amount
-        amountString =
-          amount.map {
-            $0.formatted(
-              .number.locale(
-                locale
-              )
-              .grouping(.never)
-              .decimalSeparator(strategy: .always)
-              .precision(.fractionLength(2)))
-          } ?? ""
-        self.currency = currency
-      }
+    .onChange(of: typedCurrency) { _, new in
+      let code = String(new.uppercased().filter { ("A"..."Z").contains($0) }.prefix(3))
+      typedCurrency = code
+      // Empty text stands for the default currency, which is the placeholder.
+      instance.value.currency = code.isEmpty ? defaultCurrency : code
     }
   }
 }
