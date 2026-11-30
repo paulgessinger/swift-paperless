@@ -12,30 +12,18 @@ import SwiftUI
 public struct SelectView: View {
   @Binding public var instance: CustomFieldInstance
 
-  private let options: [CustomField.SelectOption]
-  @State private var selected: CustomField.SelectOption? = nil
-
   public init(instance: Binding<CustomFieldInstance>) {
     _instance = instance
-    if case .select(let value) = instance.wrappedValue.value {
-      options = instance.wrappedValue.field.extraData.selectOptions
-      _selected = State(initialValue: value)
-    } else {
-      options = []
-    }
   }
 
   public var body: some View {
-    Picker(instance.field.name, selection: $selected) {
+    Picker(instance.field.name, selection: $instance.value.select) {
       Text(.app(.none))
         .tag(nil as CustomField.SelectOption?)
-      ForEach(options) { option in
+      ForEach(instance.field.extraData.selectOptions) { option in
         Text(option.label)
           .tag(option as CustomField.SelectOption?)
       }
-    }
-    .onChange(of: selected) {
-      instance.value = .select(selected)
     }
   }
 }
