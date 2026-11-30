@@ -25,7 +25,7 @@ struct CustomFieldFilterKnownIssueTests {
 
   private func open(_ query: Box<CustomFieldQuery>) async throws -> ViewHost {
     let store = try await customFieldStore(Self.fields)
-    let host = try ViewHost(
+    let host = try await ViewHost(
       NavigationStack { CustomFieldQueryEditView(query: query.binding) }.environment(store))
     await host.settle()
     return host
@@ -89,7 +89,7 @@ struct CustomFieldFilterKnownIssueTests {
   func decimalComma() async throws {
     let store = try await customFieldStore(Self.fields)
     let query = try query(#"["OR",[[1,"gt",6.5]]]"#)
-    let host = try ViewHost(
+    let host = try await ViewHost(
       NavigationStack { CustomFieldQueryEditView(query: query.binding) }
         .environment(store)
         .environment(\.locale, Locale(identifier: "de_DE")))
@@ -143,7 +143,7 @@ struct CustomFieldFilterKnownIssueTests {
     store.previewRepository(as: TransientRepository.self).onRequest = { name in
       if name == "fetch" { await gate.enter() }
     }
-    let host = try ViewHost(CustomFieldFilterView(query: query.binding).environment(store))
+    let host = try await ViewHost(CustomFieldFilterView(query: query.binding).environment(store))
     await host.settle()
     try await host.tap(row: 0)
     let picker = try #require(host.all(UISegmentedControl.self).first)
