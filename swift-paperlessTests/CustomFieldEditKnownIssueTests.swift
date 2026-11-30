@@ -17,6 +17,7 @@ struct CustomFieldEditKnownIssueTests {
     CustomField(id: 3, name: "Integer", dataType: .integer),
     CustomField(id: 4, name: "Monetary", dataType: .monetary),
     CustomField(id: 5, name: "Link", dataType: .documentLink),
+    CustomField(id: 6, name: "Date", dataType: .date),
     CustomField(id: 7, name: "String A", dataType: .string),
     CustomField(id: 8, name: "String B", dataType: .string),
     CustomField(id: 9, name: "String C", dataType: .string),
@@ -144,6 +145,32 @@ struct CustomFieldEditKnownIssueTests {
     #expect(box.value.value == .float(15))
   }
 
+  @Test("The date editor follows the value")
+  func dateValue() async throws {
+    let box = try instance(6, .date(nil))
+    let host = try await ViewHost(Form { DateView(instance: box.binding) })
+    await host.settle()
+    #expect(host.all(UIDatePicker.self).isEmpty)
+    box.value.value = .date(Date(timeIntervalSince1970: 0))
+    await host.settle()
+    #expect(host.all(UIDatePicker.self).count == 1)
+    box.value.value = .date(nil)
+    await host.settle()
+    #expect(host.all(UIDatePicker.self).isEmpty)
+  }
+
+  @Test("A toggle writes the value")
+  func toggleValue() async throws {
+    let box = try instance(2, .boolean(false))
+    let host = try await ViewHost(Form { BooleanView(instance: box.binding) })
+    await host.settle()
+    let toggle = try #require(host.all(UISwitch.self).first)
+    toggle.setOn(true, animated: false)
+    toggle.sendActions(for: .valueChanged)
+    await host.settle()
+    #expect(box.value.value == .boolean(true))
+  }
+
   // Neither pad has a minus key.
   @Test("Number fields can be given a negative value", arguments: [1, 3, 4] as [UInt])
   func minusKey(fieldID: UInt) async throws {
@@ -201,6 +228,9 @@ struct CustomFieldEditKnownIssueTests {
       await host.settle(.seconds(2))
       #expect(document.value.customFields.map(\.field) == [8, 9])
       #expect(host.textFields.map(\.text) == ["b", "c"])
+
+      await host.type("x", into: try #require(host.textFields.first))
+      #expect(document.value.customFields.map(\.value) == [.string("bx"), .string("c")])
     }
   }
 
