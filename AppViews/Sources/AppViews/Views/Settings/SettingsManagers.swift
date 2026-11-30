@@ -36,6 +36,8 @@ public struct TagManager: ManagerProtocol {
       self.store = store
     }
 
+    public var source: [UInt: Tag] { store.tags }
+
     public func load() -> [Element] {
       store.tags
         .values
@@ -109,6 +111,8 @@ public struct CorrespondentManager: ManagerProtocol {
       self.store = store
     }
 
+    public var source: [UInt: Correspondent] { store.correspondents }
+
     public func load() -> [Element] {
       store.correspondents
         .values
@@ -166,6 +170,8 @@ public struct DocumentTypeManager: ManagerProtocol {
     public init(store: DocumentStore) {
       self.store = store
     }
+
+    public var source: [UInt: DocumentType] { store.documentTypes }
 
     public func load() -> [Element] {
       store.documentTypes
@@ -225,6 +231,8 @@ public struct SavedViewManager: ManagerProtocol {
       self.store = store
     }
 
+    public var source: [UInt: SavedView] { store.savedViews }
+
     public func load() -> [SavedView] {
       store.savedViews
         .values
@@ -282,6 +290,8 @@ public struct StoragePathManager: ManagerProtocol {
     public init(store: DocumentStore) {
       self.store = store
     }
+
+    public var source: [UInt: StoragePath] { store.storagePaths }
 
     public func load() -> [StoragePath] {
       store.storagePaths.values
@@ -341,6 +351,8 @@ public struct CustomFieldManager: ManagerProtocol {
     public init(store: DocumentStore) {
       self.store = store
     }
+
+    public var source: [UInt: CustomField] { store.customFields }
 
     public func load() -> [CustomField] {
       store.customFields.values
