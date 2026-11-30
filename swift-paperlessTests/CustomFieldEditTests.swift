@@ -7,10 +7,9 @@ import Testing
 
 @testable import AppViews
 
-/// Each test states the behavior we want; `withKnownIssue` marks the current bug.
 @MainActor
 @Suite(.serialized)
-struct CustomFieldEditKnownIssueTests {
+struct CustomFieldEditTests {
   static let fields: [CustomField] = [
     CustomField(id: 1, name: "Float", dataType: .float),
     CustomField(id: 2, name: "Bool", dataType: .boolean),
@@ -95,16 +94,9 @@ struct CustomFieldEditKnownIssueTests {
       NavigationStack { Form { DocumentLinkView(instance: box.binding, document: nil) } }
         .environment(store))
     await host.settle(.seconds(1))
-    withKnownIssue {
-      guard case .documentLink(let after) = box.value.value else {
-        Issue.record("not a document link")
-        return
-      }
-      #expect(Set(after) == Set(links))
-    }
+    #expect(box.value.value == .documentLink(links))
   }
 
-  // The reads race, so one that happens to finish in order is not a fix.
   @Test("Opening a document link keeps the order of the links")
   func linkOrderStays() async throws {
     let store = try await customFieldStore(Self.fields)
@@ -119,9 +111,7 @@ struct CustomFieldEditKnownIssueTests {
       NavigationStack { Form { DocumentLinkView(instance: box.binding, document: nil) } }
         .environment(store))
     await host.settle(.seconds(1))
-    withKnownIssue(isIntermittent: true) {
-      #expect(box.value.value == .documentLink(ids.reversed()))
-    }
+    #expect(box.value.value == .documentLink(ids.reversed()))
   }
 
   @Test("A decimal comma can be typed into a float field")
