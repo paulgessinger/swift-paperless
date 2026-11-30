@@ -958,3 +958,62 @@ struct CustomFieldInstanceToRawEntryTest {
     #expect(unreadable([unsynced, unknown]))
   }
 }
+
+@Suite
+struct CustomFieldValuePropertiesTest {
+  @Test("Setting the number keeps the case", arguments: [Decimal(-5), nil])
+  func number(new: Decimal?) {
+    var integer = CustomFieldValue.integer(1)
+    integer.number = new
+    #expect(integer == .integer(new == nil ? nil : -5))
+
+    var float = CustomFieldValue.float(1)
+    float.number = new
+    #expect(float == .float(new == nil ? nil : -5))
+
+    var monetary = CustomFieldValue.monetary(currency: "EUR", amount: 1)
+    monetary.number = new
+    #expect(monetary == .monetary(currency: "EUR", amount: new))
+  }
+
+  @Test("A float survives the conversion to a decimal", arguments: [0.1, 1.1, -1.5, 1e-7, 1e20])
+  func floatIsExact(float: Double) {
+    var value = CustomFieldValue.float(float)
+    #expect(value.number == Decimal(string: "\(float)"))
+    value.number = value.number
+    #expect(value == .float(float))
+  }
+
+  @Test("Setting the currency keeps the amount")
+  func currency() {
+    var value = CustomFieldValue.monetary(currency: "EUR", amount: 5)
+    value.currency = "CHF"
+    #expect(value == .monetary(currency: "CHF", amount: 5))
+  }
+
+  @Test("Setting the links keeps their order and unknown documents")
+  func documentLink() {
+    var value = CustomFieldValue.documentLink([3, 4711, 1])
+    value.documentLink.append(2)
+    #expect(value == .documentLink([3, 4711, 1, 2]))
+  }
+
+  @Test("Properties of another case are empty")
+  func otherCase() {
+    let value = CustomFieldValue.invalid(.unknownValue)
+    #expect(value.string == "")
+    #expect(!value.boolean)
+    #expect(value.date == nil)
+    #expect(value.select == nil)
+    #expect(value.documentLink.isEmpty)
+    #expect(value.number == nil)
+    #expect(value.currency == "")
+  }
+
+  @Test("Setting a number on another case does nothing")
+  func numberOnOtherCase() {
+    var value = CustomFieldValue.string("a")
+    value.number = 1
+    #expect(value == .string("a"))
+  }
+}
