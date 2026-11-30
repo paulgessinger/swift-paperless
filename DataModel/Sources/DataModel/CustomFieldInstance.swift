@@ -165,6 +165,8 @@ public struct CustomFieldInstance: Sendable, Hashable {
 
   public static let dateFormatter = {
     let df = DateFormatter()
+    // The wire format is Gregorian with ASCII digits, whatever the user's locale.
+    df.locale = Locale(identifier: "en_US_POSIX")
     df.dateFormat = "yyyy-MM-dd"
     return df
   }()
@@ -233,12 +235,12 @@ extension CustomFieldInstance {
     case (.url, .none):
       value = .url(nil)
 
-    case (.monetary, .none):
+    case (.monetary, .none), (.monetary, .string("")):
       let currency = field.extraData.defaultCurrency ?? locale.currency?.identifier ?? ""
       value = .monetary(currency: currency, amount: nil)
 
     case (.monetary, .string(let value)):
-      let regex = /^(?<currency>[A-Z]{3})?(?<amount>\d+(?:\.\d{1,2})?)$/
+      let regex = /^(?<currency>[A-Z]{3})?(?<amount>-?[0-9]+(?:\.[0-9]{1,2})?)$/
 
       guard let match = value.wholeMatch(of: regex) else {
         Logger.dataModel.error(
