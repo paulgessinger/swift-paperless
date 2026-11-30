@@ -76,6 +76,20 @@ public protocol ManagerProtocol {
   associatedtype CreateView: CreateViewProtocol where CreateView.Element == Model.ProtoElement
 
   static var elementName: KeyPath<Model.Element, String> { get }
+
+  /// What to ask before deleting `element`. `nil` deletes right away.
+  @MainActor
+  static func deleteConfirmation(for element: Model.Element) -> DeleteConfirmation?
+}
+
+extension ManagerProtocol {
+  @MainActor
+  public static func deleteConfirmation(for _: Model.Element) -> DeleteConfirmation? { nil }
+}
+
+public struct DeleteConfirmation {
+  var title: LocalizedStringResource
+  var message: LocalizedStringResource
 }
 
 public struct ManageView<Manager>: View where Manager: ManagerProtocol {
@@ -92,6 +106,9 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
   @State private var expanded = Set<Element.ID>()
 
   @State private var searchText = ""
+
+  /// The element whose row asks for confirmation.
+  @State private var confirmingDelete: Element?
 
   public init() {}
 
@@ -240,6 +257,16 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
     hierarchy = model.hierarchy(of: elements)
   }
 
+  /// Deletes `targets`, or asks first if the manager wants that.
+  private func requestDelete(_ targets: [Element], model: Manager.Model) {
+    // Swipe and edit mode both delete a single row at a time.
+    if let target = targets.first, Manager.deleteConfirmation(for: target) != nil {
+      confirmingDelete = target
+    } else {
+      Task { await delete(targets, model: model) }
+    }
+  }
+
   /// Deletes `targets` in order. Rows leave the list only once their delete
   /// succeeds; a failed delete keeps its row and shows the error toast.
   private func delete(_ targets: [Element], model: Manager.Model) async {
@@ -290,13 +317,22 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
         // runs and doesn't bring it back unless the view updates, which a failed
         // delete doesn't cause. This action also replaces the `onDelete` swipe.
         Button {
-          Task { await delete([element], model: model) }
+          requestDelete([element], model: model)
         } label: {
           Label(String(localized: .app(.delete)), systemImage: "trash")
         }
         .tint(.red)
       }
     }
+    .modifier(
+      DeleteConfirmationModifier(
+        confirmation: Manager.deleteConfirmation(for: element),
+        isPresented: Binding {
+          confirmingDelete?.id == element.id
+        } set: { presented in
+          if !presented, confirmingDelete?.id == element.id { confirmingDelete = nil }
+        },
+        onConfirm: { Task { await delete([element], model: model) } }))
   }
 
   public var body: some View {
@@ -313,20 +349,20 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
             nodes: hierarchy,
             expanded: $expanded,
             onDelete: test(.delete)
-              ? { targets in Task { await delete(targets, model: model) } } : nil
+              ? { targets in requestDelete(targets, model: model) } : nil
           ) { element in
             elementLink(element, model: model)
           }
         } else {
           if !displayElements.isEmpty {
-            ForEach(displayElements, id: \.self) { element in
+            ForEach(displayElements) { element in
               elementLink(element, model: model)
             }
             // Provides the edit mode delete controls.
             .if(test(.delete)) {
               $0.onDelete { offsets in
                 let targets = offsets.map { displayElements[$0] }
-                Task { await delete(targets, model: model) }
+                requestDelete(targets, model: model)
               }
             }
           }
@@ -372,12 +408,42 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
       await Task { await refresh() }.value
     }
 
+    // Writes and syncs reach the store on a later main-actor hop.
+    .onChange(of: model?.load()) {
+      withAnimation { reloadElements() }
+    }
+
     .task {
       if model == nil {
         model = Manager.Model(store: store)
         elements = model!.load()
         hierarchy = model!.hierarchy(of: elements)
       }
+    }
+  }
+}
+
+/// Attached to the row, so that the dialog's popover points at it.
+private struct DeleteConfirmationModifier: ViewModifier {
+  let confirmation: DeleteConfirmation?
+  @Binding var isPresented: Bool
+  let onConfirm: () -> Void
+
+  func body(content: Content) -> some View {
+    if let confirmation {
+      content.confirmationDialog(Text(confirmation.title), isPresented: $isPresented) {
+        Button(role: .destructive, action: onConfirm) {
+          Text(confirmation.title)
+        }
+        Button(role: .cancel) {
+        } label: {
+          Text(.app(.cancel))
+        }
+      } message: {
+        Text(confirmation.message)
+      }
+    } else {
+      content
     }
   }
 }
