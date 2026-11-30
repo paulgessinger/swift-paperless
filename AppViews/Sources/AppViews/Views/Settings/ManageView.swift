@@ -26,6 +26,12 @@ public protocol ManagerModel: Sendable {
 
   init(store: DocumentStore)
 
+  /// The store's elements. Changes are detected by comparing these, which is
+  /// cheap as long as nothing changed.
+  @MainActor
+  var source: [UInt: Element] { get }
+
+  /// The elements in display order.
   @MainActor
   func load() -> [Element]
 
@@ -409,7 +415,7 @@ public struct ManageView<Manager>: View where Manager: ManagerProtocol {
     }
 
     // Writes and syncs reach the store on a later main-actor hop.
-    .onChange(of: model?.load()) {
+    .onChange(of: model?.source) {
       withAnimation { reloadElements() }
     }
 
