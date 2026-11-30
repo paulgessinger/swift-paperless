@@ -117,6 +117,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @EnvironmentObject private var errorController: ErrorController
   @Environment(RouteManager.self) private var routeManager
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.openURL) private var openURL
 
   @State private var activeFieldEdit: FieldEdit? = nil
   @State private var activeSheet: AuxiliarySheet? = nil
@@ -227,9 +228,9 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   /// iPad's detail column has no navigation path of its own, so a document
-  /// opens there through its route. On iPhone the duplicate is pushed, keeping
+  /// opens there through its route. On iPhone it is pushed, keeping
   /// this document one step back.
-  private func openDuplicate(id: UInt) {
+  private func openDocument(id: UInt) {
     guard horizontalSizeClass == .compact, let navPath else {
       routeManager.pendingRoute = Route(action: .document(id: id, edit: nil))
       return
@@ -240,7 +241,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         store.preloadThumbnail(for: document)
         navPath.wrappedValue.append(.detail(document: document))
       } catch {
-        Logger.shared.error("Unable to open duplicate document: \(error)")
+        Logger.shared.error("Unable to open document: \(error)")
         errorController.push(readError: error)
       }
     }
@@ -291,7 +292,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private func aspect(
-    _ field: DetailField, label: AspectLabel, showsName: Bool = true
+    _ field: DetailField, label: AspectLabel, showsName: Bool = true,
+    openItems: [EditableAspect.OpenItem] = []
   ) -> some View {
     let edit = FieldEdit(field)
     return EditableAspect(
@@ -302,8 +304,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       transitionID: edit?.transitionID,
       namespace: namespace,
       accessory: editAccessory,
-      wide: DetailLayout.isWide(field, customFields: store.customFields)
+      wide: DetailLayout.isWide(field, customFields: store.customFields),
+      openItems: openItems
     )
+  }
+
+  private func openItems(url rawValue: CustomFieldRawValue?) -> [EditableAspect.OpenItem] {
+    guard case .string(let string) = rawValue, let url = URL(string: string) else { return [] }
+    return [.init(id: string, title: string, open: { openURL(url) })]
   }
 
   private var editAccessory: EditableAspect.Accessory {
@@ -331,8 +339,10 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       switch CustomFieldFormatter.current.display(customField, rawValue) {
       case .unset:
         aspect(field, label: .notAssigned)
-      case .text(let text), .longText(let text), .url(let text):
+      case .text(let text), .longText(let text):
         aspect(field, label: .text(text))
+      case .url(let text):
+        aspect(field, label: .text(text), openItems: openItems(url: rawValue))
       case .boolean(let value):
         aspect(field, label: .text(String(localized: value ? .app(.yes) : .app(.no))))
       case .documentLinks(let ids):
@@ -343,7 +353,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           action: { activeFieldEdit = .customField(id) },
           transitionID: .customField(id),
           namespace: namespace,
-          accessory: editAccessory)
+          accessory: editAccessory,
+          open: openDocument(id:))
       case .invalid:
         aspect(field, label: .invalid)
       }
@@ -1050,7 +1061,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .sheet(item: $activeSheet) {
       if let pendingDuplicate {
         self.pendingDuplicate = nil
-        openDuplicate(id: pendingDuplicate)
+        openDocument(id: pendingDuplicate)
       }
     } content: { sheet in
       switch sheet {

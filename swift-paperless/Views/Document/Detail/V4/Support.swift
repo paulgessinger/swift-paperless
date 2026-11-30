@@ -90,6 +90,13 @@ struct EditableAspect: View {
     }
   }
 
+  /// Something the value refers to, which can be opened without editing it.
+  struct OpenItem: Identifiable {
+    let id: String
+    let title: String
+    let open: () -> Void
+  }
+
   let title: String?
   let label: AspectLabel
   let systemImage: String
@@ -99,6 +106,8 @@ struct EditableAspect: View {
   let accessory: Accessory
   /// Has a full row, so the label may take several lines.
   let wide: Bool
+  /// Opened by a button of their own, which works on a locked field too.
+  let openItems: [OpenItem]
 
   @ScaledMetric(relativeTo: .body)
   private var fontSizeRaw = 15
@@ -135,7 +144,8 @@ struct EditableAspect: View {
     transitionID: TransitionID? = nil,
     namespace: Namespace.ID? = nil,
     accessory: Accessory = .edit,
-    wide: Bool = false
+    wide: Bool = false,
+    openItems: [OpenItem] = []
   ) {
     self.title = title
     self.label = label
@@ -145,6 +155,7 @@ struct EditableAspect: View {
     self.namespace = namespace
     self.accessory = accessory
     self.wide = wide
+    self.openItems = openItems
   }
 
   /// Half the height of a pill with one line, which makes that a capsule.
@@ -216,11 +227,11 @@ struct EditableAspect: View {
 
         Spacer(minLength: 8)
 
-        if let image = accessory.systemImage {
-          Image(systemName: image)
-            .foregroundStyle(editButtonColor)
-            .padding(.trailing, 2 + fontSize / 2)
+        if !openItems.isEmpty {
+          Color.clear.frame(width: openButtonWidth, height: 1)
         }
+
+        accessoryImage
       }
       .font(.system(size: fontSize))
       .frame(maxWidth: .infinity)
@@ -240,6 +251,53 @@ struct EditableAspect: View {
     .accessibilityLabel(accessibilityText)
     .buttonStyle(.plain)
     .allowsHitTesting(accessory.isTappable)
+    .overlay(alignment: .trailing) {
+      if !openItems.isEmpty {
+        HStack(spacing: 0) {
+          openButton
+          // Puts the button where the label leaves room for it.
+          accessoryImage.hidden()
+        }
+        .font(.system(size: fontSize))
+        .dynamicTypeSize(...DynamicTypeSize.large)
+      }
+    }
+  }
+
+  private var openButtonWidth: CGFloat { 40 }
+
+  @ViewBuilder
+  private var accessoryImage: some View {
+    if let image = accessory.systemImage {
+      Image(systemName: image)
+        .foregroundStyle(editButtonColor)
+        .padding(.trailing, 2 + fontSize / 2)
+    }
+  }
+
+  @ViewBuilder
+  private var openButton: some View {
+    let image = Image(systemName: "arrow.up.right.circle.fill")
+      .imageScale(.large)
+      .foregroundStyle(.tint)
+      .frame(width: openButtonWidth)
+      .frame(maxHeight: .infinity)
+      .contentShape(.rect)
+    Group {
+      if openItems.count == 1, let item = openItems.first {
+        Button(action: item.open) { image }
+      } else {
+        Menu {
+          ForEach(openItems) { item in
+            Button(item.title, action: item.open)
+          }
+        } label: {
+          image
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text(verbatim: "\(String(localized: .app(.open))): \(title ?? "")"))
   }
 }
 
