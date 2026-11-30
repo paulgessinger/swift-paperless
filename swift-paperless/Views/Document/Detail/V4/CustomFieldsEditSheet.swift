@@ -14,10 +14,8 @@ import SwiftUI
 struct CustomFieldsEditSheet: View {
   @Bindable var viewModel: DocumentDetailModel
 
-  @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.locale) private var locale
 
   @State private var document: Document
   @State private var saving = false
@@ -29,12 +27,6 @@ struct CustomFieldsEditSheet: View {
 
   private var hasChanges: Bool {
     document.customFields != viewModel.document.customFields
-  }
-
-  private var hasInvalidFields: Bool {
-    let instances = [CustomFieldInstance].fromRawEntries(
-      document.customFields.values, customFields: store.customFields, locale: locale)
-    return instances.hasInvalidValues
   }
 
   private func save() {
@@ -69,7 +61,7 @@ struct CustomFieldsEditSheet: View {
               SaveButton {
                 save()
               }
-              .disabled(!hasChanges || hasInvalidFields)
+              .disabled(!hasChanges || document.customFields.hasUnknown)
             }
           }
         }
