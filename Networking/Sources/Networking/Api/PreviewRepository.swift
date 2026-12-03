@@ -501,6 +501,11 @@ public class PreviewRepository: Repository {
   public func acknowledge(tasks _: [UInt]) async throws {}
 
   public func customFields() async -> [CustomField] { [] }
+  public func create(customField _: ProtoCustomField) async throws -> CustomField {
+    throw NotImplemented()
+  }
+  public func update(customField: CustomField) async throws -> CustomField { customField }
+  public func delete(customField _: CustomField) async throws { throw NotImplemented() }
 
   public func serverConfiguration() async throws -> ServerConfiguration {
     ServerConfiguration(id: 1, barcodeAsnPrefix: "ASN")

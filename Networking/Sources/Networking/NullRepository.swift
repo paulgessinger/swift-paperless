@@ -123,6 +123,11 @@ public class NullRepository: Repository {
   public func delete(storagePath _: StoragePath) async throws { throw NotImplemented() }
 
   public func customFields() async -> [CustomField] { [] }
+  public func create(customField _: ProtoCustomField) async throws -> CustomField {
+    throw NotImplemented()
+  }
+  public func update(customField: CustomField) async throws -> CustomField { customField }
+  public func delete(customField _: CustomField) async throws { throw NotImplemented() }
 
   public func serverConfiguration() async throws -> ServerConfiguration {
     ServerConfiguration(id: 0, barcodeAsnPrefix: nil)

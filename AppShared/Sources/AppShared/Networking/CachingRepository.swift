@@ -1333,6 +1333,30 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     }
   }
 
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    let created = try await wrapped.create(customField: customField)
+    await commitCache("create(customField:)", heal: .elements) { [database, serverID] in
+      try await database.upsertElement(created, of: CustomFieldRecord.self, serverID: serverID)
+    }
+    return created
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    let updated = try await wrapped.update(customField: customField)
+    await commitCache("update(customField:)", heal: .elements) { [database, serverID] in
+      try await database.upsertElement(updated, of: CustomFieldRecord.self, serverID: serverID)
+    }
+    return updated
+  }
+
+  public func delete(customField: CustomField) async throws {
+    try await wrapped.delete(customField: customField)
+    await commitCache("delete(customField:)", heal: .elements) {
+      [database, serverID, id = customField.id] in
+      try await database.deleteElement(CustomFieldRecord.self, serverID: serverID, id: id)
+    }
+  }
+
   public func create(savedView: ProtoSavedView) async throws -> SavedView {
     let created = try await wrapped.create(savedView: savedView)
     await commitCache("create(savedView:)", heal: .elements) { [database, serverID] in

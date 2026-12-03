@@ -159,7 +159,14 @@ public protocol Repository<Documents, Tasks>: Sendable {
   // MARK: Custom fields
 
   func customFields() async throws -> [CustomField]
-  // @TODO: Implement other methods eventually
+  func create(customField: ProtoCustomField) async throws -> CustomField
+
+  /// Writes the name of `customField` and its type's extra data. A select field's
+  /// options replace the server's, and those with an empty id are created. The data
+  /// type can't change.
+  func update(customField: CustomField) async throws -> CustomField
+
+  func delete(customField: CustomField) async throws
 
   // MARK: Server configuration
 
