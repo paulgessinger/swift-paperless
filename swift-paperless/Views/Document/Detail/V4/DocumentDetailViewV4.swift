@@ -118,6 +118,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(RouteManager.self) private var routeManager
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.openURL) private var openURL
+  @Environment(\.isSplitViewDetail) private var isSplitViewDetail
+  @Environment(ConnectionManager.self) private var connectionManager
+
+  /// A document opened from this one where there is no navigation path.
+  @State private var pushedDocument: Document?
 
   @State private var activeFieldEdit: FieldEdit? = nil
   @State private var activeSheet: AuxiliarySheet? = nil
@@ -227,19 +232,31 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
-  /// iPad's detail column has no navigation path of its own, so a document
-  /// opens there through its route. On iPhone it is pushed, keeping
-  /// this document one step back.
+  /// The split view's detail column has no navigation path of its own, so a
+  /// document opens there through its route and replaces this one. Elsewhere
+  /// it is pushed, keeping this document one step back: onto the given path,
+  /// or onto the stack this view is in if it has none, like in the scanner.
   private func openDocument(id: UInt) {
-    guard horizontalSizeClass == .compact, let navPath else {
+    if isSplitViewDetail {
       routeManager.pendingRoute = Route(action: .document(id: id, edit: nil))
       return
     }
     Task {
       do {
-        guard let document = try await store.document(id: id) else { return }
+        guard let document = try await store.document(id: id) else {
+          if let connectionID = connectionManager.activeConnectionId,
+            let connection = connectionManager.connections[connectionID]
+          {
+            errorController.push(error: DocumentNotFoundError(id: id, connection: connection))
+          }
+          return
+        }
         store.preloadThumbnail(for: document)
-        navPath.wrappedValue.append(.detail(document: document))
+        if let navPath {
+          navPath.wrappedValue.append(.detail(document: document))
+        } else {
+          pushedDocument = document
+        }
       } catch {
         Logger.shared.error("Unable to open document: \(error)")
         errorController.push(readError: error)
@@ -311,7 +328,9 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private func openItems(url rawValue: CustomFieldRawValue?) -> [EditableAspect.OpenItem] {
-    guard case .string(let string) = rawValue, let url = URL(string: string) else { return [] }
+    // Relative ones can't be opened.
+    guard case .string(let string) = rawValue, let url = URL(string: string), url.scheme != nil
+    else { return [] }
     return [.init(id: string, title: string, open: { openURL(url) })]
   }
 
@@ -1108,6 +1127,9 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
     }
     .namedShareSheet(item: $sharedFile)
+    .navigationDestination(item: $pushedDocument) { document in
+      DocumentDetailView(store: store, document: document)
+    }
 
     // A sheet at regular width is a small form sheet, so the PDF goes full
     // screen there. Two bindings rather than swapping modifiers, which would
