@@ -92,6 +92,7 @@ struct UploadDocumentIntent: AppIntent {
     }
 
     await TelemetryService.record(.shortcutUploaded)
+    ReviewPrompt.current.recordSignificantEvent()
     return .result(dialog: IntentDialog(.intents(.uploadDocumentIntentSuccess)))
   }
 }

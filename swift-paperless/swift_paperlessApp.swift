@@ -57,6 +57,7 @@ struct MainView: View {
     _ = AppSettings.shared
     // Route network byte counts into the persisted transfer meter.
     TransferStatistics.install()
+    ReviewPrompt.current.recordActiveDay()
     self.stack = stack
     _showOnboarding = State(
       initialValue: AppSettings.shared.lastAppVersion == nil
@@ -467,6 +468,7 @@ struct MainView: View {
 
       case .active:
         store?.startTaskPolling()
+        ReviewPrompt.current.recordActiveDay()
 
         Logger.shared.notice("App becomes active")
 

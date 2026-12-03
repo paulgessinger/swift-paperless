@@ -554,6 +554,7 @@ class DocumentDetailModel {
   func updateDocument() async throws {
     let updated = try await store.updateDocument(document)
     TelemetryService.record(.documentEdit)
+    ReviewPrompt.current.recordSignificantEvent()
     self.document = updated
     try await loadSuggestions()
   }
