@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "betaSummary" : {
+      "comment" : "Short description of usage sharing on the card above a beta build's release notes. Shown to beta testers only.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        }
+      }
+    },
     "explanation" : {
       "comment" : "The full explanation of usage sharing, shown in Settings and from the onboarding card. Markdown: keep the **bold** headings, the \"- \" list items and the link target unchanged. Written by the developer in the first person.",
       "extractionState" : "manual",

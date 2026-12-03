@@ -1,6 +1,26 @@
 import AppShared
 import SwiftUI
 
+extension WhatsNewDeck.Card {
+  /// The opt-in ask, wherever the app brings it up itself.
+  static var telemetry: Self {
+    .init(
+      icon: "chart.bar",
+      title: String(localized: .telemetry(.shareToggle)),
+      text: String(localized: .telemetry(.summary)),
+      detail: TelemetrySettingsView.explanation)
+  }
+
+  /// The same ask, worded for testers reading a beta build's notes.
+  static var telemetryBeta: Self {
+    .init(
+      icon: "chart.bar",
+      title: String(localized: .telemetry(.shareToggle)),
+      text: String(localized: .telemetry(.betaSummary)),
+      detail: TelemetrySettingsView.explanation)
+  }
+}
+
 extension WhatsNewDeck {
   /// Bundled, because it shows before any server is connected. Its text goes
   /// through the string catalogs, unlike published decks.
@@ -26,12 +46,7 @@ extension WhatsNewDeck {
           icon: "lock.shield",
           title: String(localized: .login(.onboardingPrivacyTitle)),
           text: String(localized: .login(.onboardingPrivacyText)))),
-      .telemetry(
-        Card(
-          icon: "chart.bar",
-          title: String(localized: .telemetry(.shareToggle)),
-          text: String(localized: .telemetry(.summary)),
-          detail: TelemetrySettingsView.explanation)),
+      .telemetry(.telemetry),
     ]
 
     return WhatsNewDeck(

@@ -328,8 +328,9 @@ private struct TipBlock: View {
 
 /// Records the choice in ``AppSettings/telemetryOptIn``. Sharing and not
 /// sharing are two equal buttons, and neither is chosen until the user taps one.
-private struct TelemetryBlock: View {
-  let card: WhatsNewDeck.Card
+/// Needs a `NavigationStack` around it for the card's detail page.
+struct TelemetryBlock: View {
+  var card: WhatsNewDeck.Card = .telemetry
 
   @Bindable private var appSettings = AppSettings.shared
 
