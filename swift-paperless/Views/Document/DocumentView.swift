@@ -676,6 +676,7 @@ struct DocumentView: View {
   private var detailColumn: some View {
     if let doc = selectedDocument {
       DocumentDetailView(store: store, document: doc, navPath: $navPath)
+        .environment(\.isSplitViewDetail, true)
         .id(doc.id)
     } else {
       ContentUnavailableView {
