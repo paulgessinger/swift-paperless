@@ -46,6 +46,17 @@ struct DatabaseSchemaTests {
     }
   }
 
+  @Test("v23 keys field_selection by server and surface")
+  func v23CreatesFieldSelection() throws {
+    let database = try Database.inMemory()
+    try database.writer.read { db in
+      let columns = Set(try db.columns(in: "field_selection").map(\.name))
+      #expect(columns == ["server_id", "surface", "fields"])
+      let primaryKey = try db.primaryKey("field_selection")
+      #expect(primaryKey.columns == ["server_id", "surface"])
+    }
+  }
+
   @Test("v6 drops the document projection columns and the query_order document FK")
   func v6DropsProjection() throws {
     let database = try Database.inMemory()

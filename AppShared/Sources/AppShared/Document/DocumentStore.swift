@@ -143,6 +143,31 @@ public final class DocumentStore: Sendable {
     return await UploadDefaults.load(database: backend.database, serverID: backend.serverID)
   }
 
+  /// The field keys picked for `surface` on the active server, in display order;
+  /// `nil` for the default.
+  public func fieldSelection(for surface: FieldSurface) -> [String]? {
+    projection?.fieldSelections[surface.rawValue]
+  }
+
+  /// Stores the field keys shown on `surface` for the active server; `nil` goes
+  /// back to the default. Writes land in the order of the calls. A failed one is
+  /// logged.
+  public func setFieldSelection(_ fields: [String]?, for surface: FieldSurface) {
+    guard let backend = session?.backend else { return }
+    fieldSelectionSave = Task { [fieldSelectionSave] in
+      await fieldSelectionSave?.value
+      do {
+        try await backend.database.setFieldSelection(
+          fields, surface: surface.rawValue, serverID: backend.serverID)
+      } catch {
+        Logger.shared.error("Could not save the field selection: \(error)")
+      }
+    }
+  }
+
+  /// The latest ``setFieldSelection(_:for:)``. Each one waits for the one before it.
+  @ObservationIgnored private(set) var fieldSelectionSave: Task<Void, Never>?
+
   /// The active server's documents downloading on the background session.
   public var libraryFilesInFlight: Int {
     guard let session, let downloader = registry?.fileDownloader else { return 0 }
@@ -1097,6 +1122,12 @@ extension DocumentStore {
   public func observeDocument(id: UInt) -> AsyncThrowingStream<Document?, Error> {
     guard let backend = session?.backend else { return Self.emptyStream() }
     return backend.database.observeDocument(serverID: backend.serverID, id: id)
+  }
+
+  /// Live titles of the documents among `ids` that are cached. Makes no requests.
+  public func observeDocumentTitles(ids: [UInt]) -> AsyncThrowingStream<[UInt: String], Error> {
+    guard let backend = session?.backend else { return Self.emptyStream() }
+    return backend.database.observeDocumentTitles(serverID: backend.serverID, ids: ids)
   }
 
   private static func emptyStream<T: Sendable>() -> AsyncThrowingStream<T, Error> {

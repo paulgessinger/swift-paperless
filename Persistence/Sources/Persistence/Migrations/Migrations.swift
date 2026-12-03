@@ -139,6 +139,10 @@ enum Migrations {
       try V22_AddServerAuthMethod.run(db)
     }
 
+    migrator.registerMigration("v23_create_field_selection") { db in
+      try V23_CreateFieldSelection.run(db)
+    }
+
     return migrator
   }
 }
