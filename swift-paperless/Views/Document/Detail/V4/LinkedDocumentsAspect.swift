@@ -23,12 +23,11 @@ struct LinkedDocumentsAspect: View {
 
   @State private var titles: [UInt: String] = [:]
 
-  /// The links with a known title: the others may well be unavailable.
   private var openItems: [EditableAspect.OpenItem] {
-    ids.compactMap { id in
-      titles[id].map { title in
-        EditableAspect.OpenItem(id: String(id), title: title, open: { open(id) })
-      }
+    var seen = Set<UInt>()
+    return ids.filter { seen.insert($0).inserted }.map { id in
+      EditableAspect.OpenItem(
+        id: String(id), title: titles[id] ?? "#\(id)", open: { open(id) })
     }
   }
 

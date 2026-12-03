@@ -188,6 +188,8 @@ struct DocumentView: View {
 
           guard let document = try await store.document(id: id) else {
             Logger.shared.error("Document with id \(id) was not found")
+            // Cleared, so that asking for the same document again is a change.
+            routeManager.pendingRoute = nil
             if let connId = connectionManager.activeConnectionId,
               let connection = connectionManager.connections[connId]
             {
@@ -205,6 +207,7 @@ struct DocumentView: View {
           }
         } catch {
           Logger.shared.error("Error opening document from route: \(error)")
+          routeManager.pendingRoute = nil
           errorController.push(error: error)
         }
       case .setFilter(let filter):
@@ -682,6 +685,7 @@ struct DocumentView: View {
   private var detailColumn: some View {
     if let doc = selectedDocument {
       DocumentDetailView(store: store, document: doc, navPath: $navPath)
+        .environment(\.isSplitViewDetail, true)
         .id(doc.id)
     } else {
       ContentUnavailableView {

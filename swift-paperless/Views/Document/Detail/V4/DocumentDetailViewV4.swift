@@ -118,6 +118,16 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(RouteManager.self) private var routeManager
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.openURL) private var openURL
+  @Environment(\.isSplitViewDetail) private var isSplitViewDetail
+  @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
+  @Environment(\.dismiss) private var dismiss
+  @Environment(ConnectionManager.self) private var connectionManager
+
+  /// A document opened from this one where there is no navigation path.
+  @State private var pushedDocument: Document?
+  /// Fetches a document to open, so that a second tap doesn't open it twice.
+  /// Cancelled when this view disappears, so it can't open over another screen.
+  @State private var openingDocument: Task<Void, Never>?
 
   @State private var activeFieldEdit: FieldEdit? = nil
   @State private var activeSheet: AuxiliarySheet? = nil
@@ -220,6 +230,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         try await Task.sleep(for: .seconds(0.2))
         if let navPath {
           navPath.wrappedValue = []
+        } else if isPushedWithoutPath {
+          dismiss()
         }
       } catch {
         errorController.push(mutationError: error)
@@ -227,20 +239,37 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
-  /// iPad's detail column has no navigation path of its own, so a document
-  /// opens there through its route. On iPhone it is pushed, keeping
-  /// this document one step back.
+  /// In the split view's detail column, a document opens through its route,
+  /// which selects it in the library in place of this one. Elsewhere it is
+  /// pushed, keeping this document one step back: onto the given path, or onto
+  /// the stack this view is in if it has none, like in the scanner.
   private func openDocument(id: UInt) {
-    guard horizontalSizeClass == .compact, let navPath else {
+    if isSplitViewDetail {
       routeManager.pendingRoute = Route(action: .document(id: id, edit: nil))
       return
     }
-    Task {
+    guard openingDocument == nil else { return }
+    openingDocument = Task {
+      defer { if !Task.isCancelled { openingDocument = nil } }
       do {
-        guard let document = try await store.document(id: id) else { return }
+        let document = try await store.document(id: id)
+        guard !Task.isCancelled else { return }
+        guard let document else {
+          if let connectionID = connectionManager.activeConnectionId,
+            let connection = connectionManager.connections[connectionID]
+          {
+            errorController.push(error: DocumentNotFoundError(id: id, connection: connection))
+          }
+          return
+        }
         store.preloadThumbnail(for: document)
-        navPath.wrappedValue.append(.detail(document: document))
+        if let navPath {
+          navPath.wrappedValue.append(.detail(document: document))
+        } else {
+          pushedDocument = document
+        }
       } catch {
+        guard !Task.isCancelled else { return }
         Logger.shared.error("Unable to open document: \(error)")
         errorController.push(readError: error)
       }
@@ -311,7 +340,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private func openItems(url rawValue: CustomFieldRawValue?) -> [EditableAspect.OpenItem] {
-    guard case .string(let string) = rawValue, let url = URL(string: string) else { return [] }
+    // A value like `nas.local:5000/x` parses with `nas.local` as its scheme, so
+    // only URLs with a host, or schemes that need none, are offered.
+    guard case .string(let string) = rawValue, let url = URL(string: string),
+      let scheme = url.scheme?.lowercased(),
+      url.host != nil || ["mailto", "tel", "sms"].contains(scheme)
+    else { return [] }
     return [.init(id: string, title: string, open: { openURL(url) })]
   }
 
@@ -1115,6 +1149,10 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
     }
     .namedShareSheet(item: $sharedFile)
+    .navigationDestination(item: $pushedDocument) { document in
+      DocumentDetailView(store: store, document: document)
+        .environment(\.isPushedWithoutPath, true)
+    }
 
     // A sheet at regular width is a small form sheet, so the PDF goes full
     // screen there. Two bindings rather than swapping modifiers, which would
@@ -1135,6 +1173,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     // is looking at, and can toast over the screen that replaced it.
     .onDisappear {
       viewModel.cancelLoad()
+      openingDocument?.cancel()
+      openingDocument = nil
     }
 
     .onChange(of: routeManager.pendingRoute, initial: true, handlePendingRoute)

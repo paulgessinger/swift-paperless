@@ -298,7 +298,7 @@ struct EditableAspect: View {
       }
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(Text(verbatim: "\(String(localized: .app(.open))): \(title ?? "")"))
+    .accessibilityLabel(title.map { Text(.app(.documentDetailOpenField($0))) } ?? Text(.app(.open)))
   }
 }
 
