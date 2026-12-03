@@ -129,6 +129,17 @@ struct SettingsView: View {
         }
       }
 
+      Button {
+        openURL(ReviewPrompt.writeReviewURL)
+      } label: {
+        Label {
+          Text(.settings(.rateOnAppStore))
+            .tint(.primary)
+        } icon: {
+          Image(systemName: "star.fill")
+        }
+      }
+
       NavigationLink {
         LibrariesView()
       } label: {
