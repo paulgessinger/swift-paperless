@@ -437,6 +437,17 @@ private struct HiddenBuildsBanner: View {
 private struct ReleaseNotesBareView: View {
   @Binding var model: ReleaseNotesViewModel
   var showDismissButton = false
+  var asksForTelemetry = false
+
+  /// Read once, so the card stays up to show the choice that was just made.
+  @State private var telemetryUnanswered = AppSettings.shared.telemetryOptIn == nil
+
+  /// Beta builds only, and only until there is an answer: dismissing the notes
+  /// without one leaves the question for the next build's notes.
+  private var showsTelemetryAsk: Bool {
+    asksForTelemetry && telemetryUnanswered && model.appConfiguration != .AppStore
+      && AppFeatures.enabled(.telemetry)
+  }
 
   private var title: String {
     var base = String(localized: .settings(.releaseNotesLabel))
@@ -460,6 +471,11 @@ private struct ReleaseNotesBareView: View {
             )
             .padding([.horizontal, .top])
             .transition(.opacity)
+          }
+
+          if showsTelemetryAsk {
+            TelemetryBlock(card: .telemetryBeta)
+              .padding([.horizontal, .top])
           }
 
           switch model.status {
@@ -503,11 +519,12 @@ private struct ReleaseNotesBareView: View {
                 model.showReleaseNotes = false
               } label: {
                 Text(.app(.ok))
-                  .frame(maxWidth: .infinity, alignment: .center)
-                  .font(.title2)
-                  .padding()
+                  .font(.headline)
+                  .frame(maxWidth: .infinity)
+                  .padding(.vertical, 6)
               }
-              .glassEffect(.regular.interactive())
+              .buttonStyle(.glassProminent)
+              .controlSize(.large)
               .padding()
             }
           }
@@ -556,10 +573,12 @@ struct ReleaseNotesCoverView: View {
       }
       .transition(.opacity)
     } else {
-      ReleaseNotesBareView(model: $releaseNotesModel, showDismissButton: true)
-        .task {
-          await releaseNotesModel.loadReleaseNotes()
-        }
+      ReleaseNotesBareView(
+        model: $releaseNotesModel, showDismissButton: true, asksForTelemetry: true
+      )
+      .task {
+        await releaseNotesModel.loadReleaseNotes()
+      }
     }
   }
 }
