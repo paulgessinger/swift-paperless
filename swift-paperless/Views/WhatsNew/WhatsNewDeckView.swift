@@ -23,18 +23,25 @@ struct WhatsNewDeckView: View {
 
   var body: some View {
     NavigationStack {
-      TabView(selection: $page) {
-        ForEach(deck.pages.indices, id: \.self) { index in
-          PageView(page: deck.pages[index])
-            .ignoresSafeArea(.container, edges: .bottom)
-            .tag(index)
+      // Not a paging `TabView`: inside this layout it drops animated selection
+      // changes, and jumps instead of sliding when the parent re-renders.
+      ScrollView(.horizontal) {
+        // Not lazy: after Next, a lazy stack makes a swipe back jump to where
+        // it started.
+        HStack(spacing: 0) {
+          ForEach(deck.pages.indices, id: \.self) { index in
+            PageView(page: deck.pages[index])
+              // Pages scroll under the footer, but end above it.
+              .contentMargins(.bottom, footerHeight, for: .scrollContent)
+              .containerRelativeFrame(.horizontal)
+              .id(index)
+          }
         }
+        .scrollTargetLayout()
       }
-      .tabViewStyle(.page(indexDisplayMode: .never))
-      // The pages run to the bottom edge, so they scroll under the footer
-      // instead of being cut off above it, and end above it.
-      .contentMargins(.bottom, footerHeight, for: .scrollContent)
-      .ignoresSafeArea(.container, edges: .bottom)
+      .scrollTargetBehavior(.paging)
+      .scrollIndicators(.hidden)
+      .scrollPosition(id: Binding(get: { page }, set: { if let new = $0 { page = new } }))
       .safeAreaInset(edge: .top) {
         if deck.pages.count > 1 {
           skipButton
@@ -139,11 +146,11 @@ private struct PageView: View {
         }
       }
       .frame(maxWidth: 540)
-      .padding()
+      .padding([.horizontal, .bottom])
       .frame(maxWidth: .infinity)
     }
-    // The page ends a little above the screen edge even when it ignores the
-    // safe area, so it would cut its content off there, below the footer.
+    // Without this, the page could cut its content off at the bottom safe area
+    // instead of letting it scroll under the footer to the screen edge.
     .scrollClipDisabled()
   }
 }
