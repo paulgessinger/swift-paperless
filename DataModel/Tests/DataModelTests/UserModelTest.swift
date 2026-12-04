@@ -77,6 +77,24 @@ struct UserModelTest {
     #expect(superUser.canChange(dummyResource))
   }
 
+  @Test("Only owners, superusers or anyone on unowned objects may change permissions")
+  func canChangePermissions() {
+    let user = User(id: 1, isSuperUser: false, username: "user", groups: [2])
+    let superUser = User(id: 2, isSuperUser: true, username: "superuser")
+
+    #expect(user.canChangePermissions(of: Dummy(owner: .none, permissions: nil)))
+    #expect(user.canChangePermissions(of: Dummy(owner: .unset, permissions: nil)))
+    #expect(user.canChangePermissions(of: Dummy(owner: .user(1), permissions: nil)))
+
+    // Change permission through a user or group grant doesn't extend to permissions.
+    let shared = Dummy(
+      owner: .user(5),
+      permissions: Permissions(view: .init(), change: .init(users: [1], groups: [2])))
+    #expect(user.canChange(shared))
+    #expect(!user.canChangePermissions(of: shared))
+    #expect(superUser.canChangePermissions(of: shared))
+  }
+
   @Test func testCanView() throws {
     let user = User(id: 1, isSuperUser: false, username: "user", groups: [2, 3])
     let superUser = User(id: 2, isSuperUser: true, username: "superuser")
