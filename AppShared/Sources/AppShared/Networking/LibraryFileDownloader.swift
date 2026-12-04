@@ -134,6 +134,8 @@ public final class LibraryFileDownloader {
   /// Servers with a task filed since their last refill. Refilled together
   /// once the events queued behind the first are handled.
   @ObservationIgnored private var needsRefill: Set<UUID> = []
+  /// The tasks cancelled without a refill, until their completion arrives.
+  @ObservationIgnored private var calledOff: Set<Int> = []
   /// Set once a test shut the session down: refills then queue nothing.
   @ObservationIgnored private var isInvalidated = false
 
@@ -205,10 +207,15 @@ public final class LibraryFileDownloader {
 
   /// Top the server's window up. Returns once the tasks are queued; the
   /// downloads run on the session.
+  ///
+  /// - Parameter scope: what to queue from; `nil` is the server's own scope,
+  ///   which every later top-up behind a finished download uses.
   @discardableResult
-  public func refill(serverID: UUID) async throws -> RefillOutcome {
+  public func refill(
+    serverID: UUID, scope: LibraryFileScope? = nil
+  ) async throws -> RefillOutcome {
     guard !isInvalidated else { return .complete }
-    return try await withCheckedThrowingContinuation { events.yield(.refill(serverID, $0)) }
+    return try await withCheckedThrowingContinuation { events.yield(.refill(serverID, scope, $0)) }
   }
 
   /// Queue the missing files of kept documents the user just asked for: all
@@ -240,12 +247,18 @@ public final class LibraryFileDownloader {
   /// completions that arrived before it are filed, so a caller reclaiming
   /// the server's files runs after them; a completion that arrives later
   /// finds the server no longer wants the file and drops it.
-  public func cancel(serverID: UUID) async {
-    await withCheckedContinuation { events.yield(.cancel(serverID, $0)) }
+  ///
+  /// - Parameter refilling: whether to queue what the server's mode still wants
+  ///   afterwards. A mode switch does, so kept documents resume. Removing the
+  ///   files doesn't, or they would download again at once.
+  public func cancel(serverID: UUID, refilling: Bool = true) async {
+    await withCheckedContinuation { events.yield(.cancel(serverID, refilling: refilling, $0)) }
   }
 
+  /// Call off every server's downloads, without a refill: the files are not
+  /// wanted now. The next pass queues them again.
   public func cancelAll() async {
-    await withCheckedContinuation { events.yield(.cancel(nil, $0)) }
+    await withCheckedContinuation { events.yield(.cancel(nil, refilling: false, $0)) }
   }
 
   /// Call iOS's handler now, if there is one.
@@ -297,10 +310,10 @@ public final class LibraryFileDownloader {
     case start
     /// A task ended: `size` when its file is in the store, else `error`.
     case finished(task: Int, id: TaskID, size: Int64?, error: (any Error)?)
-    case refill(UUID, CheckedContinuation<RefillOutcome, any Error>)
+    case refill(UUID, LibraryFileScope?, CheckedContinuation<RefillOutcome, any Error>)
     case queueNow(UUID, Set<UInt>, CheckedContinuation<RefillOutcome, any Error>)
     /// `nil` calls off every server's.
-    case cancel(UUID?, CheckedContinuation<Void, Never>)
+    case cancel(UUID?, refilling: Bool, CheckedContinuation<Void, Never>)
     /// Refill the servers in ``needsRefill``.
     case refillFiled
     /// iOS delivered every event it relaunched the app for.
@@ -321,10 +334,10 @@ public final class LibraryFileDownloader {
       await suspension.performBackgroundWork {
         await file(task: task, id: id, size: size, error: error)
       }
-    case .refill(let serverID, let reply):
+    case .refill(let serverID, let scope, let reply):
       do {
         let outcome = try await suspension.performBackgroundWork {
-          try await performRefill(serverID: serverID)
+          try await performRefill(serverID: serverID, scope: scope)
         }
         reply.resume(returning: outcome)
       } catch {
@@ -339,10 +352,15 @@ public final class LibraryFileDownloader {
       } catch {
         reply.resume(throwing: error)
       }
-    case .cancel(let serverID, let reply):
+    case .cancel(let serverID, let refilling, let reply):
       for (identifier, entry) in tasks where serverID == nil || entry.id.key.serverID == serverID {
         entry.task.cancel()
         tasks[identifier] = nil
+        if !refilling { calledOff.insert(identifier) }
+      }
+      if !refilling {
+        // One already owed to a download that just ended.
+        needsRefill = needsRefill.filter { serverID != nil && $0 != serverID }
       }
       publish()
       reply.resume()
@@ -364,13 +382,18 @@ public final class LibraryFileDownloader {
   private func file(task: Int, id: TaskID, size: Int64?, error: (any Error)?) async {
     tasks[task] = nil
     publish()
+    if calledOff.remove(task) != nil {
+      // One that still made it into the store is dropped with the rest.
+      if size != nil { try? store.delete(id.key) }
+      return
+    }
     let serverID = id.key.serverID
     if let size {
       if await isWanted(id) {
         do {
           try await index.recordStore(
             id.key, documentID: id.documentID, size: size, modified: id.modified,
-            checksum: nil, storedAt: Date())
+            checksum: nil, storedAt: Date(), accessed: false)
         } catch {
           // The repair walk removes a rowless file after an hour and the
           // next pass downloads it again.
@@ -423,7 +446,9 @@ public final class LibraryFileDownloader {
     }
   }
 
-  private func performRefill(serverID: UUID) async throws -> RefillOutcome {
+  private func performRefill(serverID: UUID, scope: LibraryFileScope? = nil) async throws
+    -> RefillOutcome
+  {
     guard !isInvalidated, let server = try await servers(serverID) else { return .complete }
     let lowStorage =
       (availableCapacity(store.root) ?? .max) < StoragePolicy.libraryDownloadFreeSpaceFloorBytes
@@ -437,7 +462,7 @@ public final class LibraryFileDownloader {
     recentlyFailed = recentlyFailed.filter { now.timeIntervalSince($0.value) < 3600 }
     let backedOff = Set(recentlyFailed.keys.filter { $0.serverID == serverID })
     let candidates = try await database.documentsNeedingFiles(
-      serverID: serverID, scope: server.scope, excluding: inFlightDocuments,
+      serverID: serverID, scope: scope ?? server.scope, excluding: inFlightDocuments,
       limit: room + backedOff.count
     ).compactMap { candidate -> (LibraryFileCandidate, [ContentStore.Key])? in
       let keys = candidate.kinds

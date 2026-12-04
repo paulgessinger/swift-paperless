@@ -158,7 +158,7 @@ public final class SyncEngine {
       SyncPlan.ServerSnapshot(
         id: conn.id,
         credential: credentialState(conn),
-        isEntireLibrary: conn.offlineBrowsingMode == .entireLibrary,
+        mode: conn.offlineBrowsingMode,
         syncOverCellular: conn.syncOverCellular)
     }
     let actions = SyncPlan.actions(
@@ -211,7 +211,7 @@ public final class SyncEngine {
         serverID: stored.id,
         needsAuthOnly: credential == .absent,
         phases: SyncPlan.phases(
-          isEntireLibrary: stored.offlineBrowsingMode == .entireLibrary,
+          mode: stored.offlineBrowsingMode,
           condition: SyncCondition(
             cost: linkCost(), syncOverCellular: stored.syncOverCellular)))
       Task { @MainActor [weak self] in

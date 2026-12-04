@@ -78,7 +78,7 @@ public final class ContentStoreDataCache: DataCaching, Sendable {
         try await index.recordStore(
           parsed.key, documentID: parsed.documentID,
           size: store.size(of: parsed.key) ?? Int64(data.count), modified: nil, checksum: nil,
-          storedAt: Date())
+          storedAt: Date(), accessed: true)
       } catch {
         Logger.shared.debug("Storing a thumbnail failed: \(error)")
       }

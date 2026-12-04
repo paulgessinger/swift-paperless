@@ -16,11 +16,12 @@ struct SyncPlanTests {
   private static let c = UUID(uuidString: "00000000-0000-0000-0000-0000000000CC")!
 
   private func snapshot(
-    _ id: UUID, credential: CredentialState = .present, isEntireLibrary: Bool = false,
+    _ id: UUID, credential: CredentialState = .present,
+    mode: OfflineBrowsingMode = .recentlyBrowsed,
     syncOverCellular: Bool = false
   ) -> SyncPlan.ServerSnapshot {
     .init(
-      id: id, credential: credential, isEntireLibrary: isEntireLibrary,
+      id: id, credential: credential, mode: mode,
       syncOverCellular: syncOverCellular)
   }
 
@@ -92,7 +93,7 @@ struct SyncPlanTests {
   func heavyFillGating() {
     func heavy(isExpensive: Bool, entire: Bool) -> Bool {
       SyncPlan.inactiveActions(
-        connections: [snapshot(Self.a, isEntireLibrary: entire)],
+        connections: [snapshot(Self.a, mode: entire ? .entireLibrary : .recentlyBrowsed)],
         activeID: nil, lastSweep: [:], now: now, throttle: throttle,
         cost: LinkCost(isExpensive: isExpensive, isConstrained: false)
       ).first!.phases.contains(.fill)
@@ -109,8 +110,8 @@ struct SyncPlanTests {
   func perServerCellularOptIn() {
     let actions = SyncPlan.inactiveActions(
       connections: [
-        snapshot(Self.a, isEntireLibrary: true, syncOverCellular: true),
-        snapshot(Self.b, isEntireLibrary: true, syncOverCellular: false),
+        snapshot(Self.a, mode: .entireLibrary, syncOverCellular: true),
+        snapshot(Self.b, mode: .entireLibrary, syncOverCellular: false),
       ],
       activeID: nil, lastSweep: [:], now: now, throttle: throttle,
       cost: LinkCost(isExpensive: true, isConstrained: false))
@@ -121,7 +122,7 @@ struct SyncPlanTests {
   @Test("Low Data Mode blocks the heavy fill even for a server opted into cellular")
   func lowDataModeOverridesOptIn() {
     let actions = SyncPlan.inactiveActions(
-      connections: [snapshot(Self.a, isEntireLibrary: true, syncOverCellular: true)],
+      connections: [snapshot(Self.a, mode: .entireLibrary, syncOverCellular: true)],
       activeID: nil, lastSweep: [:], now: now, throttle: throttle,
       cost: LinkCost(isExpensive: true, isConstrained: true))
     #expect(actions.first?.phases.contains(.fill) == false)
@@ -130,7 +131,7 @@ struct SyncPlanTests {
   @Test("Metered entireLibrary still runs the cheap tier (action present, heavy off)")
   func meteredStillSweepsCheap() {
     let actions = SyncPlan.inactiveActions(
-      connections: [snapshot(Self.a, isEntireLibrary: true)],
+      connections: [snapshot(Self.a, mode: .entireLibrary)],
       activeID: nil, lastSweep: [:], now: now, throttle: throttle,
       cost: LinkCost(isExpensive: true, isConstrained: false))
     #expect(actions.count == 1)
@@ -174,7 +175,7 @@ struct SyncPlanTests {
   @Test("Without allowsFill every server runs the cheap phases, even on an unmetered link")
   func noFillWhenNotAllowed() {
     let actions = SyncPlan.actions(
-      connections: [snapshot(Self.a, isEntireLibrary: true), snapshot(Self.b)],
+      connections: [snapshot(Self.a, mode: .entireLibrary), snapshot(Self.b)],
       scope: .all, lastSweep: [:], now: now, throttle: throttle,
       cost: .unrestricted, allowsFill: false)
     #expect(actions.map(\.phases) == [.cheap, .cheap])
@@ -208,17 +209,52 @@ struct SyncPlanTests {
       cost: LinkCost(isExpensive: true, isConstrained: false),
       syncOverCellular: false)
 
-    #expect(SyncPlan.phases(isEntireLibrary: true, condition: unmetered) == .full)
+    #expect(SyncPlan.phases(mode: .entireLibrary, condition: unmetered) == .full)
     #expect(
-      SyncPlan.phases(isEntireLibrary: true, condition: metered)
+      SyncPlan.phases(mode: .entireLibrary, condition: metered)
         == [.elements, .reconcile, .seed])
     // The kept documents' files need the link, not the mode.
     #expect(
-      SyncPlan.phases(isEntireLibrary: false, condition: unmetered)
-        == [.elements, .reconcile, .seed, .files])
+      SyncPlan.phases(mode: .recentlyBrowsed, condition: unmetered)
+        == [.elements, .reconcile, .seed, .keptContents, .keptFiles])
     #expect(
-      SyncPlan.phases(isEntireLibrary: false, condition: metered)
+      SyncPlan.phases(mode: .recentlyBrowsed, condition: metered)
         == [.elements, .reconcile, .seed])
+  }
+
+  @Test("Every mode's phases, on every link, with and without the cellular opt-in")
+  func phasesOfEveryMode() {
+    let planned: [OfflineBrowsingMode: SyncPhases] = [
+      .recentlyBrowsed: [.elements, .reconcile, .seed, .keptContents, .keptFiles],
+      .libraryText: [.elements, .reconcile, .seed, .libraryContents, .details, .keptFiles],
+      .entireLibrary: [.elements, .reconcile, .fill, .libraryContents, .details, .libraryFiles],
+    ]
+    for mode in OfflineBrowsingMode.allCases {
+      for optIn in [false, true] {
+        func phases(expensive: Bool, constrained: Bool) -> SyncPhases {
+          SyncPlan.phases(
+            mode: mode,
+            condition: SyncCondition(
+              cost: LinkCost(isExpensive: expensive, isConstrained: constrained),
+              syncOverCellular: optIn))
+        }
+        #expect(phases(expensive: false, constrained: false) == planned[mode])
+        #expect(
+          phases(expensive: true, constrained: false)
+            == (optIn ? planned[mode] : [.elements, .reconcile, .seed]))
+        #expect(phases(expensive: false, constrained: true) == .cheap)
+        #expect(phases(expensive: true, constrained: true) == .cheap)
+      }
+    }
+  }
+
+  @Test("A sweep without allowsFill fetches no texts")
+  func noTextsWithoutAllowsFill() {
+    let actions = SyncPlan.actions(
+      connections: [snapshot(Self.a, mode: .libraryText)],
+      scope: .all, lastSweep: [:], now: now, throttle: throttle,
+      cost: .unrestricted, allowsFill: false)
+    #expect(actions.map(\.phases) == [.cheap])
   }
 
   @Test("A server's own cellular opt-in reinstates the fill on a metered link")
@@ -226,7 +262,7 @@ struct SyncPlanTests {
     let opted = SyncCondition(
       cost: LinkCost(isExpensive: true, isConstrained: false),
       syncOverCellular: true)
-    #expect(SyncPlan.phases(isEntireLibrary: true, condition: opted) == .full)
+    #expect(SyncPlan.phases(mode: .entireLibrary, condition: opted) == .full)
   }
 
   @Test("The cheap phases are never dropped, however hostile the link")
@@ -234,7 +270,7 @@ struct SyncPlanTests {
     let worst = SyncCondition(
       cost: LinkCost(isExpensive: true, isConstrained: true), syncOverCellular: true
     )
-    let phases = SyncPlan.phases(isEntireLibrary: true, condition: worst)
+    let phases = SyncPlan.phases(mode: .entireLibrary, condition: worst)
     #expect(phases.contains(.elements))
     #expect(phases.contains(.reconcile))
     #expect(!phases.contains(.fill))
@@ -252,7 +288,7 @@ struct SyncPlanTests {
       for cost in costs {
         for optIn in [true, false] {
           let phases = SyncPlan.phases(
-            isEntireLibrary: entire,
+            mode: entire ? .entireLibrary : .recentlyBrowsed,
             condition: SyncCondition(cost: cost, syncOverCellular: optIn))
           // The fill pages the default list first, so it covers the seed.
           let covered = phases.contains(.fill)
@@ -266,9 +302,9 @@ struct SyncPlanTests {
   func sweepAgreesWithTheSharedRule() {
     let actions = SyncPlan.inactiveActions(
       connections: [
-        snapshot(Self.a, isEntireLibrary: true),
-        snapshot(Self.b, isEntireLibrary: true, syncOverCellular: true),
-        snapshot(Self.c, isEntireLibrary: false),
+        snapshot(Self.a, mode: .entireLibrary),
+        snapshot(Self.b, mode: .entireLibrary, syncOverCellular: true),
+        snapshot(Self.c, mode: .recentlyBrowsed),
       ],
       activeID: nil, lastSweep: [:], now: now, throttle: throttle,
       cost: LinkCost(isExpensive: true, isConstrained: false))
@@ -276,7 +312,7 @@ struct SyncPlanTests {
     for action in actions {
       let server = [Self.a: false, Self.b: true, Self.c: false][action.serverID]!
       let expected = SyncPlan.phases(
-        isEntireLibrary: action.serverID != Self.c,
+        mode: action.serverID != Self.c ? .entireLibrary : .recentlyBrowsed,
         condition: SyncCondition(
           cost: LinkCost(isExpensive: true, isConstrained: false),
           syncOverCellular: server))
@@ -290,20 +326,22 @@ struct SyncPhasesTests {
   @Test("ordered is dependency order regardless of how the set was built")
   func orderedIsCanonical() {
     #expect(
-      SyncPhases([.files, .fill, .seed, .elements, .reconcile]).ordered == [
-        .elements, .reconcile, .seed, .fill, .files,
+      SyncPhases(SyncPhase.allCases.reversed()).ordered == [
+        .elements, .reconcile, .seed, .fill, .keptContents, .libraryContents, .details, .keptFiles,
+        .libraryFiles,
       ])
-    #expect(SyncPhases([.files, .elements]).ordered == [.elements, .files])
+    #expect(SyncPhases([.keptFiles, .elements]).ordered == [.elements, .keptFiles])
   }
 
   @Test("cheap omits the fill and the files, full includes both")
   func presets() {
     #expect(!SyncPhases.cheap.contains(.fill))
-    #expect(!SyncPhases.cheap.contains(.files))
+    #expect(SyncPhases.cheap == [.elements, .reconcile])
     #expect(SyncPhases.cheap.contains(.elements))
     #expect(SyncPhases.cheap.contains(.reconcile))
     #expect(SyncPhases.full.contains(.fill))
-    #expect(SyncPhases.full.contains(.files))
+    #expect(SyncPhases.full.contains(.libraryContents))
+    #expect(SyncPhases.full.contains(.libraryFiles))
     #expect(SyncPhases.nothing.isEmpty)
   }
 
@@ -313,8 +351,13 @@ struct SyncPhasesTests {
     for entire in [true, false] {
       for cost in [LinkCost.unrestricted, LinkCost(isExpensive: true, isConstrained: false)] {
         let phases = SyncPlan.phases(
-          isEntireLibrary: entire, condition: SyncCondition(cost: cost, syncOverCellular: false))
-        #expect(phases.contains(.files) == !cost.isExpensive)
+          mode: entire ? .entireLibrary : .recentlyBrowsed,
+          condition: SyncCondition(cost: cost, syncOverCellular: false))
+        let allowed = !cost.isExpensive
+        #expect(phases.contains(.keptContents) == (allowed && !entire))
+        #expect(phases.contains(.keptFiles) == (allowed && !entire))
+        #expect(phases.contains(.libraryContents) == (allowed && entire))
+        #expect(phases.contains(.libraryFiles) == (allowed && entire))
         #expect(phases.contains(.fill) == (entire && !cost.isExpensive))
       }
     }

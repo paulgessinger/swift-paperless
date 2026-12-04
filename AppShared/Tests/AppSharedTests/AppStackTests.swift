@@ -57,8 +57,8 @@ struct AppStackTests {
     await downloader.invalidate()
   }
 
-  @Test("Leaving Entire library calls the server's downloads off and keeps archives within budget")
-  func downgradeKeepsArchivesWithinBudget() async throws {
+  @Test("Leaving Entire library calls the server's downloads off and removes the unopened archives")
+  func downgradeRemovesUnopenedArchives() async throws {
     let lease = await StubDownloadURLProtocol.lease()
     defer { lease.release() }
     StubDownloadURLProtocol.responder = { _ in nil }
@@ -79,7 +79,8 @@ struct AppStackTests {
     let key = ContentStore.Key(serverID: serverID, versionID: 1, kind: .archive)
     try store.storeData(Data("PDF".utf8), for: key)
     try await stack.contentReclaimer.recordStore(
-      key, documentID: 1, size: 3, modified: document.modified, checksum: nil, storedAt: Date())
+      key, documentID: 1, size: 3, modified: document.modified, checksum: nil, storedAt: Date(),
+      accessed: false)
     try await database.setLibraryCoverageAt(Date(), serverID: serverID)
     stack.connectionManager.setActiveConnection(id: serverID, animated: false)
 
@@ -91,11 +92,88 @@ struct AppStackTests {
     }
     #expect(try await database.libraryCoverageAt(serverID: serverID) == nil)
     #expect(try await downloader.refill(serverID: serverID) == .complete)
-    // Evictable now, but far under the budget: it stays.
-    await stack.contentReclaimer.run(reason: .manual)
-    #expect(store.exists(key))
-    #expect(try await database.allFileKeys() == [key])
+    // Under the budget, but nobody opened it.
+    for _ in 0..<500 where store.exists(key) { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(!store.exists(key))
+    #expect(try await database.allFileKeys().isEmpty)
     await downloader.invalidate()
+  }
+
+  @Test("Opening a document counts its stored files as accessed, its version's only")
+  func openingRecordsAccess() async throws {
+    let serverID = UUID()
+    let database = try Database.seeded(serverID: serverID, documents: [document(1), document(2)])
+    let stack = AppStack(database: database, contentStore: try makeStore())
+    for id: UInt in [1, 2] {
+      for kind in [ContentStore.Kind.archive, .content, .thumbnail] {
+        try await stack.contentReclaimer.recordStore(
+          ContentStore.Key(serverID: serverID, versionID: id, kind: kind), documentID: id, size: 1,
+          modified: nil, checksum: nil, storedAt: Date(), accessed: false)
+      }
+    }
+    let store = DocumentStore(registry: stack.sessionRegistry)
+    let stored = try #require(stack.connectionManager.connections[serverID])
+    try await store.activate(connection: stored, reload: false)
+
+    await store.recordOpened(document(1))
+
+    let opened = try await database.allFiles().filter { $0.lastAccessedAt != nil }
+    #expect(opened.map(\.documentId) == [1, 1, 1])
+  }
+
+  @Test(
+    "Every mode switch runs the downgrade work exactly when it stops keeping something",
+    arguments: OfflineBrowsingMode.allCases, OfflineBrowsingMode.allCases)
+  func modeSwitches(from: OfflineBrowsingMode, to: OfflineBrowsingMode) async throws {
+    let serverID = UUID()
+    let database = try Database.seeded(serverID: serverID)
+    try database.upsertConnection(
+      ConnectionRecord(
+        id: serverID, url: URL(string: "https://paperless.example.com/api/")!,
+        user: .init(id: 1, isSuperUser: true, username: "preview"),
+        offlineBrowsingMode: from.rawValue))
+    try await database.setLibraryCoverageAt(Date(), serverID: serverID)
+    let manager = AppStack(database: database).connectionManager
+    manager.setActiveConnection(id: serverID, animated: false)
+    let (downgrades, continuation) = AsyncStream.makeStream(of: OfflineBrowsingMode.self)
+    manager.onDowngrade = { _, previous in continuation.yield(previous) }
+
+    manager.setOfflineBrowsingMode(to)
+
+    let isDowngrade =
+      switch (from, to) {
+      case (.entireLibrary, .libraryText), (.entireLibrary, .recentlyBrowsed),
+        (.libraryText, .recentlyBrowsed):
+        true
+      default: false
+      }
+    if isDowngrade {
+      var iterator = downgrades.makeAsyncIterator()
+      #expect(await iterator.next() == from)
+    } else {
+      try await Task.sleep(for: .milliseconds(50))
+      continuation.finish()
+      for await _ in downgrades { Issue.record("not a downgrade") }
+    }
+    // Only Entire library has a fill state to reset.
+    let coverage = try await database.libraryCoverageAt(serverID: serverID)
+    #expect((coverage == nil) == (from == .entireLibrary && to != .entireLibrary))
+    #expect(try database.connection(id: serverID)?.offlineBrowsingMode == to.rawValue)
+  }
+
+  @Test("The long background task is wanted by every mode that keeps something library-wide")
+  func libraryServers() throws {
+    for (mode, wanted) in [
+      (OfflineBrowsingMode.recentlyBrowsed, false), (.libraryText, true), (.entireLibrary, true),
+    ] {
+      let database = try Database.seeded()
+      try database.upsertConnection(
+        ConnectionRecord(
+          id: UUID(), url: URL(string: "https://paperless.example.com/api/")!,
+          user: .init(id: 1, isSuperUser: true, username: "preview"),
+          offlineBrowsingMode: mode.rawValue))
+      #expect(BackgroundSync.hasLibraryServer(in: AppStack(database: database)) == wanted)
+    }
   }
 
   private func makeStore() throws -> ContentStore {

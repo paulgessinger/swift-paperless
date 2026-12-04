@@ -23,7 +23,8 @@ public struct OfflineSyncView: View {
   @Environment(NetworkMonitor.self) private var networkMonitor: NetworkMonitor?
   @EnvironmentObject private var errorController: ErrorController
   @State private var stats = TransferStatistics.shared
-  @State private var downgradeRequested = false
+  /// The mode to switch to once leaving *Entire library* is confirmed.
+  @State private var requestedDowngrade: OfflineBrowsingMode?
   /// The server's total for the default list, read once from the cached query
   /// status. Only used to decide whether to suggest *Entire library*.
   @State private var libraryTotal: UInt?
@@ -74,7 +75,7 @@ public struct OfflineSyncView: View {
   /// the "waiting for Wi-Fi" one.
   private var plannedPhases: SyncPhases {
     SyncPlan.phases(
-      isEntireLibrary: mode == .entireLibrary,
+      mode: mode,
       condition: SyncCondition(
         cost: networkMonitor?.cost ?? .unrestricted,
         syncOverCellular: connectionManager.activeSyncOverCellular))
@@ -91,11 +92,12 @@ public struct OfflineSyncView: View {
     mode == .recentlyBrowsed && OfflineLibrarySize.isSmall(documentCount: libraryTotal)
   }
 
-  /// *Entire library* is on, but the link won't currently carry the fill — the
+  /// The mode downloads something for the whole library, but the link won't
+  /// currently carry it — the
   /// difference between "nothing to do" and "not now", which the screen used to
   /// render identically as Idle.
   private var waitingForNetwork: Bool {
-    mode == .entireLibrary && !plannedPhases.contains(.fill) && !store.isSyncing
+    mode.keepsLibraryContents && !plannedPhases.contains(.libraryContents) && !store.isSyncing
   }
 
   public var body: some View {
@@ -107,9 +109,7 @@ public struct OfflineSyncView: View {
 
         // Empty renders nothing.
         SyncFailuresSection(
-          failures: store.syncFailures.filter {
-            mode == .entireLibrary || !$0.site.isEntireLibraryOnly
-          })
+          failures: store.syncFailures.filter { $0.site.isShown(in: mode) })
 
         problemsSection
         transferSection
@@ -144,63 +144,86 @@ public struct OfflineSyncView: View {
 
   private var modeSection: some View {
     CustomSection {
-      CustomSectionRow {
-        LabeledContent {
-          Picker(
-            selection: Binding(
-              get: { connectionManager.activeOfflineBrowsingMode },
-              set: { newMode in
-                // Leaving Entire library lets downloaded files be evicted past
-                // the storage budget. Confirm first; until then the picker
-                // snaps back, because `get:` still reads the unchanged stored
-                // mode.
-                if connectionManager.activeOfflineBrowsingMode == .entireLibrary,
-                  newMode == .recentlyBrowsed
-                {
-                  downgradeRequested = true
-                } else {
-                  connectionManager.setOfflineBrowsingMode(newMode)
-                  if newMode == .entireLibrary {
-                    Task { await store.fillIfEnabled(phases: plannedPhases, force: true) }
-                  }
-                }
-              })
-          ) {
-            ForEach(OfflineBrowsingMode.allCases, id: \.self) { mode in
-              Text(mode.localizedName).tag(mode)
-            }
-          } label: {
-            Text(.settings(.offlineBrowsingModeLabel))
-          }
-          .labelsHidden()
-          .pickerStyle(.menu)
-          .tint(.secondary)
-        } label: {
-          Text(.settings(.offlineBrowsingModeLabel))
-        }
-        .confirmationDialog(
-          String(localized: .settings(.offlineBrowsingDowngradeTitle)),
-          isPresented: $downgradeRequested,
-          titleVisibility: .visible
-        ) {
-          Button(String(localized: .settings(.offlineBrowsingDowngradeConfirm))) {
-            connectionManager.setOfflineBrowsingMode(.recentlyBrowsed)
-          }
-
-          Button(String(localized: .app(.cancel)), role: .cancel) {}
-        } message: {
-          Text(.settings(.offlineBrowsingDowngradeMessage))
+      VStack(spacing: 0) {
+        ForEach(Array(OfflineBrowsingMode.allCases.enumerated()), id: \.element) { index, option in
+          if index > 0 { Divider() }
+          CustomSectionRow { modeRow(option) }
         }
       }
     } header: {
-      Text(.settings(.offlineBrowsingModeHeader))
+      Text(.settings(.offlineBrowsingModeLabel))
     } footer: {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(.settings(.offlineBrowsingModeDescription))
+      Group {
         if recommendsEntireLibrary {
           Text(.settings(.offlineBrowsingModeRecommendation))
         }
       }
+    }
+  }
+
+  /// One mode to choose, with what it keeps on the device.
+  private func modeRow(_ option: OfflineBrowsingMode) -> some View {
+    Button {
+      guard option != mode else { return }
+      // Leaving Entire library removes the files nobody opened. Confirm first;
+      // until then the selection stays.
+      if mode == .entireLibrary {
+        requestedDowngrade = option
+      } else {
+        connectionManager.setOfflineBrowsingMode(option)
+        if option.keepsLibraryContents {
+          Task { await store.fillIfEnabled(phases: plannedPhases, force: true) }
+        }
+      }
+    } label: {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(option.localizedName)
+            .foregroundStyle(.primary)
+          Text(option.localizedDescription)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+        Image(systemName: "checkmark")
+          .fontWeight(.semibold)
+          .foregroundStyle(Color.accentColor)
+          .opacity(option == mode ? 1 : 0)
+          .accessibilityHidden(true)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(option == mode ? .isSelected : [])
+    .confirmationDialog(
+      option == .libraryText
+        ? String(localized: .settings(.offlineBrowsingDowngradeToTextTitle))
+        : String(localized: .settings(.offlineBrowsingDowngradeTitle)),
+      isPresented: Binding(
+        get: { requestedDowngrade == option },
+        set: { if !$0, requestedDowngrade == option { requestedDowngrade = nil } }),
+      titleVisibility: .visible
+    ) {
+      Button(
+        option == .libraryText
+          ? String(localized: .settings(.offlineBrowsingDowngradeToTextConfirm))
+          : String(localized: .settings(.offlineBrowsingDowngradeConfirm))
+      ) {
+        connectionManager.setOfflineBrowsingMode(option)
+        // What was still missing of what the mode keeps.
+        if option.keepsLibraryContents {
+          Task { await store.fillIfEnabled(phases: plannedPhases) }
+        }
+      }
+
+      Button(String(localized: .app(.cancel)), role: .cancel) {}
+    } message: {
+      Text(
+        option == .libraryText
+          ? .settings(.offlineBrowsingDowngradeToTextMessage)
+          : .settings(.offlineBrowsingDowngradeToRecentMessage))
     }
   }
 
@@ -229,7 +252,7 @@ public struct OfflineSyncView: View {
         SyncStepList(headline: headline, steps: displayedSteps)
         // The download step counts the same files, so the rows that count
         // them step aside while it shows.
-        if mode == .recentlyBrowsed || !isDownloading {
+        if mode != .entireLibrary || !isDownloading {
           Divider()
           CustomSectionRow { documentsRow }
         }
@@ -266,11 +289,11 @@ public struct OfflineSyncView: View {
             errorController.push(readError: error)
           }
         }
-        // `.full` rather than the planned phases: this is the user asking
-        // for the work outright, so the link gate doesn't apply. Saying so
-        // in the phase set beats claiming the network is unmetered when it
-        // isn't.
-        await store.fillIfEnabled(phases: .full, force: true)
+        // Planned for an unrestricted link: this is the user asking for the
+        // work outright, so the link gate doesn't apply.
+        let phases = SyncPlan.phases(
+          mode: mode, condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
+        await store.fillIfEnabled(phases: phases, force: true)
       }
     } label: {
       Label(String(localized: .settings(.offlineSyncNow)), systemImage: "arrow.clockwise")
@@ -365,8 +388,12 @@ public struct OfflineSyncView: View {
     var stages: Set<SyncActivity.Stage> = [.elementSync, .reconcile]
     if mode == .entireLibrary {
       stages.formUnion(SyncActivity.Stage.allCases)
-    } else if !store.keptOfflineViewIDs.isEmpty || !store.keptOfflineDocumentIDs.isEmpty {
-      stages.formUnion([.contentFill, .fileDownload])
+    } else {
+      let keepsAny =
+        !store.keptOfflineViewIDs.isEmpty || !store.keptOfflineDocumentIDs.isEmpty
+      if mode == .libraryText { stages.formUnion([.contentFill, .detailFill]) }
+      if keepsAny { stages.insert(.contentFill) }
+      if keepsAny { stages.insert(.fileDownload) }
     }
     return stages.union(store.syncActivities.map(\.stage))
   }
@@ -466,7 +493,7 @@ public struct OfflineSyncView: View {
   }
 
   /// The total, captioned with what it is made of, leading to the kept saved
-  /// views where there are any. In both modes: a kept view outlasts a switch
+  /// views where there are any. In every mode: a kept view outlasts a switch
   /// between them.
   @ViewBuilder
   private var keptOfflineRow: some View {
@@ -563,7 +590,8 @@ public struct OfflineSyncView: View {
     store.syncActivities.contains { $0.stage == .fileDownload }
   }
 
-  /// The server's documents on the device; in *Entire library* also how many
+  /// The server's documents on the device; with the library's text kept, also
+  /// how many have theirs; in *Entire library* how many
   /// have their file, and whether the library has been cached in full. The
   /// file count is a caption so the value stays short enough to leave room
   /// for the label.
@@ -574,7 +602,16 @@ public struct OfflineSyncView: View {
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(.settings(.offlineSyncDocuments))
-        if mode == .entireLibrary {
+        if mode == .libraryText {
+          Text(
+            .settings(
+              .offlineSyncLibraryTextCount(
+                (status?.libraryTextCount ?? 0).formatted(),
+                (status?.cachedDocumentCount ?? 0).formatted()))
+          )
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        } else if mode == .entireLibrary {
           Group {
             Text(.settings(.offlineStorageFileCount(libraryFileProgress.downloadedFiles)))
             if status?.libraryCoverageAt == nil {

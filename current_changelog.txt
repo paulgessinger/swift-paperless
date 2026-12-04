@@ -1,2 +1,7 @@
 - Web links in the app, such as Source code and Report a bug in Settings, now open in a Safari view inside the app instead of switching to Safari
 - The barcode scanner's camera now turns off while a scanned document is open, and resumes when you go back to it
+- When the storage limit is reached, files you never opened are removed first
+- New "All document text" offline browsing mode: keeps the text of every document on the device, without the PDFs
+- The Offline & Sync screen now explains each offline browsing mode
+- New "Remove downloads" button in Offline & Sync removes the downloaded files from the device, for this server or all of them, until the next sync
+- Switching to an offline browsing mode that keeps less now removes files you never opened right away

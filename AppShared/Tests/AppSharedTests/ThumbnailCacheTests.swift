@@ -47,7 +47,7 @@ struct ThumbnailCacheTests {
 
     func recordStore(
       _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-      storedAt: Date
+      storedAt: Date, accessed: Bool
     ) async throws {
       entries[key] = Entry(
         documentID: documentID, size: size, modified: modified, checksum: checksum)

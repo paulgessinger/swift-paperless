@@ -43,12 +43,12 @@ struct SyncStepTests {
     let steps = SyncStep.steps(
       for: all, activities: [SyncActivity(stage: .detailFill)], completed: [.elementSync])
     #expect(
-      states(steps) == [.done, .done, .done, .running, .pending, .pending])
+      states(steps) == [.done, .done, .done, .done, .running, .pending])
   }
 
   @Test("a later stage that finished marks the earlier ones done")
   func completedLaterStage() {
-    let steps = SyncStep.steps(for: all, activities: [], completed: [.contentFill])
+    let steps = SyncStep.steps(for: all, activities: [], completed: [.detailFill])
     #expect(states(steps) == [.done, .done, .done, .done, .done, .pending])
   }
 

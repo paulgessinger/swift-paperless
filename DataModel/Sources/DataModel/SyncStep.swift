@@ -29,7 +29,7 @@ public struct SyncStep: Sendable, Equatable, Identifiable {
   /// The order a pass lists its steps in. The file downloads go last: they
   /// outlast the step that queued them.
   public static let order: [SyncActivity.Stage] = [
-    .elementSync, .reconcile, .libraryFill, .detailFill, .contentFill, .fileDownload,
+    .elementSync, .reconcile, .libraryFill, .contentFill, .detailFill, .fileDownload,
   ]
 
   /// The steps of a pass, in ``order``.
@@ -37,8 +37,7 @@ public struct SyncStep: Sendable, Equatable, Identifiable {
   /// A stage that neither runs nor finished counts as done once a later one
   /// has started: a pass skips a stage with nothing to do without reporting
   /// it. File downloads don't count as a later stage for this: they are
-  /// queued alongside the other stages, before the text fill and sometimes
-  /// during the reconcile.
+  /// queued alongside the other stages, sometimes during the reconcile.
   ///
   /// - Parameters:
   ///   - stages: The stages the pass covers.

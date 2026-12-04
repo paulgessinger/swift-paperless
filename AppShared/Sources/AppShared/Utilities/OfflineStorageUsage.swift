@@ -18,10 +18,15 @@ public struct OfflineStorageUsage: Sendable, Equatable {
   /// The indexed files. Thumbnails also carry the resized variants and
   /// whatever Nuke's `URLCache` still holds.
   public var files: FileUsage
+  /// The resized variants' part of the thumbnails, which no server owns.
+  public var variantBytes: Int64
 
-  public init(database: DiskUsage = .zero, files: FileUsage = FileUsage()) {
+  public init(
+    database: DiskUsage = .zero, files: FileUsage = FileUsage(), variantBytes: Int64 = 0
+  ) {
     self.database = database
     self.files = files
+    self.variantBytes = variantBytes
   }
 
   public var totalBytes: Int64 {
@@ -39,9 +44,11 @@ public struct OfflineStorageUsage: Sendable, Equatable {
       files = read
     }
     // The variants are not indexed; the cache walks its directory.
+    var variantBytes: Int64 = 0
     if let variants {
+      variantBytes = Int64(variants.totalAllocatedSize)
       files.thumbnails += DiskUsage(
-        bytes: Int64(variants.totalAllocatedSize), files: variants.totalCount)
+        bytes: variantBytes, files: variants.totalCount)
     }
     // The `URLCache` is switched off wherever the content store exists, so
     // nothing adds to it any more. It is still read, because what a build from
@@ -50,6 +57,7 @@ public struct OfflineStorageUsage: Sendable, Equatable {
     // stays the only cache where there is no store at all (previews, host
     // tests). Bytes only; its on-disk layout is private, so no file count.
     files.thumbnails.bytes += Int64(DataLoader.sharedUrlCache.currentDiskUsage)
-    return OfflineStorageUsage(database: database?.diskUsage() ?? .zero, files: files)
+    return OfflineStorageUsage(
+      database: database?.diskUsage() ?? .zero, files: files, variantBytes: variantBytes)
   }
 }

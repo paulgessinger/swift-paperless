@@ -35,7 +35,6 @@ public actor ContentReclaimer: FileIndex {
     case connectionRemoved
     case overBudget
     case afterReconcile
-    case afterDowngrade
     case manual
   }
 
@@ -129,6 +128,38 @@ public actor ContentReclaimer: FileIndex {
       return nil
     }
     return await run(reason: reason)
+  }
+
+  /// Remove what a sync fetched for a server and nobody opened, as far as its
+  /// mode and kept documents don't pin it, whatever the budgets. After a switch
+  /// to a mode that keeps less: what is left is what the user opened, which is
+  /// what it would hold had the server been in that mode all along.
+  public func removeUnopenedFiles(serverID: UUID) async throws {
+    guard let store else { return }
+    var removed: Int64 = 0
+    // Safe beside a running pass: a file is unlinked by whoever claimed its row.
+    for row in try await database.claimUnopenedFiles(serverID: serverID) {
+      removed += unlink(row)
+    }
+    store.removeEmptyDirectories()
+    Logger.persistence.info("Removed \(removed, privacy: .public) bytes of unopened files")
+  }
+
+  /// Remove every file of a server, or of all servers, the pinned ones and any
+  /// without a row included. The next sync fetches what the modes and kept
+  /// documents want.
+  public func removeAllFiles(serverID: UUID?) async throws {
+    try await removeAllFiles(serverID: serverID, rows: database.files(serverID: serverID))
+  }
+
+  /// `rows` are the server's as just read. One re-recorded since keeps its row
+  /// and loses its file to the purge, so the repair walk follows: a row without
+  /// a file would have the next sync take the file for stored.
+  func removeAllFiles(serverID: UUID?, rows: [FileRecord]) async throws {
+    _ = try await database.deleteFiles(rows)
+    try store?.purge(serverID: serverID)
+    await run(reason: .manual)
+    Logger.persistence.info("Removed every downloaded file on request")
   }
 
   private func pass(_ reason: Reason) async -> Report {
@@ -281,12 +312,12 @@ public actor ContentReclaimer: FileIndex {
   /// that pool's budget, starts a pass to bring it back under.
   public func recordStore(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date
+    storedAt: Date, accessed: Bool
   ) async throws {
     let total = try await database.recordFile(
       key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-      storedAt: storedAt, lastAccessedAt: storedAt)
-    if total > budget(for: EvictionPool(kind: key.kind)) {
+      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil)
+    if let total, total > budget(for: EvictionPool(kind: key.kind)) {
       Task { await run(reason: .overBudget) }
     }
   }

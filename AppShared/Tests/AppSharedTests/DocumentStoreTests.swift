@@ -28,7 +28,7 @@ struct DocumentStoreTests {
         user: .init(id: 1, isSuperUser: true, username: "preview"),
         offlineBrowsingMode: "entireLibrary"))
 
-    await harness.store.fillIfEnabled(phases: [.files])
+    await harness.store.fillIfEnabled(phases: [.libraryFiles])
 
     let rows = try await harness.database.syncRuns()
     #expect(rows.map(\.step) == ["fileFill"])

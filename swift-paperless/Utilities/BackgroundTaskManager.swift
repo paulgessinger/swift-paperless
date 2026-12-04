@@ -107,7 +107,7 @@ enum BackgroundTaskManager {
   /// Without a stack, yes: the run itself finds out.
   private static func wantsProcessing() -> Bool {
     guard let stack = try? AppStackHolder.shared() else { return true }
-    return BackgroundSync.hasEntireLibraryServer(in: stack)
+    return BackgroundSync.hasLibraryServer(in: stack)
   }
 
   private static func scheduleRefresh() {

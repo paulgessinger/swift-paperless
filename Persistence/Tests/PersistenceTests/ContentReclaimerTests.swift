@@ -204,6 +204,23 @@ struct ContentReclaimerTests {
     #expect(!store.exists(key(server, 1)))
   }
 
+  @Test("Storing a pinned file reports no evictable total")
+  func pinnedStoreReportsNoTotal() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    func record(_ kind: ContentStore.Kind) async throws -> Int64? {
+      try await database.recordFile(
+        key(server, 1, kind), documentID: 1, size: 10, modified: nil, checksum: nil,
+        storedAt: date(1), lastAccessedAt: nil)
+    }
+    #expect(try await record(.original) == 10)
+    #expect(try await record(.content) == 20)
+
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "entireLibrary")
+    #expect(try await record(.content) == nil)
+    #expect(try await record(.original) == 10)
+  }
+
   @Test("A file accessed inside the protection window is not evicted")
   func recentAccessIsProtected() async throws {
     let server = UUID()
@@ -299,7 +316,7 @@ struct ContentReclaimerTests {
 
   // MARK: - Index conformance
 
-  @Test("recordStore stamps evictable kinds as accessed and starts a pass once over budget")
+  @Test("recordStore stamps an accessed file and starts a pass once over budget")
   func recordStoreOverBudget() async throws {
     let server = UUID()
     let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
@@ -310,11 +327,13 @@ struct ContentReclaimerTests {
     try write(store, key(server, 1), bytes: 100)
     let first = Date()
     try await reclaimer.recordStore(
-      key(server, 1), documentID: 1, size: 100, modified: date(1), checksum: nil, storedAt: first)
+      key(server, 1), documentID: 1, size: 100, modified: date(1), checksum: nil, storedAt: first,
+      accessed: true)
     try write(store, key(server, 1, .thumbnail), bytes: 100)
     try await reclaimer.recordStore(
       key(server, 1, .thumbnail), documentID: 1, size: 100, modified: nil, checksum: nil,
-      storedAt: first)
+      storedAt: first,
+      accessed: true)
     #expect(try await reclaimer.isFresh(key(server, 1), modified: date(1)))
     #expect(
       try await database.anyFile(key(server, 1))?.lastAccessedAt
@@ -324,7 +343,7 @@ struct ContentReclaimerTests {
     try write(store, key(server, 2), bytes: 100)
     try await reclaimer.recordStore(
       key(server, 2), documentID: 2, size: 100, modified: date(1), checksum: nil,
-      storedAt: Date())
+      storedAt: Date(), accessed: true)
 
     // The pass runs on its own task; join it.
     for _ in 0..<100 where store.exists(key(server, 1)) {
@@ -333,6 +352,130 @@ struct ContentReclaimerTests {
     #expect(!store.exists(key(server, 1)))
     #expect(store.exists(key(server, 2)))
     #expect(store.exists(key(server, 1, .thumbnail)))
+  }
+
+  @Test("A synced file is no access, and refreshing one keeps the access it had")
+  func syncedStoreIsNoAccess() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    let reclaimer = ContentReclaimer(database: database, store: try makeStore())
+    func sync(_ version: UInt, at storedAt: Date) async throws {
+      try await reclaimer.recordStore(
+        key(server, version, .content), documentID: version, size: 10, modified: date(1),
+        checksum: nil, storedAt: storedAt, accessed: false)
+    }
+
+    try await sync(1, at: date(1000))
+    #expect(try await database.anyFile(key(server, 1, .content))?.lastAccessedAt == nil)
+
+    try await reclaimer.recordAccess(key(server, 1, .content), at: date(2000))
+    try await sync(1, at: date(3000))
+    let refreshed = try #require(try await database.anyFile(key(server, 1, .content)))
+    #expect(refreshed.lastAccessedAt == date(2000).timeIntervalSinceReferenceDate)
+    #expect(refreshed.storedAt == date(3000).timeIntervalSinceReferenceDate)
+  }
+
+  @Test("Synced texts nobody opened are evicted before a PDF opened earlier")
+  func unopenedGoFirst() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
+    let store = try makeStore()
+    try await cache(store, database, key(server, 1), bytes: 100, accessed: date(1000))
+    for version: UInt in [2, 3] {
+      try write(store, key(server, version, .content), bytes: 100)
+      try await database.recordFile(
+        key(server, version, .content), documentID: version,
+        size: try #require(store.size(of: key(server, version, .content))), modified: nil,
+        checksum: nil, storedAt: Date(), lastAccessedAt: nil)
+    }
+    let size = try #require(store.size(of: key(server, 1)))
+    let reclaimer = ContentReclaimer(
+      database: database, store: store, budget: size, now: { self.date(9000) })
+
+    let report = await reclaimer.run(reason: .manual)
+
+    #expect(report.evictedFiles == 2)
+    #expect(try await database.allFileKeys() == [key(server, 1)])
+  }
+
+  @Test("A file re-recorded while the files are removed leaves no row without a file")
+  func removeAllFilesBesideAWriter() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    try await cache(store, database, key(server, 1), accessed: date(1000))
+    let rows = try await database.files(serverID: server)
+    try await reclaimer.recordStore(
+      key(server, 1), documentID: 1, size: 10, modified: date(1), checksum: nil,
+      storedAt: Date().addingTimeInterval(1), accessed: false)
+
+    try await reclaimer.removeAllFiles(serverID: server, rows: rows)
+
+    #expect(try await database.allFileKeys().isEmpty)
+    #expect(store.inventory().isEmpty)
+  }
+
+  @Test(
+    "A downgrade removes the unopened files the mode doesn't keep, of that server only",
+    arguments: [OfflineBrowsingMode.recentlyBrowsed, .libraryText])
+  func removeUnopenedFiles(mode: OfflineBrowsingMode) async throws {
+    let server = UUID()
+    let other = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: mode.rawValue)
+    try addServer(other, to: database)
+    try await database.upsertDocuments([doc(1)], serverID: other)
+    try await database.setKeptOffline(serverID: server, documentID: 3, kept: true)
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    let kinds: [ContentStore.Kind] = [.archive, .content, .thumbnail]
+    func files(_ server: UUID, _ version: UInt) -> Set<ContentStore.Key> {
+      Set(kinds.map { key(server, version, $0) })
+    }
+    // 1 was never opened, 2 was, 3 is kept.
+    for key in files(server, 1).union(files(server, 2)).union(files(server, 3))
+      .union(files(other, 1))
+    {
+      try write(store, key)
+      try await database.recordFile(
+        key, documentID: key.versionID, size: 10, modified: nil, checksum: nil, storedAt: Date(),
+        lastAccessedAt: key.versionID == 2 ? date(1000) : nil)
+    }
+
+    try await reclaimer.removeUnopenedFiles(serverID: server)
+
+    var left = files(server, 2).union(files(server, 3)).union(files(other, 1))
+    if mode == .libraryText { left.insert(key(server, 1, .content)) }
+    #expect(try await database.allFileKeys() == left)
+    #expect(Set(store.inventory().map(\.key)) == left)
+  }
+
+  @Test("Removing files takes everything, pinned or without a row, of one server or of all")
+  func removeAllFiles() async throws {
+    let server = UUID()
+    let other = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "entireLibrary")
+    try addServer(other, to: database)
+    try await database.upsertDocuments([doc(1)], serverID: other)
+    try await database.setKeptOffline(serverID: server, documentID: 2, kept: true)
+    let store = try makeStore()
+    let reclaimer = ContentReclaimer(database: database, store: store)
+    for key in [key(server, 1), key(server, 2, .content), key(other, 1)] {
+      try await cache(store, database, key, accessed: date(1000))
+    }
+    try write(store, key(server, 7))
+
+    try await reclaimer.removeAllFiles(serverID: server)
+    #expect(try await database.allFileKeys() == [key(other, 1)])
+    #expect(store.inventory().map(\.key) == [key(other, 1)])
+    // Still kept: the next sync fetches it again.
+    #expect(try await database.keptOfflineIDs(serverID: server) == [2])
+
+    try await reclaimer.removeAllFiles(serverID: nil)
+    #expect(try await database.allFileKeys().isEmpty)
+    #expect(store.inventory().isEmpty)
   }
 
   @Test("recordAccess records once per window and forget drops the row")
@@ -364,7 +507,7 @@ struct ContentReclaimerTests {
     #expect(try await reclaimer.storedChecksum(key(server, 1)) == nil)
     try await reclaimer.recordStore(
       key(server, 1), documentID: 1, size: 10, modified: date(1000), checksum: "abc",
-      storedAt: date(1000))
+      storedAt: date(1000), accessed: false)
 
     #expect(try await reclaimer.isFresh(key(server, 1), modified: date(2000)) == false)
     #expect(try await reclaimer.storedChecksum(key(server, 1)) == "abc")

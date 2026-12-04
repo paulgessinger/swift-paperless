@@ -2,8 +2,8 @@
 //  OfflineStorageSection.swift
 //  swift-paperless
 //
-//  Read-only statistics on how much disk the offline data takes: the database,
-//  downloaded document files, their OCR text and thumbnails. Its own view so the Offline & Sync
+//  How much disk the offline data takes: the database, downloaded document
+//  files, their OCR text and thumbnails, and a way to remove those files. Its own view so the Offline & Sync
 //  screen only has to place it.
 //
 
@@ -14,12 +14,15 @@ import SwiftUI
 struct OfflineStorageSection: View {
   @Environment(DocumentStore.self) private var store
   @Environment(ConnectionManager.self) private var connectionManager
+  @EnvironmentObject private var errorController: ErrorController
 
   /// `nil` until the first measurement lands; the rows show a spinner rather
   /// than a misleading "Zero KB" meanwhile.
   @State private var usage: OfflineStorageUsage?
   /// Bumped per measurement, so an older one that finishes late is dropped.
   @State private var generation = 0
+  @State private var removalRequested = false
+  @State private var removing = false
 
   var body: some View {
     CustomSection {
@@ -38,6 +41,8 @@ struct OfflineStorageSection: View {
           bytes: usage?.files.thumbnails.bytes)
         Divider()
         sizeRow(String(localized: .settings(.offlineSyncTotal)), bytes: usage?.totalBytes)
+        Divider()
+        CustomSectionRow { removeButton }
       }
     } header: {
       Text(.settings(.offlineStorageHeader))
@@ -80,6 +85,83 @@ struct OfflineStorageSection: View {
         }
       } catch {}
     }
+  }
+
+  /// Not while a sync runs: it would fetch again what is being removed.
+  private var canRemove: Bool {
+    !removing && !store.isAnyServerSyncing
+      && removableBytes > 0
+  }
+
+  /// Every server's files and the resized thumbnails. Not what Nuke's `URLCache`
+  /// reports, which is never zero.
+  private var removableBytes: Int64 {
+    guard let usage else { return 0 }
+    return usage.files.bytesByServer.values.reduce(0, +) + usage.variantBytes
+  }
+
+  private var removeButton: some View {
+    Button(role: .destructive) {
+      removalRequested = true
+    } label: {
+      Text(.settings(.offlineStorageRemove))
+        .foregroundStyle(canRemove ? Color.red : Color.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(!canRemove)
+    .confirmationDialog(
+      String(localized: .settings(.offlineStorageRemoveTitle)),
+      isPresented: $removalRequested,
+      titleVisibility: .visible
+    ) {
+      let bytes = usage?.files.bytesByServer ?? [:]
+      if connectionManager.connections.count > 1,
+        let serverID = connectionManager.activeConnectionId
+      {
+        Button(
+          String(
+            localized: .settings(
+              .offlineStorageRemoveThisServer(byteText(bytes[serverID] ?? 0)))),
+          role: .destructive
+        ) {
+          Task { await removeDownloads(serverID: serverID) }
+        }
+        Button(
+          String(
+            localized: .settings(
+              .offlineStorageRemoveAllServers(byteText(removableBytes)))),
+          role: .destructive
+        ) {
+          Task { await removeDownloads(serverID: nil) }
+        }
+      } else {
+        Button(String(localized: .settings(.offlineStorageRemove)), role: .destructive) {
+          Task { await removeDownloads(serverID: nil) }
+        }
+      }
+      Button(String(localized: .app(.cancel)), role: .cancel) {}
+    } message: {
+      Text(.settings(.offlineStorageRemoveMessage))
+    }
+  }
+
+  /// `nil` removes every server's.
+  private func removeDownloads(serverID: UUID?) async {
+    removing = true
+    defer { removing = false }
+    do {
+      try await store.removeDownloads(serverID: serverID)
+    } catch {
+      errorController.push(error: error)
+    }
+    // The resized thumbnails go without a change to the file index.
+    await remeasure()
+  }
+
+  private func byteText(_ bytes: Int64) -> String {
+    bytes.formatted(.byteCount(style: .file))
   }
 
   private func remeasure() async {

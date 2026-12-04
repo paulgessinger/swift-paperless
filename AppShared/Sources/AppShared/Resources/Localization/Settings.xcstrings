@@ -2716,13 +2716,13 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fjern hentede dokumenter"
+            "value" : "Skift til Senest gennemsete"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heruntergeladene Dokumente entfernen"
+            "value" : "Zu „Zuletzt angesehen“ wechseln"
           }
         },
         "en" : {
@@ -2734,85 +2734,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer les documents téléchargés"
+            "value" : "Passer à « Récemment consultés »"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rimuovi i documenti scaricati"
+            "value" : "Passa a «Consultati di recente»"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gedownloade documenten verwijderen"
+            "value" : "Overschakelen naar Onlangs bekeken"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usuń pobrane dokumenty"
+            "value" : "Przełącz na Ostatnio przeglądane"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İndirilen dokümanları kaldır"
-          }
-        }
-      }
-    },
-    "offlineBrowsingDowngradeMessage" : {
-      "comment" : "Body of the confirmation dialog explaining what is deleted when whole-library offline browsing is turned off",
-      "extractionState" : "manual",
-      "localizations" : {
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dokumenter og PDF-filer, der er hentet til offlinebrug på denne server, bliver fjernet – bortset fra de nyeste dokumenter i din dokumentliste og de dokumenter, du beholder offline. Filerne hentes igen, når du åbner et dokument."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für die Offline-Nutzung auf diesem Server heruntergeladene Dokumente und PDF-Dateien werden entfernt – außer den neuesten Dokumenten in deiner Dokumentliste und den Dokumenten, die du offline behältst. Dateien werden erneut heruntergeladen, sobald du ein Dokument öffnest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Files downloaded for offline use on this server, such as documents, their text and thumbnails, stay on the device until they need the space: past the storage limit, the least recently opened are removed first. Documents you keep offline always stay, and so does your document list."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les documents et fichiers PDF téléchargés pour une utilisation hors ligne sur ce serveur seront supprimés, à l'exception des documents les plus récents de votre liste de documents et de ceux que vous conservez hors ligne. Les fichiers sont téléchargés à nouveau lorsque vous ouvrez un document."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I documenti e i file PDF scaricati per l'uso offline su questo server verranno rimossi, tranne i documenti più recenti nel tuo elenco di documenti e quelli che mantieni offline. I file vengono scaricati di nuovo quando apri un documento."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Documenten en pdf-bestanden die op deze server voor offlinegebruik zijn gedownload, worden verwijderd, behalve de meest recente documenten in je documentenlijst en de documenten die je offline bewaart. Bestanden worden opnieuw gedownload zodra je een document opent."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dokumenty i pliki PDF pobrane do użytku offline na tym serwerze zostaną usunięte, z wyjątkiem najnowszych dokumentów z Twojej listy dokumentów i dokumentów zachowanych offline. Pliki zostaną pobrane ponownie po otwarciu dokumentu."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu sunucuda çevrimdışı kullanım için indirilen dokümanlar ve PDF dosyaları, doküman listenizdeki en yeni dokümanlar ve çevrimdışı tuttuğunuz dokümanlar dışında kaldırılacak. Dosyalar, bir dokümanı açtığınızda yeniden indirilir."
+            "value" : "Son görüntülenenler seçeneğine geç"
           }
         }
       }
@@ -2871,56 +2817,218 @@
         }
       }
     },
-    "offlineBrowsingModeDescription" : {
-      "comment" : "Footer under the Offline browsing picker, explaining what Entire library downloads (lists, document records and every document's PDF) and that leaving it deletes the downloads",
+    "offlineBrowsingDowngradeToRecentMessage" : {
+      "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'Recently browsed'. Only the copies on the device are removed",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når Hele biblioteket er valgt, hentes alle gemte visninger, hele din dokumentliste og PDF-filen for hvert dokument via Wi-Fi, så du kan læse dem offline. Skifter du tilbage til Senest gennemsete, fjernes det, der er hentet."
+            "value" : "Filer for dokumenter, du ikke har åbnet, fjernes fra denne enhed, undtagen for dokumenter, du beholder offline. Intet slettes på serveren."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei „Gesamte Bibliothek“ werden alle gespeicherten Ansichten, deine vollständige Dokumentliste und die PDF-Datei jedes Dokuments über WLAN heruntergeladen, damit du sie offline lesen kannst. Beim Wechsel zurück zu „Zuletzt angesehen“ wird das Heruntergeladene entfernt."
+            "value" : "Dateien von Dokumenten, die du nicht geöffnet hast, werden von diesem Gerät entfernt, außer bei Dokumenten, die du offline behältst. Auf dem Server wird nichts gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When set to Entire library, every saved view, your full document list and each document's file, text and thumbnail are downloaded over Wi-Fi so you can read them offline. After switching back to Recently browsed, downloaded files are removed only once they exceed the storage limit."
+            "value" : "Files of documents you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avec « Bibliothèque entière », toutes les vues enregistrées, votre liste de documents complète et le PDF de chaque document sont téléchargés en Wi-Fi afin que vous puissiez les lire hors ligne. Revenir à « Récemment consultés » supprime ce qui a été téléchargé."
+            "value" : "Les fichiers des documents que vous n'avez pas ouverts sont supprimés de cet appareil, sauf ceux des documents que vous conservez hors ligne. Rien n'est supprimé sur le serveur."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con «Intera libreria», tutte le viste salvate, l'elenco completo dei documenti e il PDF di ogni documento vengono scaricati tramite Wi-Fi, così puoi leggerli offline. Tornando a «Consultati di recente» viene rimosso ciò che è stato scaricato."
+            "value" : "I file dei documenti che non hai aperto vengono rimossi da questo dispositivo, tranne quelli dei documenti che mantieni offline. Sul server non viene eliminato nulla."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bij Volledige bibliotheek worden alle opgeslagen weergaven, je volledige documentenlijst en de pdf van elk document via wifi gedownload, zodat je ze offline kunt lezen. Terugschakelen naar Onlangs bekeken verwijdert wat is gedownload."
+            "value" : "Bestanden van documenten die je niet hebt geopend, worden van dit apparaat verwijderd, behalve die van documenten die je offline bewaart. Op de server wordt niets verwijderd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przy ustawieniu Cała biblioteka wszystkie zapisane widoki, pełna lista dokumentów i plik PDF każdego dokumentu są pobierane przez Wi-Fi, aby można je było czytać offline. Przełączenie z powrotem na Ostatnio przeglądane usuwa to, co zostało pobrane."
+            "value" : "Pliki dokumentów, które nie były otwierane, zostaną usunięte z tego urządzenia, z wyjątkiem dokumentów zachowanych offline. Na serwerze nic nie zostanie usunięte."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tüm kitaplık seçildiğinde, tüm kayıtlı görünümler, eksiksiz doküman listeniz ve her dokümanın PDF dosyası çevrimdışı okuyabilmeniz için Wi-Fi üzerinden indirilir. Son görüntülenenler seçeneğine geri dönmek indirilenleri kaldırır."
+            "value" : "Açmadığınız dokümanların dosyaları bu cihazdan kaldırılır; çevrimdışı tuttuğunuz dokümanlar hariçtir. Sunucuda hiçbir şey silinmez."
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToTextConfirm" : {
+      "comment" : "Confirm button that switches from 'Entire library' to 'All document text'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skift til Al dokumenttekst"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu „Text aller Dokumente“ wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to All document text"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à « Texte de tous les documents »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passa a «Testo di tutti i documenti»"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overschakelen naar Alle documenttekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przełącz na Tekst wszystkich dokumentów"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri seçeneğine geç"
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToTextMessage" : {
+      "comment" : "Body of the confirmation dialog for switching from 'Entire library' to 'All document text'. Only the copies on the device are removed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-filer, du ikke har åbnet, fjernes fra denne enhed, undtagen for dokumenter, du beholder offline. Intet slettes på serveren."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-Dateien, die du nicht geöffnet hast, werden von diesem Gerät entfernt, außer bei Dokumenten, die du offline behältst. Auf dem Server wird nichts gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF files you haven't opened are removed from this device, except for documents you keep offline. Nothing is deleted on the server."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers PDF que vous n'avez pas ouverts sont supprimés de cet appareil, sauf ceux des documents que vous conservez hors ligne. Rien n'est supprimé sur le serveur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file PDF che non hai aperto vengono rimossi da questo dispositivo, tranne quelli dei documenti che mantieni offline. Sul server non viene eliminato nulla."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-bestanden die je niet hebt geopend, worden van dit apparaat verwijderd, behalve die van documenten die je offline bewaart. Op de server wordt niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki PDF, które nie były otwierane, zostaną usunięte z tego urządzenia, z wyjątkiem dokumentów zachowanych offline. Na serwerze nic nie zostanie usunięte."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açmadığınız PDF dosyaları bu cihazdan kaldırılır; çevrimdışı tuttuğunuz dokümanlar hariçtir. Sunucuda hiçbir şey silinmez."
+          }
+        }
+      }
+    },
+    "offlineBrowsingDowngradeToTextTitle" : {
+      "comment" : "Title of the confirmation dialog shown when the user switches from 'Entire library' to 'All document text'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skift til Al dokumenttekst?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu „Text aller Dokumente“ wechseln?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to All document text?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à « Texte de tous les documents » ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passare a «Testo di tutti i documenti»?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overschakelen naar Alle documenttekst?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przełączyć na Tekst wszystkich dokumentów?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri seçeneğine geçilsin mi?"
           }
         }
       }
@@ -2979,56 +3087,56 @@
         }
       }
     },
-    "offlineBrowsingModeHeader" : {
-      "comment" : "Section header on the Offline & Sync screen for the offline browsing scope setting",
+    "offlineBrowsingModeEntireLibrarySummary" : {
+      "comment" : "One-line description under the 'Entire library' offline browsing option",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline"
+            "value" : "Alt, også gemte visninger, PDF-filer og miniaturer."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline"
+            "value" : "Alles, auch gespeicherte Ansichten, PDF-Dateien und Vorschaubilder."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline"
+            "value" : "Everything, including saved views, PDF files and thumbnails."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hors ligne"
+            "value" : "Tout, y compris les vues enregistrées, les fichiers PDF et les miniatures."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non connesso"
+            "value" : "Tutto, incluse viste salvate, file PDF e miniature."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline"
+            "value" : "Alles, ook opgeslagen weergaven, PDF-bestanden en miniaturen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "W trybie offline"
+            "value" : "Wszystko, w tym zapisane widoki, pliki PDF i miniatury."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Çevrimdışı"
+            "value" : "Kayıtlı görünümler, PDF dosyaları ve küçük resimler dahil her şey."
           }
         }
       }
@@ -3087,6 +3195,114 @@
         }
       }
     },
+    "offlineBrowsingModeLibraryText" : {
+      "comment" : "Offline browsing option: download the text of every document, but not the PDF files. Sits between 'Recently browsed' and 'Entire library'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dokumenttekst"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text aller Dokumente"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All document text"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte de tous les documents"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo di tutti i documenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle documenttekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst wszystkich dokumentów"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm doküman metinleri"
+          }
+        }
+      }
+    },
+    "offlineBrowsingModeLibraryTextSummary" : {
+      "comment" : "One-line description under the 'All document text' offline browsing option",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desuden tekst, noter og detaljer for alle dokumenter. Ingen PDF-filer."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusätzlich Text, Notizen und Details jedes Dokuments. Keine PDF-Dateien."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also every document's text, notes and details. No PDF files."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En plus, le texte, les notes et les détails de chaque document. Pas de fichiers PDF."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inoltre testo, note e dettagli di ogni documento. Nessun file PDF."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ook de tekst, notities en gegevens van elk document. Geen PDF-bestanden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodatkowo tekst, notatki i szczegóły każdego dokumentu. Bez plików PDF."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ek olarak her dokümanın metni, notları ve ayrıntıları. PDF dosyaları hariç."
+          }
+        }
+      }
+    },
     "offlineBrowsingModeRecentlyBrowsed" : {
       "comment" : "Offline browsing option: cache only what the user has actually opened. Contrast with 'Entire library'",
       "extractionState" : "manual",
@@ -3137,6 +3353,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son görüntülenenler"
+          }
+        }
+      }
+    },
+    "offlineBrowsingModeRecentlyBrowsedSummary" : {
+      "comment" : "One-line description under the 'Recently browsed' offline browsing option",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din dokumentliste og alt, hvad du åbner."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Dokumentliste und alles, was du öffnest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your document list and whatever you open."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre liste de documents et tout ce que vous ouvrez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo elenco dei documenti e tutto ciò che apri."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je documentlijst en alles wat je opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista dokumentów i wszystko, co otworzysz."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doküman listeniz ve açtığınız her şey."
           }
         }
       }
@@ -3569,6 +3839,276 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Depolama"
+          }
+        }
+      }
+    },
+    "offlineStorageRemove" : {
+      "comment" : "Button in the Storage section that deletes all downloaded copies on this device, and the confirm button of its dialog",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern downloads"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove downloads"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les téléchargements"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi i download"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads verwijderen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń pobrane dane"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilenleri kaldır"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveAllServers" : {
+      "comment" : "Option when deleting downloaded copies from this device, with several servers set up: those from every server. Nothing is deleted on the servers. %@ is the space it frees, e.g. 498 MB",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For alle servere (%@)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für alle Server (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For all servers (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour tous les serveurs (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per tutti i server (%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor alle servers (%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla wszystkich serwerów (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm sunucular için (%@)"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveMessage" : {
+      "comment" : "Body of the confirmation dialog for deleting the downloaded copies on this device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intet slettes på serveren. Det, som dine offlineindstillinger beholder, hentes igen ved næste synkronisering."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Server wird nichts gelöscht. Was deine Offline-Einstellungen vorsehen, wird bei der nächsten Synchronisierung erneut heruntergeladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is deleted on the server. What your offline settings keep downloads again with the next sync."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n'est supprimé sur le serveur. Ce que vos paramètres hors ligne conservent sera retéléchargé lors de la prochaine synchronisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul server non viene eliminato nulla. Ciò che le tue impostazioni offline prevedono di conservare viene riscaricato alla prossima sincronizzazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Op de server wordt niets verwijderd. Wat volgens je offline-instellingen bewaard blijft, wordt bij de volgende synchronisatie opnieuw gedownload."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na serwerze nic nie zostanie usunięte. To, co ma być zachowane zgodnie z ustawieniami offline, zostanie pobrane ponownie przy następnej synchronizacji."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucuda hiçbir şey silinmez. Çevrimdışı ayarlarınıza göre tutulanlar, bir sonraki eşitlemede yeniden indirilir."
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveThisServer" : {
+      "comment" : "Option when deleting downloaded copies from this device, with several servers set up: only those from the current server. Nothing is deleted on the server. %@ is the space it frees, e.g. 310 MB",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For denne server (%@)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diesen Server (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For this server (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour ce serveur (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per questo server (%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor deze server (%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla tego serwera (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucu için (%@)"
+          }
+        }
+      }
+    },
+    "offlineStorageRemoveTitle" : {
+      "comment" : "Title of the confirmation dialog for deleting the downloaded copies on this device. Nothing is deleted on the server",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern downloads fra denne enhed?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads von diesem Gerät entfernen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove downloads from this device?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les téléchargements de cet appareil ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere i download da questo dispositivo?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads van dit apparaat verwijderen?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usunąć pobrane dane z tego urządzenia?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilenler bu cihazdan kaldırılsın mı?"
           }
         }
       }
@@ -5135,6 +5675,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son yenileme"
+          }
+        }
+      }
+    },
+    "offlineSyncLibraryTextCount" : {
+      "comment" : "Caption under the Documents status row with 'All document text'. %1$@ is how many documents have their text on the device, %2$@ how many documents there are",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ af %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text: %1$@ von %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text of %1$@ of %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte : %1$@ sur %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo: %1$@ di %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ van %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst: %1$@ z %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin: %1$@ / %2$@"
           }
         }
       }

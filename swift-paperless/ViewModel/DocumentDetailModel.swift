@@ -369,6 +369,8 @@ class DocumentDetailModel {
 
   func loadDocument(onError: (@MainActor @Sendable (any Error) -> Void)? = nil) async {
     let priorDocument = document
+    // Not awaited: showing the document must not wait on the writer.
+    Task { [store] in await store.recordOpened(priorDocument) }
 
     if case .initial = download {
       await showStoredPreview(for: priorDocument)

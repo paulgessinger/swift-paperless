@@ -156,7 +156,8 @@ public final class DocumentStore: Sendable {
 
   /// Debug: top the active server's download window up now.
   public func refillLibraryFiles() async {
-    await session?.fillFiles()
+    guard let session else { return }
+    _ = try? await registry?.fileDownloader?.refill(serverID: session.serverID)
   }
 
   /// The active server's documents kept offline, observed from the membership.
@@ -1045,17 +1046,9 @@ extension DocumentStore {
   /// held a raw fact about the link, re-derived the fill rule from it, and
   /// passed the answer down — the same shape, one layer lower, that the sweep
   /// stopped doing when `SyncPlan` began emitting phases. Callers now ask
-  /// ``SyncPlan/phases(isEntireLibrary:condition:)`` the question the sweep
-  /// asks, and a caller that means "everything, the user said so" says `.full`
-  /// instead of lying about the network.
-  ///
-  /// The two fills are one call because they are one decision: `.fill` covers
-  /// both, and the details must be walked *after* the pages that put their rows
-  /// on disk. Every caller already paired them — except the one that forgot,
-  /// leaving notes and file metadata to wait for the next launch.
+  /// ``SyncPlan/phases(mode:condition:)`` the question the sweep
+  /// asks, and a caller the user asked outright plans for an unrestricted link.
   public func fillIfEnabled(phases: SyncPhases, force: Bool = false) async {
-    guard phases.contains(.seed) || phases.contains(.fill) || phases.contains(.files)
-    else { return }
     // One session for every part: re-reading it between them would page one
     // server's library and then walk a different server's details.
     guard let session else { return }
@@ -1065,11 +1058,21 @@ extension DocumentStore {
       }
       if phases.contains(.fill) {
         await session.fillLibrary(force: force)
+      }
+      if phases.contains(.keptContents) {
+        await session.fillContents(scope: .keptOffline)
+      }
+      if phases.contains(.libraryContents) {
+        await session.fillContents(scope: .library)
+      }
+      if phases.contains(.details) {
         await session.fillDocumentDetails()
       }
-      if phases.contains(.files) {
-        await session.fillFiles()
-        await session.fillContents()
+      if phases.contains(.keptFiles) {
+        await session.fillFiles(scope: .keptOffline)
+      }
+      if phases.contains(.libraryFiles) {
+        await session.fillFiles(scope: .library)
       }
     }
   }
@@ -1130,6 +1133,46 @@ extension DocumentStore {
     // Nuke's memory cache and, through the data cache, the thumbnail
     // variants; the thumbnails themselves went with the store.
     imagePipeline.cache.removeAll()
+  }
+
+  /// Note that the user opened `document`: its stored files count as accessed,
+  /// whether or not they are fresh and the server can be reached. Reading the
+  /// files records no access of its own.
+  public func recordOpened(_ document: Document) async {
+    guard let session, let reclaimer = registry?.contentReclaimer else { return }
+    let now = Date()
+    for kind in [ContentStore.Kind.archive, .content, .thumbnail] {
+      let key = ContentStore.Key(
+        serverID: session.serverID, versionID: document.currentVersionID, kind: kind)
+      do {
+        try await reclaimer.recordAccess(key, at: now)
+      } catch {
+        Logger.shared.debug("Recording a document as opened failed: \(error)")
+      }
+    }
+  }
+
+  /// Remove every downloaded file of a server, or of all servers: documents,
+  /// texts and thumbnails, those the settings keep included, until the next
+  /// sync fetches them again. The lists and the documents' details stay.
+  public func removeDownloads(serverID: UUID?) async throws {
+    // The downloads first, or they would fill up again what is removed.
+    if let serverID {
+      await registry?.fileDownloader?.cancel(serverID: serverID, refilling: false)
+    } else {
+      await registry?.fileDownloader?.cancelAll()
+    }
+    try await registry?.contentReclaimer?.removeAllFiles(serverID: serverID)
+    // Nuke's memory cache and, through the data cache, the thumbnail variants:
+    // they are derived again from the thumbnails that stayed.
+    imagePipeline.cache.removeAll()
+    // Nothing reads it where there is a content store, but what an older build
+    // wrote still counts as thumbnails.
+    DataLoader.sharedUrlCache.removeAllCachedResponses()
+    // The variants are deleted behind the call; wait, off the main actor, so a
+    // measurement that follows doesn't count them.
+    let variants = thumbnailCache?.variants
+    await Task.detached { variants?.flush() }.value
   }
 
   /// How much disk the offline data takes, for the Offline & Sync screen.

@@ -51,23 +51,21 @@ public enum CredentialState: Equatable, Sendable {
 /// Pure planning for the multi-server sync sweep.
 public enum SyncPlan {
   /// A dependency-free snapshot of one configured server, as the engine sees it
-  /// at sweep time. `isEntireLibrary` is `AppShared.OfflineBrowsingMode ==
-  /// .entireLibrary` flattened to a `Bool` so this stays in `DataModel` (which
-  /// does not know `OfflineBrowsingMode`).
+  /// at sweep time.
   public struct ServerSnapshot: Equatable, Sendable {
     public let id: UUID
     public let credential: CredentialState
-    public let isEntireLibrary: Bool
+    public let mode: OfflineBrowsingMode
     /// This server's own opt-in to proactive syncing on a metered link — see
     /// ``SyncCondition``.
     public let syncOverCellular: Bool
 
     public init(
-      id: UUID, credential: CredentialState, isEntireLibrary: Bool, syncOverCellular: Bool
+      id: UUID, credential: CredentialState, mode: OfflineBrowsingMode, syncOverCellular: Bool
     ) {
       self.id = id
       self.credential = credential
-      self.isEntireLibrary = isEntireLibrary
+      self.mode = mode
       self.syncOverCellular = syncOverCellular
     }
   }
@@ -104,7 +102,7 @@ public enum SyncPlan {
   /// - Servers whose credential can't be read right now yield nothing.
   /// - Credentialed servers are dropped while their last sweep is still within
   ///   `throttle`; otherwise they yield a sync action planned by
-  ///   ``phases(isEntireLibrary:condition:)``, or only the cheap phases when
+  ///   ``phases(mode:condition:)``, or only the cheap phases when
   ///   `allowsFill` is off.
   /// - Stalest first: never-swept servers, then the oldest `lastSweep`, with
   ///   `id` breaking ties. A background run that runs out of time has then
@@ -146,7 +144,7 @@ public enum SyncPlan {
         let phases =
           allowsFill
           ? phases(
-            isEntireLibrary: server.isEntireLibrary,
+            mode: server.mode,
             condition: SyncCondition(cost: cost, syncOverCellular: server.syncOverCellular))
           : .cheap
         return SyncServerAction(serverID: server.id, needsAuthOnly: false, phases: phases)
@@ -168,13 +166,18 @@ public enum SyncPlan {
   /// The seed is metadata only and runs once, so it goes on a metered link
   /// without the cellular opt-in. Low Data Mode still stops it. The fill pages
   /// the default list first, so a plan with the fill has no seed.
-  public static func phases(isEntireLibrary: Bool, condition: SyncCondition) -> SyncPhases {
+  public static func phases(mode: OfflineBrowsingMode, condition: SyncCondition) -> SyncPhases {
     guard condition.allowsProactiveSync else {
       return condition.cost.isConstrained ? .cheap : [.elements, .reconcile, .seed]
     }
-    // Outside *Entire library* there is no fill, but the kept documents'
-    // files still download.
-    return isEntireLibrary ? .full : [.elements, .reconcile, .seed, .files]
+    // Outside *Entire library* there is no fill, but the kept documents' texts
+    // and files still download.
+    switch mode {
+    case .recentlyBrowsed: return [.elements, .reconcile, .seed, .keptContents, .keptFiles]
+    case .libraryText:
+      return [.elements, .reconcile, .seed, .libraryContents, .details, .keptFiles]
+    case .entireLibrary: return .full
+    }
   }
 
   /// Server IDs that appeared since the last observation tick and warrant an

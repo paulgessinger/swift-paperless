@@ -154,7 +154,7 @@ public enum SyncFailureSite: String, Sendable, Hashable, CaseIterable {
   /// *Entire library*: the proactive list fill, as a whole. (Individual views
   /// that fail are reported per view, through `query_sync_error`.)
   case libraryFill
-  /// *Entire library*: the per-document notes / file metadata fill.
+  /// *All document text* and *Entire library*: the per-document notes / file metadata fill.
   case detailFill
   /// Queueing the document files, and the downloads themselves: the whole
   /// library in *Entire library*, the documents kept offline otherwise.
@@ -162,12 +162,13 @@ public enum SyncFailureSite: String, Sendable, Hashable, CaseIterable {
   /// Fetching the full text of the same documents.
   case contentFill
 
-  /// Whether this part only runs in *Entire library* mode. Its failure is
-  /// hidden in *Recently browsed*, where nothing will run it again to clear it.
-  public var isEntireLibraryOnly: Bool {
+  /// Whether this part's failure is shown in `mode`. One that `mode` doesn't
+  /// run is hidden, since nothing will run it again to clear it.
+  public func isShown(in mode: OfflineBrowsingMode) -> Bool {
     switch self {
-    case .libraryFill, .detailFill: true
-    default: false
+    case .libraryFill: mode == .entireLibrary
+    case .detailFill: mode != .recentlyBrowsed
+    default: true
     }
   }
 }

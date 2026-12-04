@@ -124,8 +124,12 @@ public final class ServerSession {
   private let libraryFillSlot = TaskSlot<Bool, Never>()
   private let librarySeedSlot = TaskSlot<Bool, Never>()
   private let detailFillSlot = TaskSlot<Bool, Never>()
-  private let fileFillSlot = TaskSlot<Bool, Never>()
-  private let contentFillSlot = TaskSlot<Bool, Never>()
+  // One per scope: a library fill that joined a kept-documents fill in flight
+  // would skip the rest of the library.
+  private let keptFileFillSlot = TaskSlot<Bool, Never>()
+  private let libraryFileFillSlot = TaskSlot<Bool, Never>()
+  private let keptContentFillSlot = TaskSlot<Bool, Never>()
+  private let libraryContentFillSlot = TaskSlot<Bool, Never>()
 
   /// Whether any work is running for this server.
   ///
@@ -144,7 +148,8 @@ public final class ServerSession {
   public var isSyncing: Bool {
     syncSlot.isOccupied || elementSyncSlot.isOccupied || reconcileSlot.isOccupied
       || libraryFillSlot.isOccupied || librarySeedSlot.isOccupied || detailFillSlot.isOccupied
-      || fileFillSlot.isOccupied || contentFillSlot.isOccupied
+      || keptFileFillSlot.isOccupied || libraryFileFillSlot.isOccupied
+      || keptContentFillSlot.isOccupied || libraryContentFillSlot.isOccupied
   }
 
   public private(set) var state: State = .idle
@@ -444,8 +449,10 @@ public final class ServerSession {
     libraryFillSlot.retire()
     librarySeedSlot.retire()
     detailFillSlot.retire()
-    fileFillSlot.retire()
-    contentFillSlot.retire()
+    keptFileFillSlot.retire()
+    libraryFileFillSlot.retire()
+    keptContentFillSlot.retire()
+    libraryContentFillSlot.retire()
   }
 
   /// Call off every step in flight, keeping the repository. Used when iOS's
@@ -453,6 +460,12 @@ public final class ServerSession {
   public func cancelWork() {
     syncSlot.retire()
     retirePhases()
+  }
+
+  /// Call off the library's text fill, if one is in flight: the mode no longer
+  /// keeps the texts. Not waited for, so the batch it is on may still be stored.
+  public func cancelLibraryContentFill() {
+    libraryContentFillSlot.retire()
   }
 
   /// Drop the retained stack. Used when the server row goes away — the row
@@ -637,7 +650,7 @@ public final class ServerSession {
     // policy, so this queues nothing the link forbids. Texts are plain requests
     // without that policy, so they wait for the planned files phase.
     if !result.cancelled, keptChanges > 0 {
-      _ = await fillFiles()
+      _ = await fillFiles(scope: .keptOffline)
     }
 
     // File reclaim last, and outside the transfer category: it touches no
@@ -764,18 +777,23 @@ public final class ServerSession {
   /// when there is nothing to queue; `false` when it errored or was called
   /// off.
   @discardableResult
-  public func fillFiles() async -> Bool {
+  public func fillFiles(scope: LibraryFileScope) async -> Bool {
     guard current != nil, let fileDownloader else {
       recordSuccess(at: .fileFill)
       return true
     }
     let serverID = serverID
-    return await fileFillSlot.joinOrStart { [weak self] in
+    let slot =
+      switch scope {
+      case .library: libraryFileFillSlot
+      case .keptOffline: keptFileFillSlot
+      }
+    return await slot.joinOrStart { [weak self] in
       guard let self else { return false }
       return await asBackgroundWork { [weak self] in
         let row = await self?.recorder.begin(.fileFill)
         do {
-          let outcome = try await fileDownloader.refill(serverID: serverID)
+          let outcome = try await fileDownloader.refill(serverID: serverID, scope: scope)
           try Task.checkCancellation()
           self?.recordSuccess(at: .fileFill)
           switch outcome {
@@ -801,7 +819,7 @@ public final class ServerSession {
 
   /// The files of documents the user just kept, queued at once and on any
   /// link: see ``LibraryFileDownloader/queueNow(serverID:documentIDs:)``. Not
-  /// in ``fillFiles()``'s single-flight: joining a refill would drop these
+  /// in ``fillFiles(scope:)``'s single-flight: joining a refill would drop these
   /// documents.
   public func queueFiles(documentIDs: Set<UInt>) async {
     guard current != nil, let fileDownloader else { return }
@@ -829,18 +847,22 @@ public final class ServerSession {
     }
   }
 
-  /// Proactive document texts, for the same documents as ``fillFiles()``.
-  /// Runs after it, and to the end unless free space falls below the floor.
+  /// Proactive document texts, for the documents in `scope`. Runs to the end
+  /// unless free space falls below the floor.
   /// `true` also when there is nothing to fetch or it stopped for space;
-  /// `false` when it errored or was called off. `scope` narrows the pass;
-  /// `nil` follows the server's mode.
+  /// `false` when it errored or was called off.
   @discardableResult
-  public func fillContents(scope: LibraryFileScope? = nil) async -> Bool {
+  public func fillContents(scope: LibraryFileScope) async -> Bool {
     guard let backend = current, let store = contentReclaimer?.store else {
       recordSuccess(at: .contentFill)
       return true
     }
-    return await contentFillSlot.joinOrStart { [weak self] in
+    let slot =
+      switch scope {
+      case .library: libraryContentFillSlot
+      case .keptOffline: keptContentFillSlot
+      }
+    return await slot.joinOrStart { [weak self] in
       guard let self else { return false }
       return await asBackgroundWork { [weak self] in
         let row = await self?.recorder.begin(.contentFill)
@@ -890,8 +912,7 @@ public final class ServerSession {
   /// still missing), so it needs no `force`. Soft-fail.
   @discardableResult
   public func fillDocumentDetails() async -> Bool {
-    guard let backend = current, backend.offlineBrowsingMode == .entireLibrary
-    else {
+    guard let backend = current else {
       recordSuccess(at: .detailFill)
       return true
     }
@@ -1055,13 +1076,21 @@ public final class ServerSession {
           // unwanted; don't start paging the library behind it.
           guard !reconcile.cancelled else { continue }
           filled = await fillLibrary(force: false)
-          try Task.checkCancellation()
-          filled = await fillDocumentDetails() && filled
-        case .files:
+        case .keptContents:
           guard !reconcile.cancelled else { continue }
-          filled = await fillFiles() && filled
-          try Task.checkCancellation()
-          filled = await fillContents() && filled
+          filled = await fillContents(scope: .keptOffline) && filled
+        case .libraryContents:
+          guard !reconcile.cancelled else { continue }
+          filled = await fillContents(scope: .library) && filled
+        case .details:
+          guard !reconcile.cancelled else { continue }
+          filled = await fillDocumentDetails() && filled
+        case .keptFiles:
+          guard !reconcile.cancelled else { continue }
+          filled = await fillFiles(scope: .keptOffline) && filled
+        case .libraryFiles:
+          guard !reconcile.cancelled else { continue }
+          filled = await fillFiles(scope: .library) && filled
         }
       }
 

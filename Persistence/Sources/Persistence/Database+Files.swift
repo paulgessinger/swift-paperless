@@ -29,15 +29,18 @@ public struct FileUsage: Sendable, Equatable {
   public var documentsByServer: [UUID: DiskUsage]
   public var text: DiskUsage
   public var thumbnails: DiskUsage
+  /// Every kind's bytes together.
+  public var bytesByServer: [UUID: Int64]
 
   public init(
     documents: DiskUsage = .zero, documentsByServer: [UUID: DiskUsage] = [:],
-    text: DiskUsage = .zero, thumbnails: DiskUsage = .zero
+    text: DiskUsage = .zero, thumbnails: DiskUsage = .zero, bytesByServer: [UUID: Int64] = [:]
   ) {
     self.documents = documents
     self.documentsByServer = documentsByServer
     self.text = text
     self.thumbnails = thumbnails
+    self.bytesByServer = bytesByServer
   }
 }
 
@@ -63,21 +66,34 @@ extension Database {
     }
   }
 
-  /// Insert or replace the row for `key`. Returns the bytes the evictable
+  /// Insert or replace the row for `key`. A `nil` `lastAccessedAt` keeps the
+  /// replaced row's: refreshing a file is not an access. Returns the bytes the evictable
   /// files of `key`'s pool take after the write, for the caller to hold
-  /// against that pool's budget.
+  /// against that pool's budget; `nil` for a file that is pinned, which adds
+  /// nothing to them. The sum reads the whole pool, and a library fill stores
+  /// thousands of pinned files.
   @discardableResult
   public func recordFile(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
     storedAt: Date, lastAccessedAt: Date?
-  ) async throws -> Int64 {
+  ) async throws -> Int64? {
     try await wrappingAsync("recordFile") {
       try await writer.write { db in
-        try FileRecord(
+        var record = FileRecord(
           key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-          storedAt: storedAt, lastAccessedAt: lastAccessedAt
-        ).save(db)
-        return try Self.evictableBytes(db, pool: EvictionPool(kind: key.kind))
+          storedAt: storedAt, lastAccessedAt: lastAccessedAt)
+        if lastAccessedAt == nil {
+          record.lastAccessedAt = try Self.file(for: key).fetchOne(db)?.lastAccessedAt
+        }
+        try record.save(db)
+        let pool = EvictionPool(kind: key.kind)
+        let isEvictable = try !FileRecord.evictable(pool)
+          .filter(
+            Column("server_id") == key.serverID && Column("version_id") == key.versionID
+              && Column("kind") == key.kind.rawValue
+          )
+          .isEmpty(db)
+        return isEvictable ? try Self.evictableBytes(db, pool: pool) : nil
       }
     }
   }
@@ -146,8 +162,8 @@ extension Database {
     }
   }
 
-  /// The evictable rows of `pool` to remove, least recently accessed first,
-  /// so that what remains fits `budget`. Never the most recently accessed
+  /// The evictable rows of `pool` to remove, never accessed ones first and then
+  /// the least recently accessed, so that what remains fits `budget`. Never the most recently accessed
   /// row, so a single file larger than the budget stays; and never one
   /// accessed after `protectAccessedAfter`, which stops the walk since later
   /// rows are newer.
@@ -171,6 +187,36 @@ extension Database {
           total -= row.size
         }
         return candidates
+      }
+    }
+  }
+
+  /// Delete and return the server's evictable rows that were never accessed:
+  /// what a sync fetched and nobody opened. The caller unlinks their files. In
+  /// one transaction, so a document opened or kept meanwhile isn't claimed.
+  public func claimUnopenedFiles(serverID: UUID) async throws -> [FileRecord] {
+    try await wrappingAsync("claimUnopenedFiles") {
+      try await writer.write { db in
+        let rows = try EvictionPool.allCases.flatMap { pool in
+          try FileRecord.evictable(pool)
+            .filter(Column("server_id") == serverID && Column("last_accessed_at") == nil)
+            .fetchAll(db)
+        }
+        for row in rows {
+          try Self.file(serverID: row.serverId, versionID: row.versionId, kind: row.kind)
+            .deleteAll(db)
+        }
+        return rows
+      }
+    }
+  }
+
+  /// Every row of the server, or of all servers.
+  public func files(serverID: UUID?) async throws -> [FileRecord] {
+    try await wrappingAsync("files") {
+      try await writer.read { db in
+        guard let serverID else { return try FileRecord.fetchAll(db) }
+        return try FileRecord.filter(Column("server_id") == serverID).fetchAll(db)
       }
     }
   }
@@ -256,6 +302,7 @@ extension Database {
       try await writer.read { db in
         var usage = FileUsage()
         for row in try Self.fileUsageByServerAndKind(db) {
+          usage.bytesByServer[row.serverID, default: 0] += row.usage.bytes
           switch ContentStore.Kind(rawValue: row.kind) {
           case .thumbnail:
             usage.thumbnails += row.usage

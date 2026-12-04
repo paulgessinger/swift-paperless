@@ -82,7 +82,7 @@ struct ContentFillTests {
       return Set(sent)
     }
 
-    let outcome = try await #require(harness.session.backend).fillContents()
+    let outcome = try await #require(harness.session.backend).fillContents(scope: .library)
 
     #expect(outcome.failed == 0)
     let batches = await requests.batches
@@ -103,7 +103,7 @@ struct ContentFillTests {
       return Set(ids)
     }
 
-    let outcome = try await #require(harness.session.backend).fillContents()
+    let outcome = try await #require(harness.session.backend).fillContents(scope: .library)
 
     #expect(outcome.failed == 25)
     #expect(outcome.failure != nil)
@@ -121,7 +121,7 @@ struct ContentFillTests {
     var checks = 0
 
     let outcome = try await #require(harness.session.backend).fillContents(
-      scope: nil, progress: nil,
+      scope: .library, progress: nil,
       hasRoom: {
         checks += 1
         return checks <= 1
@@ -132,32 +132,9 @@ struct ContentFillTests {
     #expect(await requests.batches.map(\.count) == [25])
   }
 
-  @Test("Leaving Entire library mid-pass narrows the rest to the kept documents")
-  func narrowsOnDowngrade() async throws {
-    let harness = try await harness(documents: 60, mode: "entireLibrary")
-    try await harness.database.setKeptOffline(
-      serverID: harness.serverID, documentID: 2, kept: true)
-    let requests = Requests()
-    let database = harness.database
-    let serverID = harness.serverID
-    harness.transient.onFetchContents = { ids in
-      await requests.append(ids)
-      try Self.setMode("recentlyBrowsed", in: database, serverID: serverID)
-      return Set(ids)
-    }
-
-    let outcome = try await #require(harness.session.backend).fillContents()
-
-    #expect(outcome.failed == 0)
-    let batches = await requests.batches
-    #expect(batches.count == 2)
-    #expect(batches.first?.count == 25)
-    #expect(batches.last == [2])
-  }
-
-  @Test("Outside Entire library only the kept documents' texts are fetched")
+  @Test("The kept scope fetches only the kept documents' texts, whatever the mode")
   func keptScope() async throws {
-    let harness = try await harness(documents: 5, mode: "recentlyBrowsed")
+    let harness = try await harness(documents: 5, mode: "entireLibrary")
     try await harness.database.setKeptOffline(
       serverID: harness.serverID, documentID: 2, kept: true)
     let requests = Requests()
@@ -166,12 +143,12 @@ struct ContentFillTests {
       return Set(ids)
     }
 
-    _ = try await #require(harness.session.backend).fillContents()
+    _ = try await #require(harness.session.backend).fillContents(scope: .keptOffline)
 
     #expect(await requests.batches == [[2]])
   }
 
-  @Test("A foreground files phase fetches the kept documents' texts")
+  @Test("A foreground contents phase fetches the kept documents' texts")
   func foregroundFillReachesTheTexts() async throws {
     let harness = try await harness(
       documents: 5, mode: "recentlyBrowsed", contentStore: contentStore())
@@ -183,7 +160,7 @@ struct ContentFillTests {
       return Set(ids)
     }
 
-    await harness.store.fillIfEnabled(phases: [.files])
+    await harness.store.fillIfEnabled(phases: [.keptContents])
 
     #expect(await requests.batches == [[2]])
   }
@@ -218,5 +195,119 @@ struct ContentFillTests {
     #expect(try await firstBatch(of: requests) == [2])
     try await waitUntil({ !harness.session.isSyncing }, "the text fill never finished")
     #expect(await requests.batches == [[2]])
+  }
+
+  @Test("A library fill does not join a kept-documents fill in flight")
+  func libraryFillDoesNotJoinKeptFill() async throws {
+    let harness = try await harness(
+      documents: 5, mode: "recentlyBrowsed", contentStore: contentStore())
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 2, kept: true)
+    let requests = Requests()
+    let (gate, release) = AsyncStream.makeStream(of: Void.self)
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      if ids == [2] { for await _ in gate {} }
+      return Set(ids)
+    }
+
+    async let kept = harness.session.fillContents(scope: .keptOffline)
+    #expect(try await firstBatch(of: requests) == [2])
+    #expect(await harness.session.fillContents(scope: .library))
+
+    #expect(await requests.batches == [[2], [5, 4, 3, 2, 1]])
+    release.finish()
+    #expect(await kept)
+  }
+
+  @Test(
+    "A library text pass seeds the rows, then fetches every text and the details, and only kept files"
+  )
+  func libraryTextPass() async throws {
+    let lease = await StubDownloadURLProtocol.lease()
+    defer { lease.release() }
+    StubDownloadURLProtocol.responder = { _ in nil }
+    let harness = try await StoreHarness.make(
+      fileDownloader: StoreHarness.stubbedDownloader, contentStore: contentStore())
+    try Self.setMode("libraryText", in: harness.database, serverID: harness.serverID)
+    for id in UInt(1)...5 {
+      var document = document(id)
+      document.modified = Self.modified
+      _ = try await harness.transient.update(document: document)
+    }
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 2, kept: true)
+    let requests = Requests()
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      return Set(ids)
+    }
+    let phases = SyncPlan.phases(
+      mode: .libraryText,
+      condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
+
+    await harness.store.fillIfEnabled(phases: phases)
+
+    #expect(await requests.batches == [[5, 4, 3, 2, 1]])
+    #expect(
+      try await harness.database.documentIDsNeedingFileMetadataFetch(serverID: harness.serverID)
+        .isEmpty)
+    try await waitUntil(
+      { StubDownloadURLProtocol.requests.count == 2 }, "the kept files were never requested")
+    #expect(
+      Set(StubDownloadURLProtocol.requests.compactMap(\.url?.path))
+        == ["/documents/2/download", "/documents/2/thumb"])
+    await harness.fileDownloader?.invalidate()
+  }
+
+  @Test("An interrupted fill resumes with what is missing, and an edited document is refetched")
+  func resumesAndRefetches() async throws {
+    let harness = try await harness(documents: 30, mode: "libraryText")
+    let database = harness.database
+    let serverID = harness.serverID
+    let requests = Requests()
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      try await Self.record(ids, in: database, serverID: serverID)
+      return Set(ids)
+    }
+    let backend = try #require(harness.session.backend)
+    var checks = 0
+    _ = try await backend.fillContents(
+      scope: .library, progress: nil,
+      hasRoom: {
+        checks += 1
+        return checks <= 1
+      })
+
+    _ = try await backend.fillContents(scope: .library)
+    #expect(await requests.batches.last == [5, 4, 3, 2, 1])
+
+    var edited = document(7)
+    edited.modified = Self.modified.addingTimeInterval(10)
+    try await database.upsertDocuments([edited], serverID: serverID)
+    _ = try await backend.fillContents(scope: .library)
+    #expect(await requests.batches.last == [7])
+  }
+
+  @Test("Calling the library's text fill off stops it before the next batch")
+  func cancelLibraryContentFill() async throws {
+    let harness = try await harness(
+      documents: 60, mode: "libraryText", contentStore: contentStore())
+    let requests = Requests()
+    let (gate, release) = AsyncStream.makeStream(of: Void.self)
+    harness.transient.onFetchContents = { ids in
+      await requests.append(ids)
+      for await _ in gate {}
+      return Set(ids)
+    }
+    async let fill = harness.session.fillContents(scope: .library)
+    #expect(try await firstBatch(of: requests)?.count == 25)
+
+    harness.session.cancelLibraryContentFill()
+    release.finish()
+
+    #expect(await fill == false)
+    #expect(await requests.batches.count == 1)
   }
 }

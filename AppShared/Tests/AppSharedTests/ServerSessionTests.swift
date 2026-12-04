@@ -203,7 +203,7 @@ struct ServerSessionTests {
     let (harness, stored) = try await fillingHarness(traffic)
     traffic.released = true
 
-    await harness.session.sync(stored: stored, phases: [.fill])
+    await harness.session.sync(stored: stored, phases: [.fill, .details])
 
     #expect(traffic.calls.contains("fetch"))
     #expect(traffic.calls.contains("notes") || traffic.calls.contains("metadata"))
@@ -220,7 +220,7 @@ struct ServerSessionTests {
     traffic.released = true
 
     await SyncRunContext.$current.withValue(SyncRunContext(trigger: .sweep)) {
-      await harness.session.sync(stored: stored, phases: [.fill, .files])
+      await harness.session.sync(stored: stored, phases: [.fill, .details, .libraryFiles])
     }
 
     let rows = try await closedRows(harness.database, count: 4)
@@ -247,7 +247,7 @@ struct ServerSessionTests {
     let traffic = Traffic()
     let (harness, stored) = try await fillingHarness(traffic)
     traffic.released = true
-    await harness.session.sync(stored: stored, phases: [.files])
+    await harness.session.sync(stored: stored, phases: [.libraryFiles])
     let rows = try await closedRows(harness.database, count: 1)
     #expect(rows.map(\.step) == ["connection"])
 
@@ -255,13 +255,13 @@ struct ServerSessionTests {
     kept.modified = Date(timeIntervalSince1970: 2000)
     let browsing = try await StoreHarness.make(
       documents: [document(1), kept], fileDownloader: StoreHarness.stubbedDownloader)
-    #expect(await browsing.session.fillFiles())
+    #expect(await browsing.session.fillFiles(scope: .keptOffline))
     #expect(StubDownloadURLProtocol.requests.isEmpty)
     #expect(browsing.session.syncActivities.isEmpty)
 
     try await browsing.database.setKeptOffline(
       serverID: browsing.serverID, documentID: 2, kept: true)
-    #expect(await browsing.session.fillFiles())
+    #expect(await browsing.session.fillFiles(scope: .keptOffline))
     try await waitUntil(
       { StubDownloadURLProtocol.requests.count == 2 }, "the kept files were never requested")
     #expect(
@@ -410,7 +410,7 @@ struct ServerSessionTests {
     let traffic = Traffic()
     let (harness, stored) = try await fillingHarness(traffic)
 
-    let pass = Task { await harness.session.sync(stored: stored, phases: [.fill]) }
+    let pass = Task { await harness.session.sync(stored: stored, phases: [.fill, .details]) }
     try await waitUntil({ traffic.fetchReached }, "library fill never reached the network")
     harness.session.cancelWork()
     traffic.released = true
@@ -448,7 +448,7 @@ struct ServerSessionTests {
     traffic.released = true
 
     await SyncRunContext.$current.withValue(SyncRunContext(trigger: .sweep)) {
-      await harness.session.sync(stored: stored, phases: [.fill])
+      await harness.session.sync(stored: stored, phases: [.fill, .details])
     }
 
     let rows = try await closedRows(harness.database, count: 3)

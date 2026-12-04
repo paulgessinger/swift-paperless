@@ -78,7 +78,7 @@ public final class AppStack {
             else { return nil }
             return LibraryDownloadServer(
               syncOverCellular: stored.syncOverCellular,
-              scope: stored.offlineBrowsingMode == .entireLibrary ? .library : .keptOffline,
+              scope: stored.offlineBrowsingMode.keepsLibraryFiles ? .library : .keptOffline,
               repository: { try await registry.session(for: id).prepareRepository(for: stored) })
           },
           allServerIDs: { [connectionManager] in Array(connectionManager.connections.keys) },
@@ -111,13 +111,25 @@ public final class AppStack {
         }
       }
     }
-    // Leaving Entire library makes the server's archives, texts and thumbnails
-    // evictable. A pass, after its downloads stop, trims them to the budgets,
-    // least recently accessed first.
-    connectionManager.onDowngrade = { serverID in
-      await fileDownloader?.cancel(serverID: serverID)
-      _ = await suspension.performBackgroundWork {
-        await contentReclaimer.run(reason: .afterDowngrade)
+    // What the new mode no longer keeps goes, after the library's downloads
+    // stop, unless the user opened it.
+    connectionManager.onDowngrade = {
+      [weak connectionManager, weak sessionRegistry] serverID, previousMode in
+      // A text fill in flight would store again what goes below.
+      if connectionManager?.connections[serverID]?.offlineBrowsingMode.keepsLibraryContents != true
+      {
+        sessionRegistry?.sessions[serverID]?.cancelLibraryContentFill()
+      }
+      // Without library files only kept documents download, and go on doing so.
+      if previousMode.keepsLibraryFiles {
+        await fileDownloader?.cancel(serverID: serverID)
+      }
+      await suspension.performBackgroundWork {
+        do {
+          try await contentReclaimer.removeUnopenedFiles(serverID: serverID)
+        } catch {
+          Logger.shared.error("Removing the files after a downgrade failed: \(error)")
+        }
       }
     }
 
