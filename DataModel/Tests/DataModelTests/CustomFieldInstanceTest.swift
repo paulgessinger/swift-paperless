@@ -247,7 +247,7 @@ struct CustomFieldInstanceTest {
     // Test conversion back to raw entries
     let rawEntries2 = instances.map(\.rawEntry)
     #expect(rawEntries2[0].value == .string("https://paperless-ngx.com"))
-    #expect(rawEntries2[1].value == .none)
+    #expect(rawEntries2[1].value == .string(""))
   }
 
   @Test("Test document link field conversion")
@@ -926,5 +926,94 @@ struct CustomFieldInstanceToRawEntryTest {
 
     #expect(rawEntry.field == 10)
     #expect(rawEntry.value == .string("bb"))
+  }
+
+  @Test("Test an edit that isn't valid can't be encoded")
+  func testInvalidEditIsUnknown() throws {
+    var instance = CustomFieldInstance(
+      field: CustomFieldInstanceTest.customFields[5]!, rawValue: .string("USD1.00"),
+      locale: CustomFieldInstanceTest.locale)
+
+    instance.value = .monetary(currency: "US", amount: 1)
+    #expect(instance.rawEntry.value == .unknown)
+
+    instance.value = .monetary(currency: "USD", amount: 2)
+    #expect(instance.rawEntry.value == .string("USD2.00"))
+
+    instance.value = .monetary(currency: "USD", amount: 1)
+    #expect(instance.rawEntry.value == .string("USD1.00"))
+  }
+
+  @Test("Test only values that can't be sent back count as unreadable")
+  func testUnreadableValues() throws {
+    let unsynced = CustomFieldRawEntry(field: 99, value: .string("x"))
+    let unknown = CustomFieldRawEntry(field: 7, value: .unknown)
+    func unreadable(_ entries: [CustomFieldRawEntry]) -> Bool {
+      [CustomFieldInstance].fromRawEntries(
+        entries, customFields: CustomFieldInstanceTest.customFields,
+        locale: CustomFieldInstanceTest.locale
+      ).hasUnreadableValues
+    }
+    #expect(!unreadable([unsynced]))
+    #expect(unreadable([unsynced, unknown]))
+  }
+}
+
+@Suite
+struct CustomFieldValuePropertiesTest {
+  @Test("Setting the number keeps the case", arguments: [Decimal(-5), nil])
+  func number(new: Decimal?) {
+    var integer = CustomFieldValue.integer(1)
+    integer.number = new
+    #expect(integer == .integer(new == nil ? nil : -5))
+
+    var float = CustomFieldValue.float(1)
+    float.number = new
+    #expect(float == .float(new == nil ? nil : -5))
+
+    var monetary = CustomFieldValue.monetary(currency: "EUR", amount: 1)
+    monetary.number = new
+    #expect(monetary == .monetary(currency: "EUR", amount: new))
+  }
+
+  @Test("A float survives the conversion to a decimal", arguments: [0.1, 1.1, -1.5, 1e-7, 1e20])
+  func floatIsExact(float: Double) {
+    var value = CustomFieldValue.float(float)
+    #expect(value.number == Decimal(string: "\(float)"))
+    value.number = value.number
+    #expect(value == .float(float))
+  }
+
+  @Test("Setting the currency keeps the amount")
+  func currency() {
+    var value = CustomFieldValue.monetary(currency: "EUR", amount: 5)
+    value.currency = "CHF"
+    #expect(value == .monetary(currency: "CHF", amount: 5))
+  }
+
+  @Test("Setting the links keeps their order and unknown documents")
+  func documentLink() {
+    var value = CustomFieldValue.documentLink([3, 4711, 1])
+    value.documentLink.append(2)
+    #expect(value == .documentLink([3, 4711, 1, 2]))
+  }
+
+  @Test("Properties of another case are empty")
+  func otherCase() {
+    let value = CustomFieldValue.invalid(.unknownValue)
+    #expect(value.string == "")
+    #expect(!value.boolean)
+    #expect(value.date == nil)
+    #expect(value.select == nil)
+    #expect(value.documentLink.isEmpty)
+    #expect(value.number == nil)
+    #expect(value.currency == "")
+  }
+
+  @Test("Setting a number on another case does nothing")
+  func numberOnOtherCase() {
+    var value = CustomFieldValue.string("a")
+    value.number = 1
+    #expect(value == .string("a"))
   }
 }

@@ -55,9 +55,9 @@ private struct OpView: View {
           .listRowInsets(EdgeInsets())
       }
     }
-    if let expr = arg.expr, let field = store.customFields[expr.wrappedValue.id] {
+    if let expr = arg.expr, store.customFields[expr.wrappedValue.id] != nil {
       NavigationLink {
-        ExprView(field: field, expr: expr)
+        ExprView(expr: expr)
       } label: {
         CustomFieldQueryDisplayView(expr: expr.wrappedValue)
           .listRowInsets(EdgeInsets())
@@ -118,183 +118,11 @@ private struct OpView: View {
   }
 }
 
-extension CustomFieldQuery.FieldOperator {
-  static func eligibleOperators(for dataType: CustomField.DataType) -> [Self] {
-    let extra: [Self] =
-      switch dataType {
-      case .select: [.exact, .in]
-      case .boolean: [.exact]
-      case .string, .longText, .url: [.exact, .icontains]
-      case .monetary: [.exact, .icontains, .gt, .gte, .lt, .lte]
-      case .float, .integer: [.exact, .gt, .gte, .lt, .lte]
-      case .date: [.exact, .gte, .lte]
-      case .documentLink: [.contains]
-      default: []
-      }
-
-    var result: [Self] = [.exists, .isnull]
-    result.append(contentsOf: extra)
-
-    return result
-  }
-}
-
-private struct ToggleArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-  @State private var toggleValue: Bool = false
-
-  init(value: Binding<CustomFieldQuery.Argument>) {
-    _value = value
-    if case .string(let val) = self.value {
-      _toggleValue = State(initialValue: val != "false")
-    } else {
-      _toggleValue = State(initialValue: false)
-    }
-  }
-
-  var body: some View {
-    Toggle(isOn: $toggleValue) {
-      Text(.customFields(.queryArgumentLabel))
-    }
-
-    .task {
-      // To ensure the view matches the actual value, we need to reset the value here
-      value = .string(toggleValue ? "true" : "false")
-    }
-
-    .onChange(of: toggleValue) {
-      value = .string(toggleValue ? "true" : "false")
-    }
-  }
-}
-
-private struct StringArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var stringValue: String = ""
-
-  var body: some View {
-    VStack(alignment: .leading) {
-      Text(.customFields(.queryArgumentLabel))
-        .font(.caption)
-
-      TextField(
-        String(localized: .customFields(.queryArgumentLabel)),
-        text: $stringValue)
-    }
-
-    .task {
-      switch value {
-      case .string(let val):
-        stringValue = val
-      case .number(let val):
-        stringValue = String(val)
-        value = .string(stringValue)
-      case .integer(let val):
-        stringValue = String(val)
-        value = .string(stringValue)
-      case .array:
-        // nothing we can do here
-        stringValue = ""
-        value = .string("")
-      }
-    }
-
-    .onChange(of: stringValue) {
-      value = .string(stringValue)
-    }
-  }
-}
-
-private struct FloatArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var stringValue: String = ""
-
-  var body: some View {
-    VStack(alignment: .leading) {
-      Text(.customFields(.queryArgumentLabel))
-        .font(.caption)
-
-      TextField(
-        String(localized: .customFields(.queryArgumentLabel)),
-        text: $stringValue
-      )
-      .keyboardType(.decimalPad)
-    }
-
-    .task {
-      if case .number(let val) = value {
-        stringValue = String(val)
-      } else if case .string(let val) = value, let doubleVal = Double(val) {
-        stringValue = String(doubleVal)
-        value = .number(doubleVal)  // Convert to number
-      } else {
-        stringValue = "0"
-        value = .number(0.0)  // Ensure we have a valid number
-      }
-    }
-
-    .onChange(of: stringValue) { old, new in
-      guard let val = Double(String(new)) else {
-        stringValue = old  // Revert to old value if invalid
-        return
-      }
-
-      value = .number(val)
-    }
-  }
-}
-
 #Preview("Float") {
   @Previewable @State var expr = ExprContent(id: 1, op: .gte, arg: .number(1.2))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == expr.id }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
-  }
-}
-
-private struct IntegerArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var stringValue: String = ""
-
-  var body: some View {
-    VStack(alignment: .leading) {
-      Text(.customFields(.queryArgumentLabel))
-        .font(.caption)
-
-      TextField(
-        String(localized: .customFields(.queryArgumentLabel)),
-        text: $stringValue
-      )
-      .keyboardType(.decimalPad)
-    }
-
-    .task {
-      if case .integer(let val) = value {
-        stringValue = String(val)
-      } else if case .string(let val) = value, let intVal = Int(val) {
-        stringValue = String(intVal)
-        value = .integer(intVal)  // Convert to integer
-      } else {
-        stringValue = "0"
-        value = .integer(0)  // Ensure we have a valid number
-      }
-    }
-
-    .onChange(of: stringValue) { old, new in
-      guard let val = Int(String(new)) else {
-        stringValue = old  // Revert to old value if invalid
-        return
-      }
-
-      value = .integer(val)
-    }
+    ExprView(expr: $expr)
   }
 }
 
@@ -302,50 +130,7 @@ private struct IntegerArgView: View {
   @Previewable @State var expr = ExprContent(id: 4, op: .gte, arg: .integer(2))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == expr.id }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
-  }
-}
-
-private struct DocumentArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var ids: [UInt] = []
-
-  private func updateValue() {
-    value = .array(ids.map { .integer(Int($0)) })
-  }
-
-  var body: some View {
-    VStack(alignment: .leading) {
-      DocumentSelectionView(
-        title: String(localized: .customFields(.queryArgumentLabel)),
-        documentIds: $ids,
-        document: nil)
-    }
-
-    .task {
-      if case .array(let arr) = value {
-        ids = arr.compactMap {
-          if case .integer(let id) = $0 {
-            return UInt(id)
-          }
-          return nil
-        }
-        // Rewrite the value so it's value once we switch to this data type
-        updateValue()
-      } else {
-        value = .array([])
-        ids = []
-      }
-    }
-
-    .onChange(of: ids) {
-      updateValue()
-    }
+    ExprView(expr: $expr)
   }
 }
 
@@ -357,42 +142,7 @@ private struct DocumentArgView: View {
     ]))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == expr.id }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
-  }
-}
-
-private struct DateArgView: View {
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State var date = Date.now
-
-  private func updateValue() {
-    value = .string(CustomFieldInstance.dateFormatter.string(from: date))
-  }
-
-  var body: some View {
-    DatePicker(selection: $date, displayedComponents: .date) {
-      Text(.customFields(.queryArgumentLabel))
-    }
-
-    .task {
-      if case .string(let val) = value {
-        if let date = CustomFieldInstance.dateFormatter.date(from: val) {
-          self.date = date
-        } else {
-          date = .now
-        }
-      }
-      updateValue()
-    }
-
-    .onChange(of: date) {
-      updateValue()
-    }
+    ExprView(expr: $expr)
   }
 }
 
@@ -400,43 +150,7 @@ private struct DateArgView: View {
   @Previewable @State var expr = ExprContent(id: 3, op: .exact, arg: .string("2025-10-09"))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == expr.id }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
-  }
-}
-
-private struct SelectExactArgView: View {
-  var field: CustomField
-
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var selected: String = ""
-
-  var body: some View {
-    Picker(String(localized: .customFields(.queryArgumentLabel)), selection: $selected) {
-      ForEach(field.extraData.selectOptions) { option in
-        Text(option.label)
-          .tag(option.id)
-      }
-    }
-
-    .task {
-      if case .string(let val) = value,
-        field.extraData.selectOptions.contains(where: { $0.id == val })
-      {
-        selected = val
-      } else {
-        selected = field.extraData.selectOptions.first?.id ?? ""
-        value = .string(selected)
-      }
-    }
-
-    .onChange(of: selected) {
-      value = .string(selected)
-    }
+    ExprView(expr: $expr)
   }
 }
 
@@ -525,168 +239,11 @@ extension MultiPicker where Label == EmptyView {
   }
 }
 
-private struct SelectInArgView: View {
-  var field: CustomField
-
-  @Binding var value: CustomFieldQuery.Argument
-
-  @State private var selected: [String] = []
-
-  private func optionString(_ id: String) -> String {
-    field.extraData.selectOptions.first(where: { $0.id == id })?.label ?? "???"
-  }
-
-  var body: some View {
-    MultiPicker(
-      options: field.extraData.selectOptions.map(\.id),
-      selection: $selected,
-      content: { option in Text(optionString(option)) },
-      label: {
-        Text(String(localized: .customFields(.queryArgumentLabel)))
-      },
-      summary: optionString
-    )
-
-    .task {
-      switch value {
-      case .string(let val) where field.extraData.selectOptions.contains(where: { $0.id == val }):
-        selected = [val]
-
-      case .array(let arr):
-        selected = arr.compactMap {
-          if case .string(let id) = $0,
-            field.extraData.selectOptions.contains(where: { $0.id == id })
-          {
-            return id
-          }
-          return nil
-        }
-        value = .array(selected.map { .string($0) })
-
-      default:
-        selected = []
-        value = .array([])
-      }
-    }
-
-    .onChange(of: selected) {
-      value = .array(selected.map { .string($0) })
-    }
-  }
-}
-
 #Preview("Select") {
   @Previewable @State var expr = ExprContent(id: 10, op: .in, arg: .array([.string("bb")]))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == expr.id }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
-  }
-}
-
-private struct ExprArgView: View {
-  @Binding var op: CustomFieldQuery.FieldOperator
-  @Binding var field: CustomField
-  @Binding var value: CustomFieldQuery.Argument
-
-  private func unknownView() -> some View {
-    let debugStr = CustomFieldQuery.expr(field.id, op, value).rawValue
-
-    return VStack {
-      WarningView {
-        if Bundle.main.appConfiguration == .AppStore {
-          // On AppStore version, just show basic info
-          Text(.customFields(.invalidOperatorForField))
-        } else {
-          // In TestFlight, encourage users to help
-
-          VStack(alignment: .leading) {
-            Text("Operation *\(op.localizedName)* is not covered by UI")
-            Text("Expression is: `\(debugStr)`")
-            Text("Custom field type: `\(String(describing: field.dataType))`")
-          }
-        }
-      }
-
-      if Bundle.main.appConfiguration != .AppStore {
-        Divider()
-
-        Text(
-          "This should be covered by the UI. **You're on TestFlight**: please send me feedback with the details:"
-        )
-
-        Button("Copy details to clipboard!") {
-          let detailStr = """
-            Uncovered custom field query construct:
-            OP: \(String(describing: op))
-            Field: \(String(describing: field))
-            Argument: \(String(describing: value))
-            """
-          Pasteboard.general.string = detailStr
-          Logger.shared.warning("\(detailStr)")
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.yellow)
-      }
-    }
-  }
-
-  var body: some View {
-    switch op {
-    case .exists, .isnull:
-      ToggleArgView(value: $value)
-    case .exact:
-      switch field.dataType {
-      case .boolean:
-        ToggleArgView(value: $value)
-      case .string, .longText, .url, .monetary:
-        StringArgView(value: $value)
-      case .float:
-        FloatArgView(value: $value)
-      case .integer:
-        IntegerArgView(value: $value)
-      case .date:
-        DateArgView(value: $value)
-      case .select:
-        SelectExactArgView(
-          field: field,
-          value: $value)
-      default: unknownView()
-      }
-    case .icontains:
-      StringArgView(value: $value)
-    case .gt, .gte, .lt, .lte:
-      switch field.dataType {
-      case .monetary, .float:
-        FloatArgView(value: $value)
-      case .integer:
-        IntegerArgView(value: $value)
-      case .date:
-        DateArgView(value: $value)
-      default: unknownView()
-      }
-    case .contains:
-      switch field.dataType {
-      case .documentLink:
-        DocumentArgView(value: $value)
-      default: unknownView()
-      }
-    case .in:
-      switch field.dataType {
-      case .select:
-        SelectInArgView(
-          field: field,
-          value: $value)
-
-      default: unknownView()
-      }
-    }
-
-    // DEBUG:
-    // Text(String(describing: value))
+    ExprView(expr: $expr)
   }
 }
 
@@ -705,67 +262,115 @@ private struct WarningView<Content: View>: View {
   }
 }
 
+private struct ExprArgView: View {
+  let kind: CustomFieldQuery.ArgumentKind
+  let field: CustomField
+  @Binding var value: CustomFieldQuery.Argument
+
+  private var label: String { String(localized: .customFields(.queryArgumentLabel)) }
+
+  private func captioned(_ content: some View) -> some View {
+    VStack(alignment: .leading) {
+      Text(label)
+        .font(.caption)
+      content
+    }
+  }
+
+  var body: some View {
+    switch kind {
+    case .toggle:
+      Toggle(label, isOn: $value.isOn)
+    case .text:
+      captioned(TextField(label, text: $value.text))
+    case .decimal, .integer:
+      captioned(
+        NumberField(
+          label, value: $value.number,
+          fractionDigits: kind == .integer ? 0 : field.dataType == .monetary ? 2 : 38))
+    case .date:
+      DatePicker(
+        label,
+        selection: Binding(get: { value.date ?? .now }, set: { value.date = $0 }),
+        displayedComponents: .date)
+    case .option:
+      Picker(label, selection: $value.text) {
+        ForEach(field.extraData.selectOptions) { option in
+          Text(option.label).tag(option.id)
+        }
+      }
+    case .options:
+      MultiPicker(
+        options: field.extraData.selectOptions.map(\.id),
+        selection: $value.strings,
+        content: { Text(optionLabel($0)) },
+        label: { Text(label) },
+        summary: optionLabel)
+    case .documents:
+      DocumentSelectionView(title: label, documentIds: $value.ids, document: nil)
+    }
+  }
+
+  private func optionLabel(_ id: String) -> String {
+    field.extraData.selectOptions.first { $0.id == id }?.label ?? "???"
+  }
+}
+
 private struct ExprView: View {
-  @State var field: CustomField
   @Binding var expr: ExprContent
 
   @Environment(DocumentStore.self) private var store
 
   private var fields: [CustomField] {
-    Array(
-      store.customFields.values
-        .sorted(by: {
-          $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        })
-    )
+    store.customFields.values.sorted {
+      $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+    }
   }
 
-  private typealias FieldOperator = CustomFieldQuery.FieldOperator
-
-  private func updateField(_: UInt) {
-    guard let field = store.customFields[expr.id] else {
-      Logger.shared.error(
-        "Expression set to field with id \(expr.id, privacy: .public) which was not found")
-      return
+  /// Changes the field or operator, and the argument along with them.
+  private func update(_ change: (inout ExprContent) -> Void) {
+    var new = expr
+    change(&new)
+    if let field = store.customFields[new.id], let kind = new.op.argumentKind(for: field.dataType) {
+      new.arg = new.arg.fitted(to: kind, options: field.extraData.selectOptions)
     }
-
-    self.field = field
+    expr = new
   }
 
   var body: some View {
     Form {
-      Section {
-        Picker(.customFields(.queryFieldLabel), selection: $expr.id) {
-          ForEach(fields, id: \.id) { field in
-            Text(field.name).tag(field.id)
+      if let field = store.customFields[expr.id] {
+        Section {
+          Picker(
+            .customFields(.queryFieldLabel),
+            selection: Binding(get: { expr.id }, set: { id in update { $0.id = id } })
+          ) {
+            ForEach(fields) { field in
+              Text(field.name).tag(field.id)
+            }
           }
-        }
 
-        let eligible = FieldOperator.eligibleOperators(for: field.dataType)
-        Picker(.customFields(.queryOperatorLabel), selection: $expr.op) {
-          ForEach(FieldOperator.allCases, id: \.self) { op in
-            Text(op.localizedName)
-              .tag(op)
-              .selectionDisabled(!eligible.contains(op))
+          Picker(
+            .customFields(.queryOperatorLabel),
+            selection: Binding(get: { expr.op }, set: { op in update { $0.op = op } })
+          ) {
+            ForEach(CustomFieldQuery.FieldOperator.allCases, id: \.self) { op in
+              Text(op.localizedName)
+                .tag(op)
+                .selectionDisabled(op.argumentKind(for: field.dataType) == nil)
+            }
           }
-        }
-        if FieldOperator.eligibleOperators(for: field.dataType).contains(expr.op) {
-          ExprArgView(op: $expr.op, field: $field, value: $expr.arg)
-        } else {
-          WarningView {
-            Text(.customFields(.invalidOperatorForField))
+
+          if let kind = expr.op.argumentKind(for: field.dataType) {
+            ExprArgView(kind: kind, field: field, value: $expr.arg)
+          } else {
+            WarningView {
+              Text(.customFields(.invalidOperatorForField))
+            }
           }
         }
       }
-
-      // @TODO: Remove this!
-      // DEBUG:
-      //            Section {
-      //                Text(CustomFieldQuery.expr(expr).rawValue)
-      //            }
     }
-
-    .onChange(of: expr.id) { updateField(expr.id) }
   }
 }
 
@@ -1055,10 +660,6 @@ private struct PreviewHelper<C: View>: View {
   @Previewable @State var expr = ExprContent(id: 7, op: .exists, arg: .string("test"))
 
   PreviewHelper {
-    if let field = customFields.first(where: { $0.id == 7 }) {
-      ExprView(field: field, expr: $expr)
-    } else {
-      Text("Field not found")
-    }
+    ExprView(expr: $expr)
   }
 }
