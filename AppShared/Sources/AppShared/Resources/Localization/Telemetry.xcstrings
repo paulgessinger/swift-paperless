@@ -5,9 +5,51 @@
       "comment" : "Short description of usage sharing on the card above a beta build's release notes. Shown to beta testers only.",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
             "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
           }
         }
