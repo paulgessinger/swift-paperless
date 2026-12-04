@@ -64,6 +64,14 @@ extension Endpoint {
       queryItems: [URLQueryItem(name: "page_size", value: String(100_000))])
   }
 
+  public static func createCustomField() -> Endpoint {
+    Endpoint(path: "/api/custom_fields")
+  }
+
+  public static func customField(id: UInt) -> Endpoint {
+    Endpoint(path: "/api/custom_fields/\(id)")
+  }
+
   public static func searchAutocomplete(term: String, limit: UInt = 10) -> Endpoint {
     Endpoint(
       path: "/api/search/autocomplete",

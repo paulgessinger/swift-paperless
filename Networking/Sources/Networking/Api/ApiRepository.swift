@@ -1460,6 +1460,36 @@ extension ApiRepository: Repository {
     return try await cursor.collectAll().map(\.domain)
   }
 
+  /// Backstop: callers hide editing on these backends.
+  private func requireCustomFieldEditing() throws {
+    guard supports(feature: .customFieldEditing) else {
+      throw RequestError.unsupportedVersion(sentVersion: effectiveApiVersion)
+    }
+  }
+
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    try requireCustomFieldEditing()
+    let api: ApiCustomField = try await create(
+      element: ApiCustomFieldCreate(from: customField),
+      endpoint: .createCustomField(),
+      returns: ApiCustomField.self)
+    return api.domain
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    try requireCustomFieldEditing()
+    let api: ApiCustomField = try await update(
+      element: ApiCustomFieldUpdate(from: customField),
+      endpoint: .customField(id: customField.id),
+      returns: ApiCustomField.self)
+    return api.domain
+  }
+
+  public func delete(customField: CustomField) async throws {
+    try requireCustomFieldEditing()
+    try await delete(CustomField.self, endpoint: .customField(id: customField.id))
+  }
+
   // MARK: Server configuration
 
   public func serverConfiguration() async throws -> ServerConfiguration {

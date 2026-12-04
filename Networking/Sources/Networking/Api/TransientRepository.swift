@@ -439,6 +439,36 @@ extension TransientRepository: Repository {
     customFields.map(\.value)
   }
 
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    let id = generateId()
+    let field = CustomField(
+      id: id, name: customField.name, dataType: customField.dataType,
+      extraData: withOptionIDs(customField.extraData))
+    customFields[id] = field
+    return field
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    var field = customField
+    field.extraData = withOptionIDs(field.extraData)
+    customFields[field.id] = field
+    return field
+  }
+
+  public func delete(customField: CustomField) async throws {
+    customFields.removeValue(forKey: customField.id)
+  }
+
+  /// Gives new select options an id, as the server does.
+  private func withOptionIDs(_ extraData: CustomFieldExtraData) -> CustomFieldExtraData {
+    var extraData = extraData
+    for index in extraData.selectOptions.indices
+    where extraData.selectOptions[index].id.isEmpty {
+      extraData.selectOptions[index].id = "option-\(generateId())"
+    }
+    return extraData
+  }
+
   // MARK: - Server Configuration
 
   public func serverConfiguration() async throws -> ServerConfiguration {
