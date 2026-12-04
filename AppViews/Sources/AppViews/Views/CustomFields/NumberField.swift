@@ -34,6 +34,9 @@ public struct NumberField: View {
       .keyboardType(.numbersAndPunctuation)
       .autocorrectionDisabled()
       .onChange(of: text) { old, new in
+        // Text set from the value is kept even beyond what can be typed, like
+        // 1e-40, which has more digits than the input allows.
+        guard new != format.text(value) else { return }
         if format.accepts(new) {
           value = format.number(new)
         } else {
