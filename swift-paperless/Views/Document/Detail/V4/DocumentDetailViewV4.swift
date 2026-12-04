@@ -324,7 +324,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         action: { activeFieldEdit = .owner },
         transitionID: .owner,
         namespace: namespace,
-        enabled: canChange
+        enabled: store.userCanChangePermissions(document: document)
       )
       .editPopover(
         forFieldEdit: .owner,

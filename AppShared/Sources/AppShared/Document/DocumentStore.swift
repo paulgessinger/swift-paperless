@@ -544,6 +544,12 @@ public final class DocumentStore: Sendable {
         }
       }
 
+      // paperless-ngx rejects any `set_permissions` key from a non-owner, even
+      // unchanged; a nil value leaves it out. The full_perms response restores it.
+      if let currentUser, !currentUser.canChangePermissions(of: document) {
+        document.permissions = nil
+      }
+
       // The repository write-throughs the confirmed value to the DB; the list/detail
       // observations repaint it in place (no in-memory dict to update).
       let updated = try await repository.update(document: document)
@@ -1249,6 +1255,12 @@ extension DocumentStore {
     }
 
     return currentUser?.canChange(document) ?? false
+  }
+
+  public func userCanChangePermissions(document: Document) -> Bool {
+    guard userCanChange(document: document) else { return false }
+    guard permissionsKnown, let currentUser else { return true }
+    return currentUser.canChangePermissions(of: document)
   }
 
   public func userCanDelete(document: Document) -> Bool {

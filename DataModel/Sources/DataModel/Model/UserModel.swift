@@ -58,6 +58,13 @@ extension User {
     return false
   }
 
+  /// Whether paperless-ngx accepts an owner or `set_permissions` change on
+  /// `resource` from this user. Group or user change permission is not enough.
+  public func canChangePermissions(of resource: some PermissionsModel) -> Bool {
+    isSuperUser || resource.owner == .none || resource.owner == .unset
+      || resource.owner == .user(id)
+  }
+
   public func canView(_ resource: some PermissionsModel) -> Bool {
     // Change permissions imply view permissions
     if canChange(resource) {
