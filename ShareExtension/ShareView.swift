@@ -49,6 +49,7 @@ struct ShareView: View {
   /// Called once per document, after its upload succeeded.
   private func internalCallback() {
     TelemetryService.record(.shareExtensionUploaded)
+    ReviewPrompt.current.recordSignificantEvent()
     if !attachmentManager.importUrls.isEmpty {
       attachmentManager.importUrls.removeFirst()
     }

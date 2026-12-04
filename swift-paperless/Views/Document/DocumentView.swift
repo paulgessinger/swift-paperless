@@ -104,6 +104,10 @@ struct DocumentView: View {
   @StateObject private var importModel = DocumentImportModel()
   /// What a successful upload from the create sheet counts as.
   @State private var uploadFeature: TelemetryFeature?
+  /// Whether the open create sheet has uploaded anything.
+  @State private var uploadedInCreateSheet = false
+  /// Bumped when a create sheet that uploaded closes; may ask for a review.
+  @State private var reviewTrigger = 0
 
   @State private var logoutRequested = false
 
@@ -130,6 +134,8 @@ struct DocumentView: View {
 
   private func createCallback() {
     if let uploadFeature { TelemetryService.record(uploadFeature) }
+    ReviewPrompt.current.recordSignificantEvent()
+    uploadedInCreateSheet = true
     importModel.pop()
     if importModel.done {
       showCreateModal = false
@@ -804,6 +810,12 @@ struct DocumentView: View {
       onDismiss: {
         importModel.reset()
         uploadFeature = nil
+        // Screenshot captures run in preview mode; sync failures mean the
+        // user is likely looking at an error.
+        if uploadedInCreateSheet, !connectionManager.previewMode, store.syncFailures.isEmpty {
+          reviewTrigger += 1
+        }
+        uploadedInCreateSheet = false
       }
     ) {
       DocumentModelWrapper(
@@ -814,6 +826,8 @@ struct DocumentView: View {
       .environment(store)
       .environmentObject(errorController)
     }
+
+    .requestReviewIfAppropriate(trigger: reviewTrigger)
 
     .sheet(isPresented: $showDataScanner) {
       DataScannerView(store: store)
