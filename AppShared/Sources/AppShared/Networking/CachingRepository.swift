@@ -1346,8 +1346,19 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
 
   public func update(document: Document) async throws -> Document {
     let updated = try await wrapped.update(document: document)
+    await writeThrough(updated, "update(document:)")
+    return updated
+  }
+
+  public func removeInboxTags(documentID: UInt) async throws -> Document {
+    let updated = try await wrapped.removeInboxTags(documentID: documentID)
+    await writeThrough(updated, "removeInboxTags(documentID:)")
+    return updated
+  }
+
+  private func writeThrough(_ updated: Document, _ operation: String) async {
     // Write the confirmed object through; the join observation repaints the row
-    // in place. `update` is fetched with `full_perms` (see ApiRepository) so the
+    // in place. The request asks for `full_perms` (see ApiRepository) so the
     // response carries permissions/custom fields — a `.full` write replaces the
     // row completely without dropping them. Ordering under the active sort isn't
     // recomputed offline — mark affected queries stale.
@@ -1360,11 +1371,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // has just earned the right to clear) or removes the document from it (a
     // delete reconcile, after which there is nothing left to mark). Neither
     // leaves a wrong state behind.
-    await commitCache("update(document:)", heal: .documents) { [database, serverID] in
+    await commitCache(operation, heal: .documents) { [database, serverID] in
       try await database.upsertDocument(updated, serverID: serverID)
       try await database.markQueriesOrderStale(containing: updated.id, serverID: serverID)
     }
-    return updated
   }
 
   public func delete(document: Document) async throws {

@@ -16,6 +16,9 @@ public class NullRepository: Repository {
   public init() {}
 
   public func update(document _: Document) async throws -> Document { throw NotImplemented() }
+  public func removeInboxTags(documentID _: UInt) async throws -> Document {
+    throw NotImplemented()
+  }
   public func delete(document _: Document) async throws { throw NotImplemented() }
   public func create(document _: ProtoDocument, file _: URL, filename _: String) async throws {
     throw NotImplemented()
