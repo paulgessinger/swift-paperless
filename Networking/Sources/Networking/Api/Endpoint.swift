@@ -108,7 +108,9 @@ extension Endpoint {
     var terms = [
       filter.sortOrder.reverse ? "-\(filter.sortField.rawValue)" : filter.sortField.rawValue
     ]
-    if stableOrdering {
+    // paperless-ngx parses a `custom_field_<id>` ordering as the whole remainder
+    // of the parameter, so any secondary term turns it into a 500.
+    if stableOrdering, !filter.sortField.isCustomField {
       terms.append("id")
     }
     var seenFields = Set<String>()

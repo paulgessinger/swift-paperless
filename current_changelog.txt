@@ -6,3 +6,4 @@
 - New "Remove downloads" button in Offline & Sync removes the downloaded files from the device, for this server or all of them, until the next sync
 - Switching to an offline browsing mode that keeps less now removes files you never opened right away
 - Settings has a new Rate on the App Store row for leaving a review
+- Sorting documents or a saved view by a custom field no longer fails with a server error

@@ -65,6 +65,10 @@ public enum SortField: RawRepresentable, Codable, Equatable, Hashable, Sendable 
     }
   }
 
+  public var isCustomField: Bool {
+    if case .customField = self { true } else { false }
+  }
+
   public var rawValue: String {
     switch self {
     case .asn: "archive_serial_number"
