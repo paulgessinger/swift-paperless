@@ -2,9 +2,9 @@
 //  ServerKeychain.swift
 //  AppShared
 //
-//  One keychain item per server, keyed by URL + username, holding what a
-//  second device needs to use the server: the token, the extra headers and
-//  enough identity to build its connection row.
+//  One keychain item per server, filed under its normalised URL (service)
+//  and username (account), holding what is needed to connect: the token, the
+//  extra headers and the sign-in method.
 //
 
 import Common
@@ -16,11 +16,11 @@ import os
 
 /// The value of a server's keychain item.
 ///
-/// `version` is written as ``currentVersion``. A newer build may add fields;
-/// this one decodes what it knows and drops the rest when it writes the item
-/// back.
+/// Only what connecting needs. The display name and the user's details stay
+/// in the device's database. Version 1 payloads, which also carried those,
+/// decode: unknown keys are ignored.
 public struct ServerKeychainPayload: Codable, Equatable, Sendable {
-  public static let currentVersion = 1
+  public static let currentVersion = 2
 
   public struct Header: Codable, Equatable, Sendable {
     public var id: UUID
@@ -35,49 +35,31 @@ public struct ServerKeychainPayload: Codable, Equatable, Sendable {
   }
 
   public var version: Int
-  public var url: URL
-  public var username: String
-  public var userID: UInt
-  public var isSuperUser: Bool
-  public var groups: [UInt]
   public var token: String?
   public var extraHeaders: [Header]
-  public var friendlyName: String?
   /// Raw value of ``ConnectionAuthMethod``.
   public var authMethod: String?
 
-  public init(
-    url: URL, username: String, userID: UInt, isSuperUser: Bool, groups: [UInt] = [],
-    token: String?, extraHeaders: [Header] = [], friendlyName: String? = nil,
-    authMethod: String? = nil
-  ) {
+  public init(token: String?, extraHeaders: [Header] = [], authMethod: String? = nil) {
     version = Self.currentVersion
-    self.url = url
-    self.username = username
-    self.userID = userID
-    self.isSuperUser = isSuperUser
-    self.groups = groups
     self.token = token
     self.extraHeaders = extraHeaders
-    self.friendlyName = friendlyName
     self.authMethod = authMethod
   }
 
   enum CodingKeys: String, CodingKey {
     case version = "v"
-    case url
-    case username
-    case userID = "user_id"
-    case isSuperUser = "is_superuser"
-    case groups
     case token
     case extraHeaders = "extra_headers"
-    case friendlyName = "friendly_name"
     case authMethod = "auth_method"
   }
 
-  public var key: KeychainItemKey {
-    ServerKeychain.key(url: url, username: username)
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    version = try container.decode(Int.self, forKey: .version)
+    token = try container.decodeIfPresent(String.self, forKey: .token)
+    extraHeaders = try container.decodeIfPresent([Header].self, forKey: .extraHeaders) ?? []
+    authMethod = try container.decodeIfPresent(String.self, forKey: .authMethod)
   }
 
   public var headerValues: [Connection.HeaderValue] {
@@ -92,22 +74,8 @@ public struct ServerKeychainPayload: Codable, Equatable, Sendable {
     values.map { Header(id: $0.id, key: $0.key, value: $0.value) }
   }
 
-  /// `stored`'s fields, with `token`.
-  public init(stored: StoredConnection, token: String?) {
-    self.init(
-      url: stored.url, username: stored.user.username, userID: stored.user.id,
-      isSuperUser: stored.user.isSuperUser, groups: stored.user.groups, token: token,
-      extraHeaders: Self.headers(stored.extraHeaders), friendlyName: stored.friendlyName,
-      authMethod: stored.authMethod?.rawValue)
-  }
-
-  /// `record`'s fields, with `token`.
-  init(record: ConnectionRecord, token: String?) {
-    self.init(
-      url: record.url, username: record.user.username, userID: record.user.id,
-      isSuperUser: record.user.isSuperUser, groups: record.user.groups, token: token,
-      extraHeaders: record.extraHeaders.map { Header(id: $0.id, key: $0.key, value: $0.value) },
-      friendlyName: record.friendlyName, authMethod: record.authMethod)
+  static func headers(_ stored: [ConnectionRecord.StoredHeader]) -> [Header] {
+    stored.map { Header(id: $0.id, key: $0.key, value: $0.value) }
   }
 
   private static let encoder: JSONEncoder = {
@@ -126,17 +94,16 @@ public struct ServerKeychainPayload: Codable, Equatable, Sendable {
 }
 
 /// What a server's keychain item holds.
-enum ServerKeychainValue: Equatable {
+enum ServerKeychainValue: Equatable, Sendable {
   case payload(ServerKeychainPayload)
-  /// The raw token items written before the payload existed. Empty means none.
+  /// The raw token items written before the payload existed.
   case legacyToken(String?)
 
   init(data: Data) {
     if let payload = try? JSONDecoder().decode(ServerKeychainPayload.self, from: data) {
       self = .payload(payload)
     } else {
-      let token = String(data: data, encoding: .utf8)
-      self = .legacyToken(token?.isEmpty == false ? token : nil)
+      self = .legacyToken(String(data: data, encoding: .utf8))
     }
   }
 
@@ -153,39 +120,85 @@ enum ServerKeychainValue: Equatable {
   var payload: ServerKeychainPayload? {
     if case .payload(let payload) = self { payload } else { nil }
   }
-}
 
-/// Reads and writes servers' keychain items.
-///
-/// With sync on, an item is written synchronizable, so iCloud Keychain carries
-/// it (end to end encrypted) to the user's other devices and into backups.
-/// With sync off it is written local only, and the synchronizable copy is left
-/// alone: deleting it would delete it on every device.
-///
-/// A key can hold both variants. Reads take the synchronizable one first when
-/// sync is on, the local one first when it is off.
-///
-/// Thread-safe: it holds no state besides the store, and each keychain call is
-/// atomic. The reconcile pass is the only multi-step writer and runs on the
-/// main actor (``ConnectionManager``); a concurrent reader sees the old or the
-/// new item, both of which hold a working token.
-public final class ServerKeychain: Sendable {
-  /// The real keychain, with sync following the user's setting.
-  public static let shared = ServerKeychain(
-    store: SystemKeychainStore(),
-    isSyncEnabled: { SettingsStore.shared[.syncServersWithICloudKeychain] })
-
-  let store: any KeychainStore
-  private let isSyncEnabledProvider: @Sendable () -> Bool
-
-  public init(store: any KeychainStore, isSyncEnabled: @escaping @Sendable () -> Bool) {
-    self.store = store
-    isSyncEnabledProvider = isSyncEnabled
+  /// A payload for this value: itself, or a legacy token with `authMethod`.
+  func upgraded(authMethod: String?) -> ServerKeychainPayload {
+    payload ?? ServerKeychainPayload(token: token, authMethod: authMethod)
   }
 
-  public var isSyncEnabled: Bool { isSyncEnabledProvider() }
+  /// Whether a user would see these as different logins.
+  func differs(from other: ServerKeychainValue) -> Bool {
+    guard let mine = payload, let theirs = other.payload else {
+      return token != other.token
+    }
+    return mine.token != theirs.token || mine.extraHeaders != theirs.extraHeaders
+      || mine.authMethod != theirs.authMethod
+  }
+}
 
+/// Which class of keychain item holds the servers.
+public enum ServerKeychainMode: String, Sendable {
+  /// Synchronizable: iCloud Keychain carries the items to the user's other
+  /// devices and into backups, end to end encrypted.
+  case synced
+  /// This device only.
+  case local
+
+  var synchronizable: Bool { self == .synced }
+}
+
+/// Reads and writes servers' keychain items, in one class at a time.
+///
+/// The mode is the "Sync servers with iCloud Keychain" setting. Every lookup,
+/// listing, write and delete is scoped to that mode's class. The one exception
+/// is a read-only fallback while the switch to the mode is unfinished
+/// (``isTransitionComplete``): a server not yet in the mode's class is read
+/// from the local class, under its normalised key and then under the exact
+/// URL string earlier builds used.
+///
+/// Thread-safe: it holds no state besides the store and the settings, and each
+/// keychain call is atomic.
+public final class ServerKeychain: Sendable {
+  /// The real keychain and the app group's settings, which the Share
+  /// Extension reads too.
+  public static let shared = ServerKeychain(store: SystemKeychainStore(), settings: .shared)
+
+  let store: any KeychainStore
+  let settings: SettingsStore
+
+  public init(store: any KeychainStore, settings: SettingsStore) {
+    self.store = store
+    self.settings = settings
+  }
+
+  public var mode: ServerKeychainMode {
+    settings[.syncServersWithICloudKeychain] ? .synced : .local
+  }
+
+  /// The mode whose switch last finished; `nil` before the first.
+  var appliedMode: ServerKeychainMode? {
+    settings[.serverKeychainAppliedMode].flatMap(ServerKeychainMode.init(rawValue:))
+  }
+
+  func setAppliedMode(_ mode: ServerKeychainMode) {
+    settings[.serverKeychainAppliedMode] = mode.rawValue
+  }
+
+  func setMode(_ mode: ServerKeychainMode) {
+    settings[.syncServersWithICloudKeychain] = mode == .synced
+  }
+
+  public var isTransitionComplete: Bool { appliedMode == mode }
+
+  // MARK: Keys
+
+  /// The key a server's item is filed under.
   public static func key(url: URL, username: String) -> KeychainItemKey {
+    KeychainItemKey(service: ServerAddress.normalized(url), account: username)
+  }
+
+  /// The key earlier builds filed a token under: the URL exactly as stored.
+  static func legacyKey(url: URL, username: String) -> KeychainItemKey {
     KeychainItemKey(service: url.absoluteString, account: username)
   }
 
@@ -197,75 +210,88 @@ public final class ServerKeychain: Sendable {
     key(url: record.url, username: record.user.username)
   }
 
-  /// The preferred item under `key`, or `nil` if there is none.
-  func value(for key: KeychainItemKey) throws(Keychain.KeychainError) -> ServerKeychainValue? {
-    let items = try store.items(for: key)
-    let preferSynced = isSyncEnabled
-    let item =
-      items.first { $0.synchronizable == preferSynced } ?? items.first
-    return item?.data.map(ServerKeychainValue.init(data:))
-  }
+  // MARK: Reading
 
-  public func payload(for key: KeychainItemKey) throws(Keychain.KeychainError)
-    -> ServerKeychainPayload?
+  func read(_ key: KeychainItemKey, synchronizable: Bool) throws(Keychain.KeychainError)
+    -> ServerKeychainValue?
   {
-    try value(for: key)?.payload
+    try store.read(key, synchronizable: synchronizable).map(ServerKeychainValue.init(data:))
   }
 
-  public func token(for key: KeychainItemKey) throws(Keychain.KeychainError) -> String? {
-    try value(for: key)?.token
+  /// The local item an earlier build or the local mode left: under the
+  /// normalised key, else the exact URL string.
+  func readLocal(url: URL, username: String) throws(Keychain.KeychainError)
+    -> ServerKeychainValue?
+  {
+    let key = Self.key(url: url, username: username)
+    if let value = try read(key, synchronizable: false) { return value }
+    let legacy = Self.legacyKey(url: url, username: username)
+    guard legacy != key else { return nil }
+    return try read(legacy, synchronizable: false)
   }
 
-  /// Writes `payload` where the setting says. With sync on, a local copy is
-  /// then removed, so it can't go stale behind the synced one.
-  public func save(_ payload: ServerKeychainPayload) throws(Keychain.KeychainError) {
-    try save(payload, synchronizable: isSyncEnabled)
+  /// The server's item in the active class, falling back to the local class
+  /// while the switch to the mode is unfinished. `nil` means not found.
+  func value(url: URL, username: String) throws(Keychain.KeychainError) -> ServerKeychainValue? {
+    let mode = mode
+    let key = Self.key(url: url, username: username)
+    if mode == .synced {
+      if let value = try read(key, synchronizable: true) { return value }
+      guard !isTransitionComplete else { return nil }
+    }
+    return try readLocal(url: url, username: username)
   }
 
-  func save(_ payload: ServerKeychainPayload, synchronizable: Bool)
+  public func token(url: URL, username: String) throws(Keychain.KeychainError) -> String? {
+    try value(url: url, username: username)?.token
+  }
+
+  // MARK: Writing
+
+  /// Writes a sign-in's credentials over the server's item in the active
+  /// class, creating it if there is none.
+  public func writeCredentials(
+    url: URL, username: String, token: String?, headers: [Connection.HeaderValue],
+    authMethod: ConnectionAuthMethod?
+  ) throws(Keychain.KeychainError) {
+    let payload = ServerKeychainPayload(
+      token: token, extraHeaders: ServerKeychainPayload.headers(headers),
+      authMethod: authMethod?.rawValue)
+    try writeVerified(
+      payload, key: Self.key(url: url, username: username), synchronizable: mode.synchronizable)
+  }
+
+  /// Replaces the headers of the server's item in the active class, keeping
+  /// the rest of a fresh read. An item that isn't there isn't created: that
+  /// would publish a payload without a token.
+  func writeHeaders(_ headers: [ServerKeychainPayload.Header], key: KeychainItemKey)
+    throws(Keychain.KeychainError) -> ServerKeychainPayload
+  {
+    let synchronizable = mode.synchronizable
+    guard let current = try read(key, synchronizable: synchronizable) else {
+      throw .itemNotFound
+    }
+    var payload = current.upgraded(authMethod: nil)
+    payload.extraHeaders = headers
+    try writeVerified(payload, key: key, synchronizable: synchronizable)
+    return payload
+  }
+
+  /// Writes `payload` and reads it back; throws unless the read matches.
+  func writeVerified(_ payload: ServerKeychainPayload, key: KeychainItemKey, synchronizable: Bool)
     throws(Keychain.KeychainError)
   {
-    try store.set(payload.encoded(), for: payload.key, synchronizable: synchronizable)
-    if synchronizable {
-      deleteLocalCopy(payload.key)
+    try store.set(payload.encoded(), for: key, synchronizable: synchronizable)
+    guard try read(key, synchronizable: synchronizable)?.payload == payload else {
+      throw .invalidItemFormat
     }
   }
 
-  private func deleteLocalCopy(_ key: KeychainItemKey) {
+  /// Deletes the server's item in the given class. Not found is not an error.
+  func delete(_ key: KeychainItemKey, synchronizable: Bool) throws(Keychain.KeychainError) {
     do {
-      try store.delete(key, synchronizable: false)
-    } catch {
-      Logger.api.error("Could not delete the local copy of a synced server item: \(error)")
-    }
-  }
-
-  /// Applies `change` to the item under `key`, or to `initial` if the key has
-  /// no payload yet (a legacy item's token is carried over).
-  public func update(
-    _ key: KeychainItemKey, initial: () -> ServerKeychainPayload,
-    _ change: (inout ServerKeychainPayload) -> Void
-  ) throws(Keychain.KeychainError) {
-    let existing = try value(for: key)
-    var payload: ServerKeychainPayload
-    switch existing {
-    case .payload(let stored): payload = stored
-    case .legacyToken(let token):
-      payload = initial()
-      payload.token = token
-    case nil: payload = initial()
-    }
-    let before = payload
-    change(&payload)
-    guard payload != before || existing?.payload == nil else { return }
-    try save(payload)
-  }
-
-  /// Deletes the server's item. The synchronizable one only with sync on,
-  /// which removes it from the user's other devices too.
-  public func remove(_ key: KeychainItemKey) throws(Keychain.KeychainError) {
-    try store.delete(key, synchronizable: false)
-    if isSyncEnabled {
-      try store.delete(key, synchronizable: true)
+      try store.delete(key, synchronizable: synchronizable)
+    } catch .itemNotFound {
     }
   }
 }

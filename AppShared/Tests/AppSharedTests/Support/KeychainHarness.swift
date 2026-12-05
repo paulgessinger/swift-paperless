@@ -3,66 +3,87 @@ import DataModel
 import Foundation
 import Networking
 import Persistence
-import os
 
 @testable import AppShared
 
-/// A ``ServerKeychain`` over an in-memory store, with the sync setting held
-/// in a flag the test flips.
-final class KeychainHarness: Sendable {
+/// A ``ServerKeychain`` over an in-memory store and settings of its own.
+@MainActor
+final class KeychainHarness {
   let store = InMemoryKeychainStore()
-  private let syncEnabled: OSAllocatedUnfairLock<Bool>
+  let settings: SettingsStore
   let keychain: ServerKeychain
-  /// A suite of its own, so the migration flag starts unset.
-  nonisolated(unsafe) let defaults: UserDefaults
-
-  init(syncEnabled: Bool = true) {
-    let flag = OSAllocatedUnfairLock(initialState: syncEnabled)
-    self.syncEnabled = flag
-    keychain = ServerKeychain(store: store, isSyncEnabled: { flag.withLock { $0 } })
-    defaults = UserDefaults(suiteName: "KeychainHarness-\(UUID().uuidString)")!
-  }
-
-  var isSyncEnabled: Bool {
-    get { syncEnabled.withLock { $0 } }
-    set { syncEnabled.withLock { $0 = newValue } }
-  }
+  let database: Database
 
   static let url = URL(string: "https://paperless.example.com/api/")!
 
-  static func record(
+  init(syncEnabled: Bool = true) throws {
+    let defaults = UserDefaults(suiteName: "KeychainHarness-\(UUID().uuidString)")!
+    settings = SettingsStore(suites: [.device: defaults, .shared: defaults])
+    settings[.syncServersWithICloudKeychain] = syncEnabled
+    keychain = ServerKeychain(store: store, settings: settings)
+    database = try Database.inMemory()
+  }
+
+  /// Records the switch to the current mode as finished, as after a first
+  /// launch of this build.
+  func markApplied() {
+    keychain.setAppliedMode(keychain.mode)
+  }
+
+  func makeManager() -> ConnectionManager {
+    ConnectionManager(
+      database: database, previewMode: false, serverKeychain: keychain, reconcilesKeychain: true)
+  }
+
+  /// A manager whose launch pass has finished.
+  func makeSettledManager() async -> ConnectionManager {
+    let manager = makeManager()
+    await manager.syncWithKeychain().value
+    return manager
+  }
+
+  @discardableResult
+  func insert(
     id: UUID = UUID(), url: URL = url, username: String = "alice",
-    headers: [ConnectionRecord.StoredHeader] = []
-  ) -> ConnectionRecord {
-    ConnectionRecord(
+    headers: [ConnectionRecord.StoredHeader] = [], authMethod: String? = "token"
+  ) throws -> ConnectionRecord {
+    let record = ConnectionRecord(
       id: id, url: url, friendlyName: "Home",
       user: .init(id: 7, isSuperUser: false, username: username, groups: [2]),
-      extraHeaders: headers, authMethod: "token")
+      extraHeaders: headers, authMethod: authMethod)
+    try database.upsertConnection(record)
+    return record
   }
 
-  static func payload(
-    url: URL = url, username: String = "bob", token: String? = "synced-token",
-    headers: [ServerKeychainPayload.Header] = []
-  ) -> ServerKeychainPayload {
-    ServerKeychainPayload(
-      url: url, username: username, userID: 3, isSuperUser: true, groups: [1], token: token,
-      extraHeaders: headers, friendlyName: "Office", authMethod: "password")
+  func key(url: URL = url, username: String = "alice") -> KeychainItemKey {
+    ServerKeychain.key(url: url, username: username)
   }
 
-  func key(_ record: ConnectionRecord) -> KeychainItemKey {
-    ServerKeychain.key(url: record.url, username: record.user.username)
-  }
-
-  /// The value stored under `key` with the given flag, decoded.
   func value(_ key: KeychainItemKey, synchronizable: Bool) -> ServerKeychainValue? {
     store.data(for: key, synchronizable: synchronizable).map(ServerKeychainValue.init(data:))
   }
 
-  func put(_ payload: ServerKeychainPayload, synchronizable: Bool) throws {
-    try store.set(JSONEncoder().encode(payload), for: payload.key, synchronizable: synchronizable)
+  func put(
+    token: String?, headers: [ServerKeychainPayload.Header] = [], authMethod: String? = "token",
+    key: KeychainItemKey, synchronizable: Bool
+  ) throws {
+    let payload = ServerKeychainPayload(
+      token: token, extraHeaders: headers, authMethod: authMethod)
+    try store.set(JSONEncoder().encode(payload), for: key, synchronizable: synchronizable)
   }
 
-  func putLegacyToken(_ token: String, for key: KeychainItemKey) throws {
+  func putLegacyToken(_ token: String, key: KeychainItemKey) throws {
     try store.set(Data(token.utf8), for: key, synchronizable: false)
+  }
+
+  static func login(
+    url: URL = url, username: String = "alice", token: String? = "fresh",
+    headers: [Connection.HeaderValue] = [], authMethod: ConnectionAuthMethod = .token
+  ) -> ValidatedLogin {
+    ValidatedLogin(
+      stored: StoredConnection(
+        url: url, extraHeaders: headers,
+        user: User(id: 3, isSuperUser: false, username: username), authMethod: authMethod),
+      token: token)
   }
 }

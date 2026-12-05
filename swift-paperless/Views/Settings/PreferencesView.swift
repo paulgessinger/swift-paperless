@@ -11,8 +11,25 @@ struct PreferencesView: View {
   @EnvironmentObject private var biometricLockManager: BiometricLockManager
   @Environment(DocumentStore.self) private var store
   @Environment(ConnectionManager.self) private var connectionManager
+  @EnvironmentObject private var errorController: ErrorController
+  @State private var switchingKeychainSync = false
 
   @State private var uploadDefaults: UploadDefaults?
+
+  /// Turning sync off first copies every server's login to this device; the
+  /// toggle only moves once that has worked.
+  private func setKeychainSync(_ enabled: Bool) {
+    switchingKeychainSync = true
+    Task {
+      defer { switchingKeychainSync = false }
+      do {
+        try await connectionManager.setKeychainSyncEnabled(enabled)
+      } catch {
+        errorController.push(
+          error: error, message: String(localized: .settings(.syncServersICloudKeychainOffFailed)))
+      }
+    }
+  }
 
   var body: some View {
     Form {
@@ -27,14 +44,13 @@ struct PreferencesView: View {
       Section {
         Toggle(
           String(localized: .settings(.syncServersICloudKeychain)),
-          isOn: $appSettings.syncServersWithICloudKeychain)
+          isOn: Binding(
+            get: { connectionManager.isKeychainSyncEnabled },
+            set: setKeychainSync)
+        )
+        .disabled(switchingKeychainSync)
       } footer: {
         Text(.settings(.syncServersICloudKeychainDescription))
-      }
-      // Applies the change at once: off copies synced servers to this device,
-      // on shares them and adds servers from other devices.
-      .onChange(of: appSettings.syncServersWithICloudKeychain) {
-        connectionManager.syncWithKeychain()
       }
 
       if let biometricName = BiometricLockManager.biometricName {

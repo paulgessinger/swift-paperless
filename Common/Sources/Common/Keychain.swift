@@ -9,7 +9,7 @@ import Foundation
 import os
 
 public enum Keychain {
-  public enum KeychainError: Error {
+  public enum KeychainError: Error, Equatable {
     case duplicateItem
     case itemNotFound
     case invalidItemFormat

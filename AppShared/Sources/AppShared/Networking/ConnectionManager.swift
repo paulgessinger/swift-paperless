@@ -72,15 +72,7 @@ public struct StoredConnection: Equatable, Identifiable, Sendable {
   }
 
   public func token(in keychain: ServerKeychain) throws(Keychain.KeychainError) -> String? {
-    try keychain.token(for: ServerKeychain.key(for: self))
-  }
-
-  /// Writes the server's keychain item: `token` and this connection's fields.
-  public func setToken(_ token: String, in keychain: ServerKeychain = .shared)
-    throws(Keychain.KeychainError)
-  {
-    Logger.api.debug("Saving token to keychain for \(user.username) \(url.absoluteString)")
-    try keychain.save(ServerKeychainPayload(stored: self, token: token))
+    try keychain.token(url: url, username: user.username)
   }
 
   public var connection: Connection {
@@ -190,6 +182,29 @@ public struct StoredConnection: Equatable, Identifiable, Sendable {
   }
 }
 
+/// A sign-in that the server accepted, before anything is stored: the
+/// connection and the token it issued.
+public struct ValidatedLogin: Sendable {
+  public var stored: StoredConnection
+  public var token: String?
+
+  public init(stored: StoredConnection, token: String?) {
+    self.stored = stored
+    self.token = token
+  }
+}
+
+/// Why removing a server, or its saved login, didn't happen.
+public enum ServerRemovalError: Error {
+  case keychain(Keychain.KeychainError)
+}
+
+/// Why turning iCloud Keychain sync on or off didn't happen.
+public enum KeychainSyncSwitchError: Error {
+  /// Not every server could be copied to this device and read back.
+  case incomplete
+}
+
 @MainActor
 @Observable
 public final class ConnectionManager {
@@ -270,28 +285,24 @@ public final class ConnectionManager {
   @ObservationIgnored
   public let serverKeychain: ServerKeychain
 
-  /// Whether this process reconciles the keychain with the server table. Only
-  /// the app does: the Share Extension only reads.
+  /// Whether this process writes the keychain in passes, and discovers
+  /// servers. Only the app does: the Share Extension only reads.
   @ObservationIgnored
   private let reconcilesKeychain: Bool
 
-  /// Records that every server once had a keychain payload. Per install.
-  @ObservationIgnored
-  private let keychainDefaults: UserDefaults
-
   /// - Parameters:
   ///   - serverKeychain: where tokens are read and written.
-  ///   - reconcilesKeychain: whether to run ``syncWithKeychain()`` here, at
-  ///     init, so the first frame sees servers synced from other devices.
-  ///   - keychainDefaults: where the keychain migration's progress is kept.
+  ///   - reconcilesKeychain: whether this process runs ``syncWithKeychain()``
+  ///     and discovers servers at init, so the first frame sees servers synced
+  ///     from other devices.
   public init(
     database: Database, previewMode: Bool? = nil, serverKeychain: ServerKeychain = .shared,
-    reconcilesKeychain: Bool = false, keychainDefaults: UserDefaults = .standard
+    reconcilesKeychain: Bool = false
   ) {
     self.database = database
     self.serverKeychain = serverKeychain
     self.reconcilesKeychain = reconcilesKeychain
-    self.keychainDefaults = keychainDefaults
+    isKeychainSyncEnabled = serverKeychain.mode == .synced
     let previewArguments = PreviewLaunchArguments.parse(ProcessInfo.processInfo.arguments)
     self.previewArguments = previewArguments
     if let previewMode {
@@ -308,14 +319,25 @@ public final class ConnectionManager {
       do {
         // Local only: a screenshot run must not reach the user's iCloud Keychain.
         if let token = previewArguments?.token {
-          try serverKeychain.save(
-            ServerKeychainPayload(stored: previewStoredConnection, token: token),
+          let stored = previewStoredConnection
+          try serverKeychain.writeVerified(
+            ServerKeychainPayload(token: token), key: ServerKeychain.key(for: stored),
             synchronizable: false)
         }
         try database.upsertConnection(previewStoredConnection.toRecord(needsAuth: false))
       } catch {
         Logger.api.error("Could not store the preview connection: \(error)")
       }
+    }
+
+    // One read-only keychain snapshot, synchronous so the first frame sees
+    // the servers' headers and any server synced from another device. The
+    // pass that writes runs off the main actor right after.
+    if !self.previewMode {
+      let outcome = ServerKeychain.runPass(
+        keychain: serverKeychain, database: database, writes: false,
+        discover: reconcilesKeychain)
+      keychainPayloads = outcome.payloads
     }
 
     // Synchronous bootstrap read so SwiftUI body sees the cache populated
@@ -374,7 +396,7 @@ public final class ConnectionManager {
   /// Stays in app-group `UserDefaults` rather than moving into the DB so the
   /// Share Extension picks up active-server changes through UserDefaults' free
   /// cross-process syncing. The "dangling pointer after row delete" case is
-  /// handled in ``applyHydrate(records:)`` and ``logout(animated:)``.
+  /// handled in ``applyHydrate(records:)`` and ``removeFromThisDevice(animated:)``.
   ///
   /// A property wrapper cannot sit on an `@Observable`-tracked property at all:
   /// the macro rewrites `x` into computed accessors over generated storage named
@@ -413,18 +435,23 @@ public final class ConnectionManager {
   /// `nil` value records a read that found none (or failed), so a hydrate
   /// costs no keychain read for a server it has seen.
   ///
-  /// Refreshed wholesale by ``syncWithKeychain()`` (launch and foreground, in
-  /// the app) and per server by this type's own writes; a cache miss is read
-  /// on demand, which is how the Share Extension fills it. So an edit made in
-  /// another process or on another device shows here after the next pass.
+  /// Filled at init by the launch snapshot, replaced by each keychain pass
+  /// (launch and foreground, in the app) and per server by this type's own
+  /// writes. A miss is read on demand. So an edit made in another process or
+  /// on another device shows here after the next pass.
   @ObservationIgnored
   private var keychainPayloads: [UUID: ServerKeychainPayload?] = [:]
+
+  /// Bumped by every keychain write made here, so a pass that started before
+  /// one doesn't apply its older reads over it.
+  @ObservationIgnored
+  private var keychainGeneration = 0
 
   private func keychainPayload(for record: ConnectionRecord) -> ServerKeychainPayload? {
     if let cached = keychainPayloads[record.id] { return cached }
     let payload: ServerKeychainPayload?
     do {
-      payload = try serverKeychain.payload(for: ServerKeychain.key(for: record))
+      payload = try serverKeychain.value(url: record.url, username: record.user.username)?.payload
     } catch {
       Logger.api.notice("Could not read a server's keychain item: \(error)")
       payload = nil
@@ -433,24 +460,26 @@ public final class ConnectionManager {
     return payload
   }
 
-  /// Re-reads the server's keychain item, after something outside this type
-  /// wrote it (a re-auth's `setToken`).
-  public func reloadKeychainItem(for id: UUID) {
-    keychainPayloads[id] = nil
-    do {
-      applyHydrate(records: try database.allConnections())
-    } catch {
-      Logger.api.error("Re-reading servers failed: \(error)")
+  /// The headers a row's server sends: a pending edit, else headers not yet
+  /// moved to the keychain, else the keychain's.
+  private func effectiveHeaders(for record: ConnectionRecord) -> [Connection.HeaderValue]? {
+    func values(_ headers: [ConnectionRecord.StoredHeader]) -> [Connection.HeaderValue] {
+      headers.map { header in
+        var value = Connection.HeaderValue(key: header.key, value: header.value)
+        value.id = header.id
+        return value
+      }
     }
+    if let pending = record.pendingExtraHeaders { return values(pending) }
+    if !record.extraHeaders.isEmpty { return values(record.extraHeaders) }
+    return keychainPayload(for: record)?.headerValues
   }
 
-  /// `stored` as a row. The headers column stays empty once the keychain
-  /// holds the headers; until then it is their only copy.
+  /// `stored` as a row. ``Database/saveConnection(_:)`` leaves an existing
+  /// row's header columns alone, and a new row's headers are in the keychain.
   private func record(for stored: StoredConnection) -> ConnectionRecord {
     var record = stored.toRecord(needsAuth: needsAuthIds.contains(stored.id))
-    if case .some(.some) = keychainPayloads[stored.id] {
-      record.extraHeaders = []
-    }
+    record.extraHeaders = []
     return record
   }
 
@@ -458,16 +487,13 @@ public final class ConnectionManager {
   /// needs-auth set. Called by both the bootstrap read and the observer.
   /// Equality-guarded so `objectWillChange` only fires on real changes.
   ///
-  /// Extra headers come from the server's keychain payload, falling back to
-  /// the row's column when there is none.
+  /// Extra headers: see ``effectiveHeaders(for:)``.
   private func applyHydrate(records: [ConnectionRecord]) {
     var dict: [UUID: StoredConnection] = [:]
     var needsAuth: Set<UUID> = []
     for record in records {
       var stored = StoredConnection(record: record)
-      if let payload = keychainPayload(for: record) {
-        stored.extraHeaders = payload.headerValues
-      }
+      stored.extraHeaders = effectiveHeaders(for: record) ?? []
       dict[record.id] = stored
       if record.needsAuth { needsAuth.insert(record.id) }
     }
@@ -607,19 +633,20 @@ public final class ConnectionManager {
     return stored
   }
 
-  /// Store a connection and make it active.
+  /// Store a sign-in and make its server active.
   ///
-  /// Throws if the row can't be persisted. Unlike the other mutators this one
-  /// can't just log and carry on: a login that doesn't survive to the next
-  /// launch is worse than no login, and the user needs to be told rather than
-  /// left looking at a button that did nothing.
+  /// Writes the credentials to the server's keychain item first, then the
+  /// row. A row with the same normalised URL and username is updated rather
+  /// than duplicated (keeping its local settings), since keychain sync may
+  /// already have added it from another device. Clears any dismissal of the
+  /// server on this device.
   ///
-  /// A row with the same URL and username is updated rather than duplicated:
-  /// the keychain holds one item per URL + username, and keychain sync may
-  /// already have created the row from another device's item. Its local
-  /// settings are kept.
-  public func login(_ connection: StoredConnection) throws {
-    var connection = connection
+  /// Throws if either write fails. Unlike the other mutators this one can't
+  /// just log and carry on: a login that doesn't survive to the next launch is
+  /// worse than no login, and the user needs to be told rather than left
+  /// looking at a button that did nothing.
+  public func login(_ login: ValidatedLogin) throws {
+    var connection = login.stored
     let key = ServerKeychain.key(for: connection)
     if let existing = connections.values.first(where: {
       $0.id != connection.id && ServerKeychain.key(for: $0) == key
@@ -630,18 +657,13 @@ public final class ConnectionManager {
     }
     Logger.api.info(
       "Performing login for connection with ID \(connection.id, privacy: .private(mask: .hash))")
-    // The item has to exist before the row: once the keychain migration has
-    // run, a row without one reads as removed on another device.
     if !previewMode {
-      try serverKeychain.update(
-        key, initial: { ServerKeychainPayload(stored: connection, token: nil) }
-      ) { payload in
-        payload = ServerKeychainPayload(stored: connection, token: payload.token)
-      }
-      keychainPayloads[connection.id] = .some(try serverKeychain.payload(for: key))
+      try writeCredentials(login, for: connection)
     }
     needsAuthIds.remove(connection.id)
-    try database.upsertConnection(record(for: connection))
+    try database.saveConnection(record(for: connection))
+    try database.clearExtraHeaderColumns(forConnection: connection.id)
+    try database.clearDismissal(url: connection.url, username: connection.user.username)
     // Eager, so the upcoming setActiveConnection → connectionChange →
     // refreshConnection sees the row immediately rather than a tick later
     // when the observer fires.
@@ -649,20 +671,43 @@ public final class ConnectionManager {
     setActiveConnection(id: connection.id, animated: false)
   }
 
-  /// Deletes the keychain item a sign-in wrote for `stored` when no server
-  /// uses it, so keychain sync does not turn it into a server.
-  public func discardUnclaimedCredentials(for stored: StoredConnection) {
-    let key = ServerKeychain.key(for: stored)
-    guard !connections.values.contains(where: { ServerKeychain.key(for: $0) == key }) else {
-      return
-    }
-    do {
-      try serverKeychain.remove(key)
-    } catch {
-      Logger.api.error("Could not discard unclaimed credentials: \(error)")
-    }
+  public enum ReauthError: Error {
+    /// The sign-in was for a different server or user.
+    case identityMismatch
   }
 
+  /// Stores a re-authentication of the server `id`. The caller has checked
+  /// that `login` is for the same URL and user; it is checked again here,
+  /// before anything is written.
+  public func reauthenticate(_ id: UUID, with login: ValidatedLogin) throws {
+    guard var stored = connections[id] else { return }
+    guard ServerKeychain.key(for: login.stored) == ServerKeychain.key(for: stored) else {
+      throw ReauthError.identityMismatch
+    }
+    stored.extraHeaders = login.stored.extraHeaders
+    stored.authMethod = login.stored.authMethod ?? stored.authMethod
+    try writeCredentials(login, for: stored)
+    needsAuthIds.remove(id)
+    try database.setNeedsAuth(false, forConnection: id)
+    try database.saveConnection(record(for: stored))
+    try database.clearExtraHeaderColumns(forConnection: id)
+    connections[id] = stored
+  }
+
+  private func writeCredentials(_ login: ValidatedLogin, for stored: StoredConnection) throws {
+    try serverKeychain.writeCredentials(
+      url: stored.url, username: stored.user.username, token: login.token,
+      headers: stored.extraHeaders, authMethod: stored.authMethod)
+    keychainGeneration += 1
+    keychainPayloads[stored.id] = .some(
+      try serverKeychain.value(url: stored.url, username: stored.user.username)?.payload)
+  }
+
+  /// Edits the active server's extra headers.
+  ///
+  /// The edit is stored in the row as pending first, so it survives a failed
+  /// keychain write and takes precedence until the keychain copy is verified;
+  /// the next keychain pass writes it and clears it.
   public func setExtraHeaders(_ headers: [Connection.HeaderValue]) {
     guard let activeConnectionId, var stored = connections[activeConnectionId] else {
       Logger.api.warning("Tried to set extra headers but have no active connection (?)")
@@ -670,22 +715,17 @@ public final class ConnectionManager {
     }
     Logger.api.trace("Updating extra headers in \(stored.id)")
     stored.extraHeaders = headers
-    // The keychain is the headers' home. If it refuses the write, the row's
-    // column keeps the edit and the next keychain pass moves it over.
     do {
-      try writeKeychainPayload(for: stored)
-    } catch {
-      Logger.api.error("setExtraHeaders keychain write failed: \(error)")
-      keychainPayloads[stored.id] = .some(nil)
-    }
-    do {
-      try database.upsertConnection(record(for: stored))
+      try database.setPendingExtraHeaders(
+        headers.map { .init(id: $0.id, key: $0.key, value: $0.value) },
+        forConnection: stored.id)
     } catch {
       Logger.api.error("setExtraHeaders DB write failed: \(error)")
     }
     // Eager, like every other mutator: the edit takes effect for this session
     // even if it didn't reach disk, rather than the UI silently reverting.
     connections[stored.id] = stored
+    syncWithKeychain()
   }
 
   /// The active server's offline browsing mode (per-server config). Defaults to
@@ -715,7 +755,7 @@ public final class ConnectionManager {
     stored.syncOverCellular = enabled
     connections[activeConnectionId] = stored
     do {
-      try database.upsertConnection(record(for: stored))
+      try database.saveConnection(record(for: stored))
     } catch {
       Logger.api.error("setSyncOverCellular DB write failed: \(error)")
     }
@@ -740,7 +780,7 @@ public final class ConnectionManager {
     connections[activeConnectionId] = stored
     var persisted = true
     do {
-      try database.upsertConnection(record(for: stored))
+      try database.saveConnection(record(for: stored))
     } catch {
       persisted = false
       Logger.api.error("setOfflineBrowsingMode DB write failed: \(error)")
@@ -783,9 +823,8 @@ public final class ConnectionManager {
     guard var stored = connections[id], stored.authMethod != method else { return }
     stored.authMethod = method
     connections[id] = stored
-    updateKeychainPayload(for: stored)
     do {
-      try database.upsertConnection(record(for: stored))
+      try database.saveConnection(record(for: stored))
     } catch {
       Logger.api.error("setAuthMethod DB write failed: \(error)")
     }
@@ -803,77 +842,65 @@ public final class ConnectionManager {
     }
     Logger.api.info("Updating friendly name on connection \(stored.id)")
     stored.friendlyName = value
-    updateKeychainPayload(for: stored)
     do {
-      try database.upsertConnection(record(for: stored))
+      try database.saveConnection(record(for: stored))
     } catch {
       Logger.api.error("setFriendlyName DB write failed: \(error)")
     }
     connections[stored.id] = stored
   }
 
-  /// Writes `stored`'s headers, name and sign-in method into its keychain
-  /// payload, keeping the token.
-  private func writeKeychainPayload(for stored: StoredConnection) throws(Keychain.KeychainError) {
-    guard !previewMode else { return }
-    let key = ServerKeychain.key(for: stored)
-    try serverKeychain.update(key, initial: { ServerKeychainPayload(stored: stored, token: nil) }) {
-      $0.extraHeaders = ServerKeychainPayload.headers(stored.extraHeaders)
-      $0.friendlyName = stored.friendlyName
-      $0.authMethod = stored.authMethod?.rawValue
-    }
-    keychainPayloads[stored.id] = .some(try serverKeychain.payload(for: key))
-  }
+  // MARK: - Removing
 
-  /// ``writeKeychainPayload(for:)`` for fields the row also holds, where a
-  /// failure costs nothing but the copy other devices see.
-  private func updateKeychainPayload(for stored: StoredConnection) {
-    do {
-      try writeKeychainPayload(for: stored)
-    } catch {
-      Logger.api.error("Keychain payload update failed: \(error)")
-    }
-  }
-
-  /// Removes the active server, here and, with keychain sync on, on the
-  /// user's other devices: its synced keychain item goes, and their next
-  /// keychain pass removes the server too.
-  public func logout(animated: Bool) {
-    Logger.api.info("Requested logout from current server")
-
-    guard let activeConnectionId, let storedConnection = connections[activeConnectionId] else {
+  /// Removes the active server from this device: its row and cached
+  /// documents, recording it as dismissed so keychain sync doesn't add it
+  /// back. Its iCloud Keychain item is left for the user's other devices.
+  /// With sync off, the local item goes first; if that fails, nothing is
+  /// removed and the error is thrown.
+  public func removeFromThisDevice(animated: Bool) throws {
+    Logger.api.info("Requested removal of the active server from this device")
+    guard let activeConnectionId, let stored = connections[activeConnectionId] else {
       activeConnectionId = nil
       events.emit(.logout)
       return
     }
-    Logger.api.info("Have active connection \(storedConnection.redactedLabel, privacy: .public)")
-    let key = ServerKeychain.key(for: storedConnection)
+    let key = ServerKeychain.key(for: stored)
     let shared = connections.values.contains {
       $0.id != activeConnectionId && ServerKeychain.key(for: $0) == key
     }
-    if !shared, !previewMode {
+    if serverKeychain.mode == .local, !shared, !previewMode {
       do {
-        try serverKeychain.remove(key)
+        try serverKeychain.delete(key, synchronizable: false)
       } catch {
-        Logger.api.error("logout keychain delete failed: \(error)")
+        throw ServerRemovalError.keychain(error)
       }
     }
-    removeConnection(id: activeConnectionId, animated: animated)
+    try database.deleteConnectionDismissing(id: activeConnectionId)
+    removeFromMemory(id: activeConnectionId, animated: animated)
   }
 
-  /// Deletes the row and moves the active pointer off it.
-  private func removeConnection(id: UUID, animated: Bool) {
-    Logger.api.info("Clearing connection with ID \(id)")
-    // No clearNeedsAuth() here — it would UPDATE a row this DELETE removes.
+  /// Deletes the server's login from iCloud Keychain. The user's other
+  /// devices lose the saved login but keep the server and its documents, as
+  /// does this one, which then needs to sign in again. Does not revoke the
+  /// token on the server.
+  public func removeSavedLoginFromICloud(id: UUID) throws {
+    guard let stored = connections[id], serverKeychain.mode == .synced else { return }
     do {
-      // Deleting the server row also drops its offline_browsing_mode and
-      // cascade-clears its document cache + sync state.
-      try database.deleteConnection(id: id)
+      try serverKeychain.delete(ServerKeychain.key(for: stored), synchronizable: true)
     } catch {
-      Logger.api.error("Server row delete failed: \(error)")
+      throw ServerRemovalError.keychain(error)
     }
+    keychainGeneration += 1
+    keychainPayloads[id] = .some(nil)
+    markNeedsAuth(for: id)
+    // Eager, so the banner shows without waiting for the observer.
+    needsAuthIds.insert(id)
+  }
+
+  private func removeFromMemory(id: UUID, animated: Bool) {
     connections.removeValue(forKey: id)
     needsAuthIds.remove(id)
+    keychainPayloads[id] = nil
     guard activeConnectionId == id else { return }
     if let newConn = Self.successor(in: connections) {
       Logger.api.info("Setting connection to \(newConn.id)")
@@ -887,110 +914,119 @@ public final class ConnectionManager {
 
   // MARK: - Keychain sync
 
-  /// Set once a reconcile pass left every server with a keychain payload.
-  static let keychainMigrationKey = "serverKeychainMigrationVersion"
-  static let keychainMigrationVersion = 1
+  /// Whether servers sync through iCloud Keychain on this device.
+  public private(set) var isKeychainSyncEnabled: Bool
 
-  var isKeychainMigrated: Bool {
-    keychainDefaults.integer(forKey: Self.keychainMigrationKey) >= Self.keychainMigrationVersion
+  /// Servers whose login here differs from the one in iCloud Keychain, for
+  /// the user to choose between.
+  public private(set) var keychainConflicts: [KeychainConflict] = []
+
+  @ObservationIgnored
+  private var passTask: Task<Void, Never>?
+  @ObservationIgnored
+  private var passRequested = false
+
+  /// Runs a keychain pass (``ServerKeychain/runPass(keychain:database:writes:discover:)``)
+  /// off the main actor and applies what it found: the payload cache, servers
+  /// synced from other devices, conflicts, and needs-auth for servers whose
+  /// item is gone. A missing item never removes a server.
+  ///
+  /// One pass at a time; a call while one runs schedules one more after it.
+  /// Skipped in preview mode. The app calls it at launch, on every return to
+  /// the foreground and while onboarding shows, since iCloud Keychain posts
+  /// no change notification.
+  @discardableResult
+  public func syncWithKeychain() -> Task<Void, Never> {
+    guard !previewMode, reconcilesKeychain else { return Task {} }
+    if let passTask {
+      passRequested = true
+      return passTask
+    }
+    let keychain = serverKeychain
+    let database = database
+    let generation = keychainGeneration
+    let task = Task { [weak self] in
+      let outcome = await Task.detached(priority: .utility) {
+        ServerKeychain.runPass(keychain: keychain, database: database, writes: true, discover: true)
+      }.value
+      guard let self else { return }
+      self.apply(outcome, generation: generation)
+      self.passTask = nil
+      if self.passRequested {
+        self.passRequested = false
+        await self.syncWithKeychain().value
+      }
+    }
+    passTask = task
+    return task
   }
 
-  /// Reconciles the servers' keychain items with the server table: see
-  /// ``ServerKeychain/reconcile(records:pruneMissing:)``. Then, with sync on,
-  /// adds a row for each synced server this device lacks (default local
-  /// settings, no client identity), and removes the rows whose items were
-  /// deleted on another device. With no active server, the first one
-  /// discovered becomes active.
-  ///
-  /// Removal only starts once every server has had a payload on this install,
-  /// so a server that never had a keychain item isn't mistaken for one
-  /// removed elsewhere, and only on a definite "not found": a keychain that
-  /// can't be read skips the whole pass.
-  ///
-  /// Synchronous and on the main actor, so it is ordered with every other
-  /// mutator here and the launch call lands before the first frame. Skipped
-  /// in preview mode. Idempotent: the app calls it at launch and on every
-  /// return to the foreground, since iCloud Keychain posts no change
-  /// notification. Matching is by URL + username, so a server is never added
-  /// twice.
-  public func syncWithKeychain() {
-    guard !previewMode else { return }
-    let records: [ConnectionRecord]
-    do {
-      records = try database.allConnections()
-    } catch {
-      Logger.api.error("Keychain sync could not read the servers: \(error)")
+  private func apply(_ outcome: KeychainPassOutcome, generation: Int) {
+    keychainConflicts = outcome.conflicts
+    isKeychainSyncEnabled = serverKeychain.mode == .synced
+    guard generation == keychainGeneration else {
+      // A write here raced the pass; its reads may predate it.
+      passRequested = true
       return
     }
-
-    let pruneMissing = serverKeychain.isSyncEnabled && isKeychainMigrated
-    let result: ServerKeychainReconciliation
-    do {
-      result = try serverKeychain.reconcile(records: records, pruneMissing: pruneMissing)
-    } catch {
-      Logger.api.notice("Keychain sync skipped, keychain unavailable: \(error)")
-      return
-    }
-
-    if !isKeychainMigrated, result.isComplete(for: records) {
-      Logger.api.notice("Every server has a keychain payload")
-      keychainDefaults.set(Self.keychainMigrationVersion, forKey: Self.keychainMigrationKey)
-    }
-
-    keychainPayloads = result.payloads.mapValues { .some($0) }
-    // The payloads were read back, so the column's copy can go.
-    for record in records where !record.extraHeaders.isEmpty && result.payloads[record.id] != nil {
-      do {
-        try database.clearExtraHeaders(forConnection: record.id)
-        Logger.api.notice(
-          "Moved a server's extra headers to the keychain \(record.id, privacy: .private(mask: .hash))"
-        )
-      } catch {
-        Logger.api.error("Could not clear moved extra headers: \(error)")
-      }
-    }
-
-    for id in result.removed {
-      Logger.api.notice(
-        "Server \(id, privacy: .private(mask: .hash)) was removed on another device")
-      removeConnection(id: id, animated: false)
-    }
-
-    var added: [UUID] = []
-    for payload in result.discovered {
-      let id = UUID()
-      do {
-        try database.upsertConnection(Self.record(discovered: payload, id: id))
-        keychainPayloads[id] = .some(payload)
-        added.append(id)
-        Logger.api.notice(
-          "Added server \(id, privacy: .private(mask: .hash)) from iCloud Keychain")
-      } catch {
-        Logger.api.error("Could not add a server from iCloud Keychain: \(error)")
-      }
-    }
-
-    // Also picks up header edits made on other devices.
+    keychainPayloads = outcome.payloads
     do {
       applyHydrate(records: try database.allConnections())
     } catch {
-      Logger.api.error("Re-reading servers after keychain sync failed: \(error)")
+      Logger.api.error("Re-reading servers after the keychain pass failed: \(error)")
     }
-    if !added.isEmpty, activeConnectionId == nil, let first = Self.successor(in: connections) {
-      setActiveConnection(id: first.id, animated: false)
+    if outcome.transitionComplete {
+      for id in outcome.missing where !needsAuthIds.contains(id) {
+        Logger.api.notice(
+          "Server \(id, privacy: .private(mask: .hash)) has no saved login; needs sign-in")
+        markNeedsAuth(for: id)
+        needsAuthIds.insert(id)
+      }
     }
   }
 
-  /// The row for a server found in the synced keychain.
-  static func record(discovered payload: ServerKeychainPayload, id: UUID) -> ConnectionRecord {
-    ConnectionRecord(
-      id: id,
-      url: payload.url,
-      friendlyName: payload.friendlyName,
-      user: ConnectionRecord.StoredUser(
-        id: payload.userID, isSuperUser: payload.isSuperUser, username: payload.username,
-        groups: payload.groups),
-      authMethod: payload.authMethod)
+  /// Turns iCloud Keychain sync on or off for this device.
+  ///
+  /// Off: every server's iCloud item is first copied to a local item and read
+  /// back; only then does the setting change. Synced items are never updated
+  /// or deleted, so the user's other devices keep working. Throws, leaving
+  /// sync on, if a copy fails.
+  ///
+  /// On: the setting changes, and the pass publishes servers that only have a
+  /// local item, uses the iCloud one where it exists, and reports a
+  /// ``KeychainConflict`` where both exist and differ.
+  public func setKeychainSyncEnabled(_ enabled: Bool) async throws {
+    guard enabled != (serverKeychain.mode == .synced) else { return }
+    await passTask?.value
+    let keychain = serverKeychain
+    let database = database
+    if enabled {
+      keychain.setMode(.synced)
+    } else {
+      let complete = await Task.detached(priority: .userInitiated) { () -> Bool in
+        guard let records = try? database.allConnections() else { return false }
+        return keychain.transition(to: .local, records: records).complete
+      }.value
+      guard complete else { throw KeychainSyncSwitchError.incomplete }
+      keychain.setMode(.local)
+    }
+    keychainGeneration += 1
+    isKeychainSyncEnabled = enabled
+    await syncWithKeychain().value
+  }
+
+  /// Settles a conflict with the user's choice, then runs a pass.
+  public func resolve(_ conflict: KeychainConflict, useICloud: Bool) async throws {
+    let authMethod = connections.values.first {
+      ServerKeychain.key(for: $0) == conflict.id
+    }?.authMethod?.rawValue
+    let keychain = serverKeychain
+    try await Task.detached(priority: .userInitiated) {
+      try keychain.resolve(conflict, useICloud: useICloud, authMethod: authMethod)
+    }.value
+    keychainGeneration += 1
+    keychainConflicts.removeAll { $0 == conflict }
+    await syncWithKeychain().value
   }
 
   /// Debug seam: write the stored connections back out in the pre-database

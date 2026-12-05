@@ -1967,6 +1967,42 @@
         }
       }
     },
+    "discoveredServersAddAnother" : {
+      "comment" : "Onboarding step button: go to the login screen to add a server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Another Server"
+          }
+        }
+      }
+    },
+    "discoveredServersMessage" : {
+      "comment" : "Onboarding step message under the list of found servers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These servers are saved in iCloud Keychain by your other devices. Continue to use them, or add another server."
+          }
+        }
+      }
+    },
+    "discoveredServersTitle" : {
+      "comment" : "Onboarding step title: servers found in iCloud Keychain.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servers from Your Other Devices"
+          }
+        }
+      }
+    },
     "documentDeleteConfirmationLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2281,6 +2317,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kimlikler, sizi kriptografik olarak doğrulamak için kullanılabilecek sertifika ve özel anahtarlar çiftleridir. Kimlikler, korunan kaynaklara erişmek için [*mTLS*](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/) yapılandırmalarında kullanılır.\n\nBu **gelişmiş bir özelliktir**!"
+          }
+        }
+      }
+    },
+    "keychainConflictMessage" : {
+      "comment" : "Alert message. The argument is the server and username, e.g. alice@paperless.example.com.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The login saved on this device for %@ differs from the one in iCloud Keychain. Which one should be used on all your devices?"
+          }
+        }
+      }
+    },
+    "keychainConflictTitle" : {
+      "comment" : "Alert title: this device's saved login for a server differs from the one in iCloud Keychain.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Different Login on This Device"
+          }
+        }
+      }
+    },
+    "keychainConflictUseICloud" : {
+      "comment" : "Alert button: keep the login from iCloud Keychain.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use iCloud Version"
+          }
+        }
+      }
+    },
+    "keychainConflictUseThisDevice" : {
+      "comment" : "Alert button: replace the iCloud Keychain login with this device's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This Device's Login"
           }
         }
       }
@@ -7890,6 +7974,54 @@
         }
       }
     },
+    "removeFromThisDevice" : {
+      "comment" : "Button in server settings: removes the server and its downloaded documents from this device only.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from This Device"
+          }
+        }
+      }
+    },
+    "removeFromThisDeviceConfirmation" : {
+      "comment" : "Confirmation message before removing a server from this device.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server and its downloaded documents are removed from this device. Its saved login stays in iCloud Keychain for your other devices."
+          }
+        }
+      }
+    },
+    "removeSavedLoginFromICloud" : {
+      "comment" : "Button in server settings: deletes the server's login from iCloud Keychain on all devices.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Saved Login from iCloud Keychain"
+          }
+        }
+      }
+    },
+    "removeSavedLoginFromICloudConfirmation" : {
+      "comment" : "Confirmation message before deleting a server's login from iCloud Keychain.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other devices lose the saved login for this server and need to sign in again, but keep the server and its documents. This device needs to sign in again too. This doesn't revoke the token: to do that, generate a new API token in Paperless."
+          }
+        }
+      }
+    },
     "reportBug" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8175,7 +8307,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server addresses, usernames, tokens and extra headers sync to your other devices signed in to the same Apple Account, end-to-end encrypted by iCloud Keychain. Documents and client certificates stay on this device. Turning this off keeps your servers here and doesn't remove them from your other devices."
+            "value" : "Server addresses, usernames, tokens and extra headers sync to your other devices signed in to the same Apple Account, end-to-end encrypted by iCloud Keychain. Server names, documents and client certificates stay on each device. Turning this off keeps your servers on this device and doesn't affect your other devices."
+          }
+        }
+      }
+    },
+    "syncServersICloudKeychainOffFailed" : {
+      "comment" : "Error after trying to turn off iCloud Keychain sync.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not every server's login could be copied to this device, so sync is still on. Try again."
           }
         }
       }

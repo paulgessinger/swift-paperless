@@ -38,11 +38,17 @@ extension SettingKey {
     .init("telemetryOptIn", default: nil, scope: .shared)
   }
 
-  /// Whether servers sync to the user's other devices through iCloud Keychain.
-  /// Per device, so turning it off on one leaves the others syncing. Shared,
-  /// because the ShareExtension reads server items in the same order.
+  /// Whether servers' keychain items are synchronizable (iCloud Keychain) or
+  /// local. Per device, so turning it off on one leaves the others syncing.
+  /// Shared, so the ShareExtension reads the same class of items.
   public static var syncServersWithICloudKeychain: SettingKey<Bool> {
     .init("syncServersWithICloudKeychain", default: true, scope: .shared)
+  }
+
+  /// The `ServerKeychainMode` whose switch last finished, or `nil` before the
+  /// first. Until it matches the setting, reads fall back to local items.
+  public static var serverKeychainAppliedMode: SettingKey<String?> {
+    .init("serverKeychainAppliedMode", default: nil, scope: .shared)
   }
 
   /// The version this install last launched, which drives the release-notes

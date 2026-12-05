@@ -99,7 +99,10 @@ public struct ConnectionsView: View {
 
   @State private var extraHeaders: [Connection.HeaderValue] = []
 
-  @State private var logoutRequested = false
+  @State private var removeRequested = false
+  @State private var removeLoginRequested = false
+
+  @EnvironmentObject private var errorController: ErrorController
 
   @State private var updateAvailable = false
 
@@ -230,23 +233,56 @@ public struct ConnectionsView: View {
         }
 
         Button(role: .destructive) {
-          logoutRequested = true
+          removeRequested = true
         } label: {
           Label(
-            String(localized: .app(.logout)),
+            String(localized: .settings(.removeFromThisDevice)),
             systemImage: "rectangle.portrait.and.arrow.right")
         }
         .foregroundColor(Color.red)
         .bold()
 
         .confirmationDialog(
-          String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
+          String(localized: .app(.confirmationPromptTitle)), isPresented: $removeRequested,
           titleVisibility: .visible
         ) {
-          Button(String(localized: .app(.logout)), role: .destructive) {
-            connectionManager.logout(animated: false)
+          Button(String(localized: .settings(.removeFromThisDevice)), role: .destructive) {
+            do {
+              try connectionManager.removeFromThisDevice(animated: false)
+            } catch {
+              errorController.push(error: error)
+            }
           }
           Button(String(localized: .app(.cancel)), role: .cancel) {}
+        } message: {
+          Text(.settings(.removeFromThisDeviceConfirmation))
+        }
+
+        if connectionManager.isKeychainSyncEnabled {
+          Button(role: .destructive) {
+            removeLoginRequested = true
+          } label: {
+            Label(
+              String(localized: .settings(.removeSavedLoginFromICloud)),
+              systemImage: "key.icloud")
+          }
+          .foregroundColor(Color.red)
+
+          .confirmationDialog(
+            String(localized: .app(.confirmationPromptTitle)),
+            isPresented: $removeLoginRequested, titleVisibility: .visible
+          ) {
+            Button(String(localized: .settings(.removeSavedLoginFromICloud)), role: .destructive) {
+              do {
+                try connectionManager.removeSavedLoginFromICloud(id: stored.id)
+              } catch {
+                errorController.push(error: error)
+              }
+            }
+            Button(String(localized: .app(.cancel)), role: .cancel) {}
+          } message: {
+            Text(.settings(.removeSavedLoginFromICloudConfirmation))
+          }
         }
       }
     } header: {

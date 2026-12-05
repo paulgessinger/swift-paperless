@@ -7,510 +7,475 @@ import Testing
 
 @testable import AppShared
 
-@Suite
-struct ServerKeychainTests {
-  // MARK: Reading and writing
-
-  @Test("a raw token item from an earlier build reads as its token")
-  func legacyTokenIsRead() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    try harness.putLegacyToken("old-token", for: harness.key(record))
-
-    #expect(try harness.keychain.token(for: harness.key(record)) == "old-token")
-    #expect(try harness.keychain.payload(for: harness.key(record)) == nil)
-  }
-
-  @Test("an empty token reads as none")
-  func emptyTokenIsNil() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    try harness.putLegacyToken("", for: harness.key(record))
-    #expect(try harness.keychain.token(for: harness.key(record)) == nil)
-  }
-
-  @Test("with sync on, setting a token writes a synced payload and drops the local copy")
-  func setTokenWritesSynced() throws {
-    let harness = KeychainHarness(syncEnabled: true)
-    let stored = StoredConnection(
-      url: KeychainHarness.url,
-      extraHeaders: [Connection.HeaderValue(key: "X-Auth", value: "secret")],
-      user: User(id: 7, isSuperUser: false, username: "alice"), friendlyName: "Home",
-      authMethod: .password)
-    try harness.putLegacyToken("old", for: ServerKeychain.key(for: stored))
-
-    try stored.setToken("new", in: harness.keychain)
-
-    let key = ServerKeychain.key(for: stored)
-    let payload = try #require(harness.value(key, synchronizable: true)?.payload)
-    #expect(payload.token == "new")
-    #expect(payload.extraHeaders.map(\.value) == ["secret"])
-    #expect(payload.friendlyName == "Home")
-    #expect(payload.authMethod == "password")
-    #expect(payload.userID == 7)
-    #expect(harness.store.data(for: key, synchronizable: false) == nil)
-    #expect(try stored.token(in: harness.keychain) == "new")
-  }
-
-  @Test("with sync off, a token is written locally and the synced copy is left alone")
-  func setTokenWithSyncOffStaysLocal() throws {
-    let harness = KeychainHarness(syncEnabled: false)
-    let synced = KeychainHarness.payload(username: "alice", token: "other-device")
-    try harness.put(synced, synchronizable: true)
-    let stored = StoredConnection(
-      url: KeychainHarness.url, extraHeaders: [],
-      user: User(id: 7, isSuperUser: false, username: "alice"))
-
-    try stored.setToken("this-device", in: harness.keychain)
-
-    #expect(harness.value(synced.key, synchronizable: true)?.token == "other-device")
-    #expect(harness.value(synced.key, synchronizable: false)?.token == "this-device")
-    #expect(try stored.token(in: harness.keychain) == "this-device")
-  }
-
-  @Test("removing with sync off leaves the synced item for the other devices")
-  func removeWithSyncOffKeepsSynced() throws {
-    let harness = KeychainHarness(syncEnabled: false)
-    let payload = KeychainHarness.payload()
-    try harness.put(payload, synchronizable: true)
-    try harness.put(payload, synchronizable: false)
-
-    try harness.keychain.remove(payload.key)
-
-    #expect(harness.value(payload.key, synchronizable: false) == nil)
-    #expect(harness.value(payload.key, synchronizable: true) != nil)
-
-    harness.isSyncEnabled = true
-    try harness.keychain.remove(payload.key)
-    #expect(harness.value(payload.key, synchronizable: true) == nil)
-  }
-
-  @Test("an update keeps a legacy item's token")
-  func updateCarriesLegacyToken() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let key = harness.key(record)
-    try harness.putLegacyToken("legacy", for: key)
-
-    try harness.keychain.update(
-      key, initial: { ServerKeychainPayload(record: record, token: nil) }
-    ) { $0.friendlyName = "Renamed" }
-
-    let payload = try #require(harness.value(key, synchronizable: true)?.payload)
-    #expect(payload.token == "legacy")
-    #expect(payload.friendlyName == "Renamed")
-  }
-
-  // MARK: Reconcile
-
-  @Test("a legacy local token becomes a synced payload built from the row")
-  func reconcileMigratesLegacyToken() throws {
-    let harness = KeychainHarness(syncEnabled: true)
-    let record = KeychainHarness.record(headers: [.init(key: "X-Org", value: "acme")])
-    try harness.putLegacyToken("legacy", for: harness.key(record))
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: false)
-
-    let payload = try #require(result.payloads[record.id])
-    #expect(payload.token == "legacy")
-    #expect(payload.extraHeaders.map(\.key) == ["X-Org"])
-    #expect(payload.friendlyName == "Home")
-    #expect(payload.userID == 7)
-    #expect(payload.groups == [2])
-    #expect(harness.value(harness.key(record), synchronizable: true)?.payload == payload)
-    #expect(harness.store.data(for: harness.key(record), synchronizable: false) == nil)
-    #expect(result.isComplete(for: [record]))
-  }
-
-  @Test("when both exist, the synced item wins and the local one is deleted")
-  func reconcileSyncedWins() throws {
-    let harness = KeychainHarness(syncEnabled: true)
-    let record = KeychainHarness.record()
-    let synced = KeychainHarness.payload(username: "alice", token: "synced")
-    try harness.put(synced, synchronizable: true)
-    try harness.putLegacyToken("local", for: harness.key(record))
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: false)
-
-    #expect(result.payloads[record.id] == synced)
-    #expect(harness.store.data(for: harness.key(record), synchronizable: false) == nil)
-  }
-
-  @Test("a server with no token gets a payload, so it can sync too")
-  func reconcileCreatesPayloadWithoutToken() throws {
-    let harness = KeychainHarness(syncEnabled: true)
-    let record = KeychainHarness.record()
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: false)
-
-    let payload = try #require(result.payloads[record.id])
-    #expect(payload.token == nil)
-    #expect(harness.value(harness.key(record), synchronizable: true)?.payload == payload)
-  }
-
-  @Test("with sync off, a synced-only server gets a local copy and the synced one stays")
-  func reconcileSyncOffCopiesLocally() throws {
-    let harness = KeychainHarness(syncEnabled: false)
-    let record = KeychainHarness.record()
-    let synced = KeychainHarness.payload(username: "alice")
-    try harness.put(synced, synchronizable: true)
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: true)
-
-    #expect(result.payloads[record.id] == synced)
-    #expect(harness.value(synced.key, synchronizable: false)?.payload == synced)
-    #expect(harness.value(synced.key, synchronizable: true)?.payload == synced)
-    #expect(result.discovered.isEmpty)
-  }
-
-  @Test("with sync off, a legacy token is converted but stays local")
-  func reconcileSyncOffKeepsLocal() throws {
-    let harness = KeychainHarness(syncEnabled: false)
-    let record = KeychainHarness.record()
-    try harness.putLegacyToken("legacy", for: harness.key(record))
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: false)
-
-    #expect(result.payloads[record.id]?.token == "legacy")
-    #expect(harness.value(harness.key(record), synchronizable: false)?.payload?.token == "legacy")
-    #expect(harness.store.data(for: harness.key(record), synchronizable: true) == nil)
-  }
-
-  @Test("a second pass changes nothing")
-  func reconcileIsIdempotent() throws {
-    let harness = KeychainHarness(syncEnabled: true)
-    let record = KeychainHarness.record()
-    try harness.putLegacyToken("legacy", for: harness.key(record))
-
-    let first = try harness.keychain.reconcile(records: [record], pruneMissing: false)
-    let stored = harness.store.data(for: harness.key(record), synchronizable: true)
-    let second = try harness.keychain.reconcile(records: [record], pruneMissing: true)
-
-    #expect(first == second)
-    #expect(harness.store.data(for: harness.key(record), synchronizable: true) == stored)
-  }
-
-  @Test("an unreadable keychain throws and writes nothing")
-  func reconcileFailsWhenLocked() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    harness.store.setFailure(.unexpectedStatus(-25308))
-
-    #expect(throws: Keychain.KeychainError.self) {
-      try harness.keychain.reconcile(records: [record], pruneMissing: true)
-    }
-    harness.store.setFailure(nil)
-    #expect(try harness.store.allItems().isEmpty)
-  }
-}
-
 @MainActor
 @Suite
-struct ConnectionManagerKeychainTests {
-  @Test("the launch pass migrates every server and records it")
-  func launchMigrates() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let database = try Database.inMemory()
-    try database.upsertConnection(record)
-    try harness.putLegacyToken("legacy", for: harness.key(record))
+struct ServerKeychainTests {
+  private static let secret = ConnectionRecord.StoredHeader(
+    key: "CF-Access-Client-Secret", value: "s3cret")
 
-    let manager = ConnectionManager(
-      database: database, previewMode: false, serverKeychain: harness.keychain,
-      reconcilesKeychain: true, keychainDefaults: harness.defaults)
+  // MARK: Payload
 
-    #expect(manager.isKeychainMigrated)
-    #expect(harness.value(harness.key(record), synchronizable: true)?.token == "legacy")
+  @Test("a version 1 payload, with name and user details, still decodes")
+  func versionOnePayloadDecodes() throws {
+    let json = """
+      {"v":1,"url":"https://x/api/","username":"a","user_id":3,"is_superuser":true,
+       "groups":[1],"token":"t","extra_headers":[],"friendly_name":"Home","auth_method":"token"}
+      """
+    let value = ServerKeychainValue(data: Data(json.utf8))
+    #expect(value.payload?.token == "t")
+    #expect(value.payload?.authMethod == "token")
+  }
+
+  @Test("a raw token item reads as its token, an empty one as none")
+  func legacyToken() {
+    #expect(ServerKeychainValue(data: Data("abc".utf8)).token == "abc")
+    #expect(ServerKeychainValue(data: Data()).token == nil)
+  }
+
+  @Test("a legacy token under the exact old URL string is still found")
+  func legacyKeyFallback() throws {
+    let harness = try KeychainHarness(syncEnabled: false)
+    let url = URL(string: "https://Paperless.Example.com:443/api")!
+    try harness.putLegacyToken(
+      "old", key: ServerKeychain.legacyKey(url: url, username: "alice"))
+    #expect(try harness.keychain.token(url: url, username: "alice") == "old")
+  }
+
+  // MARK: First switch, from builds without the payload
+
+  @Test("a legacy token is published synced, built with the row's sign-in method")
+  func firstSwitchPublishes() async throws {
+    let harness = try KeychainHarness()
+    try harness.insert()
+    try harness.putLegacyToken("legacy", key: harness.key())
+
+    let manager = await harness.makeSettledManager()
+
+    let synced = try #require(harness.value(harness.key(), synchronizable: true)?.payload)
+    #expect(synced.token == "legacy")
+    #expect(synced.authMethod == "token")
+    #expect(harness.store.data(for: harness.key(), synchronizable: false) != nil)
+    #expect(harness.keychain.isTransitionComplete)
+    #expect(manager.keychainConflicts.isEmpty)
+  }
+
+  @Test("before the switch finishes, the token is read from the local item")
+  func readsFallBackUntilSwitched() async throws {
+    let harness = try KeychainHarness()
+    let record = try harness.insert()
+    try harness.putLegacyToken("legacy", key: harness.key())
+
+    let manager = harness.makeManager()
+
+    #expect(!harness.keychain.isTransitionComplete)
     #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "legacy")
+    await manager.syncWithKeychain().value
   }
 
-  @Test("a locked keychain leaves the migration for the next pass")
-  func lockedKeychainRetries() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let database = try Database.inMemory()
-    try database.upsertConnection(record)
-    harness.store.setFailure(.unexpectedStatus(-25308))
+  @Test("a server that signs in without credentials gets a payload without a token")
+  func credentiallessServerGetsPayload() async throws {
+    let harness = try KeychainHarness()
+    let record = try harness.insert(authMethod: "none")
 
-    let manager = ConnectionManager(
-      database: database, previewMode: false, serverKeychain: harness.keychain,
-      reconcilesKeychain: true, keychainDefaults: harness.defaults)
-    #expect(!manager.isKeychainMigrated)
+    let manager = await harness.makeSettledManager()
 
-    harness.store.setFailure(nil)
-    manager.syncWithKeychain()
-    #expect(manager.isKeychainMigrated)
+    #expect(harness.value(harness.key(), synchronizable: true)?.payload?.authMethod == "none")
+    #expect(!manager.needsAuth(for: record.id))
   }
 
-  private func makeManager(
-    _ harness: KeychainHarness, records: [ConnectionRecord] = [], migrated: Bool = true
-  ) throws -> (ConnectionManager, Database) {
-    let database = try Database.inMemory()
-    for record in records { try database.upsertConnection(record) }
-    if migrated {
-      harness.defaults.set(
-        ConnectionManager.keychainMigrationVersion,
-        forKey: ConnectionManager.keychainMigrationKey)
-    }
-    let manager = ConnectionManager(
-      database: database, previewMode: false, serverKeychain: harness.keychain,
-      reconcilesKeychain: true, keychainDefaults: harness.defaults)
-    return (manager, database)
+  @Test("a token server without an item gets no payload, and needs sign-in")
+  func tokenServerWithoutItemNeedsAuth() async throws {
+    let harness = try KeychainHarness()
+    let record = try harness.insert(authMethod: "token")
+
+    let manager = await harness.makeSettledManager()
+
+    #expect(harness.store.data(for: harness.key(), synchronizable: true) == nil)
+    #expect(manager.needsAuth(for: record.id))
+    #expect(try harness.database.allConnections().count == 1)
   }
 
-  @Test("a server synced from another device is added with default local settings")
-  func discoveryAddsServer() throws {
-    let harness = KeychainHarness()
-    let synced = KeychainHarness.payload(headers: [.init(id: UUID(), key: "X-A", value: "b")])
-    try harness.put(synced, synchronizable: true)
+  // MARK: Conflicts
 
-    let (manager, database) = try makeManager(harness)
+  @Test("a local login that differs from iCloud's is a conflict, and neither is written")
+  func differingLoginsConflict() async throws {
+    let harness = try KeychainHarness()
+    let record = try harness.insert()
+    try harness.put(token: "icloud", key: harness.key(), synchronizable: true)
+    try harness.putLegacyToken("device", key: harness.key())
+    let writes = harness.store.writeCount
 
-    let records = try database.allConnections()
-    let record = try #require(records.first)
-    #expect(records.count == 1)
-    #expect(record.url == synced.url)
+    let manager = await harness.makeSettledManager()
+
+    #expect(manager.keychainConflicts.map(\.username) == ["alice"])
+    #expect(harness.store.writeCount == writes)
+    #expect(!harness.keychain.isTransitionComplete)
+    // The iCloud login is used meanwhile.
+    #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "icloud")
+  }
+
+  @Test("choosing this device's login replaces the iCloud one")
+  func resolveWithThisDevice() async throws {
+    let harness = try KeychainHarness()
+    try harness.insert()
+    try harness.put(token: "icloud", key: harness.key(), synchronizable: true)
+    try harness.putLegacyToken("device", key: harness.key())
+    let manager = await harness.makeSettledManager()
+    let conflict = try #require(manager.keychainConflicts.first)
+
+    try await manager.resolve(conflict, useICloud: false)
+
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "device")
+    #expect(manager.keychainConflicts.isEmpty)
+    #expect(harness.keychain.isTransitionComplete)
+  }
+
+  @Test("choosing the iCloud login leaves it, and settles the conflict")
+  func resolveWithICloud() async throws {
+    let harness = try KeychainHarness()
+    try harness.insert()
+    try harness.put(token: "icloud", key: harness.key(), synchronizable: true)
+    try harness.putLegacyToken("device", key: harness.key())
+    let manager = await harness.makeSettledManager()
+    let conflict = try #require(manager.keychainConflicts.first)
+
+    try await manager.resolve(conflict, useICloud: true)
+
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "icloud")
+    #expect(manager.keychainConflicts.isEmpty)
+    #expect(harness.keychain.isTransitionComplete)
+  }
+
+  @Test("equal logins are no conflict")
+  func equalLoginsAreFine() async throws {
+    let harness = try KeychainHarness()
+    try harness.insert()
+    try harness.put(token: "same", key: harness.key(), synchronizable: true)
+    try harness.putLegacyToken("same", key: harness.key())
+
+    let manager = await harness.makeSettledManager()
+
+    #expect(manager.keychainConflicts.isEmpty)
+    #expect(harness.keychain.isTransitionComplete)
+  }
+
+  // MARK: Discovery
+
+  @Test("a synced server is added with its URL and username and default local settings")
+  func discoveryAddsServer() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    try harness.put(
+      token: "t", headers: [.init(id: UUID(), key: "X-A", value: "b")], authMethod: "password",
+      key: harness.key(username: "bob"), synchronizable: true)
+
+    let manager = harness.makeManager()
+
+    let record = try #require(try harness.database.allConnections().first)
+    #expect(record.url == KeychainHarness.url)
     #expect(record.user.username == "bob")
-    #expect(record.user.id == 3)
-    #expect(record.friendlyName == "Office")
-    #expect(record.authMethod == "password")
+    #expect(record.friendlyName == nil)
     #expect(record.identity == nil)
+    #expect(record.authMethod == "password")
+    #expect(record.extraHeaders == [])
     #expect(record.offlineBrowsingMode == "recentlyBrowsed")
-    #expect(!record.syncOverCellular)
-    #expect(!record.needsAuth)
-    #expect(manager.activeConnectionId == record.id)
-    #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "synced-token")
+    // Not made active: onboarding offers it.
+    #expect(manager.activeConnectionId == nil)
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-A"])
+    #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "t")
+    await manager.syncWithKeychain().value
   }
 
-  @Test("polling again, or with the server already local, adds nothing")
-  func discoveryIsIdempotent() throws {
-    let harness = KeychainHarness()
-    let local = KeychainHarness.record(username: "bob")
-    try harness.put(KeychainHarness.payload(username: "bob"), synchronizable: true)
+  @Test("a server already here under an equivalent URL is not added again")
+  func discoveryMatchesNormalisedURL() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert(url: URL(string: "HTTPS://PAPERLESS.example.com/api")!)
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
 
-    let (manager, database) = try makeManager(harness, records: [local])
-    manager.syncWithKeychain()
-    manager.syncWithKeychain()
+    let manager = await harness.makeSettledManager()
+    await manager.syncWithKeychain().value
 
-    #expect(try database.allConnections().map(\.id) == [local.id])
+    #expect(try harness.database.allConnections().map(\.id) == [record.id])
   }
 
-  @Test("a server whose synced item was deleted elsewhere is removed")
-  func removalPropagates() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let other = KeychainHarness.record(username: "carol")
-    // The launch pass migrates both and marks the migration done.
-    let (manager, database) = try makeManager(
-      harness, records: [record, other], migrated: false)
+  @Test("an item gone between listing and reading is skipped, and nothing is written")
+  func vanishedItemIsSkipped() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    try harness.put(token: "t", key: harness.key(username: "bob"), synchronizable: true)
+    harness.store.vanishOnRead(harness.key(username: "bob"), synchronizable: true)
+    let writes = harness.store.writeCount
+
+    _ = await harness.makeSettledManager()
+
+    #expect(try harness.database.allConnections().isEmpty)
+    #expect(harness.store.writeCount == writes)
+  }
+
+  @Test("with sync off, nothing is discovered")
+  func syncOffDiscoversNothing() async throws {
+    let harness = try KeychainHarness(syncEnabled: false)
+    harness.markApplied()
+    try harness.put(token: "t", key: harness.key(username: "bob"), synchronizable: true)
+
+    _ = await harness.makeSettledManager()
+
+    #expect(try harness.database.allConnections().isEmpty)
+  }
+
+  // MARK: Missing items and removal
+
+  @Test("a server whose item disappeared stays, with its cache, and needs sign-in")
+  func missingItemNeverRemoves() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+    #expect(!manager.needsAuth(for: record.id))
+
+    try harness.store.delete(harness.key(), synchronizable: true)
+    await manager.syncWithKeychain().value
+
+    #expect(try harness.database.allConnections().map(\.id) == [record.id])
+    #expect(manager.needsAuth(for: record.id))
+  }
+
+  @Test("removing from this device keeps the iCloud item and stops rediscovery")
+  func removeFromThisDevice() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
     manager.setActiveConnection(id: record.id)
-    #expect(manager.isKeychainMigrated)
-    #expect(harness.value(harness.key(record), synchronizable: true) != nil)
 
-    // Another device logs out of it.
-    try harness.store.delete(harness.key(record), synchronizable: true)
-    manager.syncWithKeychain()
+    try manager.removeFromThisDevice(animated: false)
+    await manager.syncWithKeychain().value
 
-    #expect(try database.allConnections().map(\.id) == [other.id])
-    #expect(manager.activeConnectionId == other.id)
+    #expect(try harness.database.allConnections().isEmpty)
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "t")
+
+    // Signing in again by hand clears the dismissal.
+    try manager.login(KeychainHarness.login())
+    #expect(try !harness.database.isDismissed(url: KeychainHarness.url, username: "alice"))
   }
 
-  @Test("before the migration has completed, a server with no item is not removed")
-  func noRemovalBeforeMigration() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
+  @Test("with sync off, a failed keychain delete removes nothing")
+  func failedLocalDeleteKeepsServer() async throws {
+    let harness = try KeychainHarness(syncEnabled: false)
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: false)
+    let manager = await harness.makeSettledManager()
+    manager.setActiveConnection(id: record.id)
+
     harness.store.setFailure(.unexpectedStatus(-25308))
-    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    #expect(throws: ServerRemovalError.self) { try manager.removeFromThisDevice(animated: false) }
     harness.store.setFailure(nil)
 
-    manager.syncWithKeychain()
-
-    #expect(try database.allConnections().map(\.id) == [record.id])
-    #expect(harness.value(harness.key(record), synchronizable: true)?.payload != nil)
+    #expect(try harness.database.allConnections().map(\.id) == [record.id])
+    #expect(manager.activeConnectionId == record.id)
   }
 
-  @Test("with sync off, nothing is added or removed")
-  func syncOffNeitherAddsNorRemoves() throws {
-    let harness = KeychainHarness(syncEnabled: false)
-    let record = KeychainHarness.record()
-    try harness.put(KeychainHarness.payload(), synchronizable: true)
+  @Test("removing the saved login from iCloud keeps the server, which then needs sign-in")
+  func removeSavedLogin() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
 
-    // Migrated with no item of its own: a pass with sync on would remove it.
-    let (_, database) = try makeManager(harness, records: [record])
+    try manager.removeSavedLoginFromICloud(id: record.id)
 
-    #expect(try database.allConnections().map(\.id) == [record.id])
+    #expect(harness.store.data(for: harness.key(), synchronizable: true) == nil)
+    #expect(try harness.database.allConnections().map(\.id) == [record.id])
+    #expect(manager.needsAuth(for: record.id))
   }
 
-  @Test("logging out deletes the synced item with sync on, and only the local one with it off")
-  func logoutRemovesItem() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let (manager, _) = try makeManager(harness, records: [record], migrated: false)
-    manager.setActiveConnection(id: record.id)
+  // MARK: Sign-in
 
-    manager.logout(animated: false)
-    #expect(harness.store.data(for: harness.key(record), synchronizable: true) == nil)
+  @Test("signing in to a server that synced in updates its row")
+  func loginMergesWithDiscoveredRow() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    try harness.put(token: "old", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+    let discovered = try #require(try harness.database.allConnections().first)
 
-    let offHarness = KeychainHarness(syncEnabled: false)
-    try offHarness.put(KeychainHarness.payload(username: "alice"), synchronizable: true)
-    let (offManager, _) = try makeManager(offHarness, records: [record], migrated: false)
-    offManager.setActiveConnection(id: record.id)
-    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: false) != nil)
+    try manager.login(
+      KeychainHarness.login(url: URL(string: "https://paperless.example.com:443/api")!))
 
-    offManager.logout(animated: false)
-    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: false) == nil)
-    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: true) != nil)
-  }
-
-  @Test("signing in to a server that synced in updates its row instead of adding one")
-  func loginMergesWithDiscoveredRow() throws {
-    let harness = KeychainHarness()
-    try harness.put(KeychainHarness.payload(username: "bob"), synchronizable: true)
-    let (manager, database) = try makeManager(harness)
-    let discovered = try #require(try database.allConnections().first)
-
-    let stored = StoredConnection(
-      url: KeychainHarness.url, extraHeaders: [],
-      user: User(id: 3, isSuperUser: true, username: "bob"), identity: "client-cert")
-    try stored.setToken("fresh", in: harness.keychain)
-    try manager.login(stored)
-
-    let records = try database.allConnections()
-    #expect(records.map(\.id) == [discovered.id])
-    #expect(records.first?.identity == "client-cert")
+    #expect(try harness.database.allConnections().map(\.id) == [discovered.id])
     #expect(manager.activeConnectionId == discovered.id)
-    #expect(try harness.keychain.token(for: harness.key(discovered)) == "fresh")
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "fresh")
   }
 
-  @Test("signing in to a server without a token still writes its item")
-  func loginWritesPayloadWithoutToken() throws {
-    let harness = KeychainHarness()
-    let (manager, database) = try makeManager(harness)
-    let stored = StoredConnection(
-      url: KeychainHarness.url, extraHeaders: [],
-      user: User(id: 1, isSuperUser: false, username: "anon"), authMethod: ConnectionAuthMethod.none
-    )
+  @Test("a re-auth as someone else writes nothing")
+  func reauthMismatchWritesNothing() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+    let writes = harness.store.writeCount
 
-    try manager.login(stored)
-    manager.syncWithKeychain()
+    #expect(throws: ConnectionManager.ReauthError.self) {
+      try manager.reauthenticate(record.id, with: KeychainHarness.login(username: "mallory"))
+    }
+    #expect(harness.store.writeCount == writes)
 
-    #expect(try database.allConnections().map(\.id) == [stored.id])
-    #expect(
-      try harness.keychain.payload(for: ServerKeychain.key(for: stored))?.authMethod == "none")
+    try manager.reauthenticate(record.id, with: KeychainHarness.login())
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "fresh")
+  }
+
+  @Test("renaming doesn't write the keychain")
+  func renameStaysLocal() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+    manager.setActiveConnection(id: record.id)
+    let writes = harness.store.writeCount
+
+    manager.setFriendlyName("Renamed")
+
+    #expect(harness.store.writeCount == writes)
+    #expect(try harness.database.connection(id: record.id)?.friendlyName == "Renamed")
   }
 
   // MARK: Extra headers
 
-  private static let secret = ConnectionRecord.StoredHeader(
-    key: "CF-Access-Client-Secret", value: "s3cret")
+  @Test("headers move into the keychain, and the column is emptied")
+  func headersMove() async throws {
+    let harness = try KeychainHarness()
+    let record = try harness.insert(headers: [Self.secret])
+    try harness.putLegacyToken("legacy", key: harness.key())
 
-  @Test("headers move from the database into the keychain, and the column is emptied")
-  func headersMoveToKeychain() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record(headers: [Self.secret])
-    try harness.putLegacyToken("legacy", for: harness.key(record))
+    let manager = await harness.makeSettledManager()
 
-    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
-
-    let payload = try #require(harness.value(harness.key(record), synchronizable: true)?.payload)
+    let payload = try #require(harness.value(harness.key(), synchronizable: true)?.payload)
     #expect(payload.extraHeaders.map(\.value) == ["s3cret"])
     #expect(payload.token == "legacy")
-    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+    #expect(try harness.database.connection(id: record.id)?.extraHeaders == [])
     #expect(manager.connections[record.id]?.extraHeaders.map(\.value) == ["s3cret"])
   }
 
-  @Test("with the keychain unreadable, the column keeps the headers and still serves them")
-  func headersStayWhileKeychainLocked() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record(headers: [Self.secret])
-    harness.store.setFailure(.unexpectedStatus(-25308))
+  @Test("of two legacy rows with different headers, the second keeps its own")
+  func legacyDuplicatesKeepHeaders() async throws {
+    let harness = try KeychainHarness()
+    let other = ConnectionRecord.StoredHeader(key: "X-Other", value: "o")
+    let first = try harness.insert(
+      id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, headers: [Self.secret])
+    let second = try harness.insert(
+      id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, headers: [other])
+    try harness.putLegacyToken("legacy", key: harness.key())
 
-    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    let manager = await harness.makeSettledManager()
 
-    #expect(try database.connection(id: record.id)?.extraHeaders == [Self.secret])
-    #expect(manager.connections[record.id]?.extraHeaders.map(\.value) == ["s3cret"])
-
-    harness.store.setFailure(nil)
-    manager.syncWithKeychain()
-    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+    #expect(try harness.database.connection(id: first.id)?.extraHeaders == [])
+    #expect(try harness.database.connection(id: second.id)?.extraHeaders == [other])
+    #expect(manager.connections[second.id]?.extraHeaders.map(\.key) == ["X-Other"])
+    #expect(manager.connections[first.id]?.extraHeaders.map(\.key) == ["CF-Access-Client-Secret"])
   }
 
-  @Test("column headers override the item's, since they are the newer copy")
-  func columnHeadersWin() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record(headers: [Self.secret])
+  @Test("an edit the keychain refuses stays pending, wins meanwhile, and is written later")
+  func pendingEditSurvivesFailure() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
     try harness.put(
-      KeychainHarness.payload(
-        username: "alice", headers: [.init(id: UUID(), key: "X-Old", value: "old")]),
+      token: "t", headers: [.init(id: UUID(), key: "X-Old", value: "o")], key: harness.key(),
       synchronizable: true)
-
-    let result = try harness.keychain.reconcile(records: [record], pruneMissing: true)
-
-    #expect(result.payloads[record.id]?.extraHeaders.map(\.key) == ["CF-Access-Client-Secret"])
-    #expect(result.payloads[record.id]?.token == "synced-token")
-  }
-
-  @Test("editing headers writes the keychain, keeps the token and leaves the column empty")
-  func setExtraHeadersWritesKeychain() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    try harness.putLegacyToken("legacy", for: harness.key(record))
-    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
-    manager.setActiveConnection(id: record.id)
-
-    manager.setExtraHeaders([Connection.HeaderValue(key: "X-New", value: "v")])
-
-    let payload = try #require(try harness.keychain.payload(for: harness.key(record)))
-    #expect(payload.extraHeaders.map(\.key) == ["X-New"])
-    #expect(payload.token == "legacy")
-    #expect(try database.connection(id: record.id)?.extraHeaders == [])
-    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-New"])
-  }
-
-  @Test("an edit the keychain refuses is kept in the column and moved on the next pass")
-  func refusedHeaderEditIsKept() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    let manager = await harness.makeSettledManager()
     manager.setActiveConnection(id: record.id)
 
     harness.store.setFailure(.unexpectedStatus(-25308))
-    manager.setExtraHeaders([Connection.HeaderValue(key: "X-New", value: "v")])
-    #expect(try database.connection(id: record.id)?.extraHeaders.map(\.key) == ["X-New"])
+    manager.setExtraHeaders([])
+    await manager.syncWithKeychain().value
+    #expect(try harness.database.connection(id: record.id)?.pendingExtraHeaders == [])
+    #expect(manager.connections[record.id]?.extraHeaders == [])
 
     harness.store.setFailure(nil)
-    manager.syncWithKeychain()
+    await manager.syncWithKeychain().value
+
+    let payload = try #require(harness.value(harness.key(), synchronizable: true)?.payload)
+    #expect(payload.extraHeaders.isEmpty)
+    #expect(payload.token == "t")
+    #expect(try harness.database.connection(id: record.id)?.pendingExtraHeaders == nil)
+    #expect(manager.connections[record.id]?.extraHeaders == [])
+  }
+
+  @Test("a header edit for a server whose item vanished isn't written as a tokenless payload")
+  func headerEditDoesNotCreateItem() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    let manager = await harness.makeSettledManager()
+    manager.setActiveConnection(id: record.id)
+
+    manager.setExtraHeaders([Connection.HeaderValue(key: "X", value: "y")])
+    await manager.syncWithKeychain().value
+
+    #expect(harness.store.data(for: harness.key(), synchronizable: true) == nil)
+    #expect(try harness.database.connection(id: record.id)?.pendingExtraHeaders?.count == 1)
+  }
+
+  // MARK: The toggle
+
+  @Test("turning sync off copies to local items first, and leaves the iCloud ones alone")
+  func turnOff() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    let record = try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let synced = harness.store.data(for: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+
+    try await manager.setKeychainSyncEnabled(false)
+
+    #expect(!manager.isKeychainSyncEnabled)
+    #expect(harness.value(harness.key(), synchronizable: false)?.token == "t")
+    #expect(harness.store.data(for: harness.key(), synchronizable: true) == synced)
+    #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "t")
+    #expect(!manager.needsAuth(for: record.id))
+  }
+
+  @Test("if a local copy fails, sync stays on")
+  func turnOffFails() async throws {
+    let harness = try KeychainHarness()
+    harness.markApplied()
+    try harness.insert()
+    try harness.put(token: "t", key: harness.key(), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+
+    harness.store.setFailure(.unexpectedStatus(-25308))
+    await #expect(throws: KeychainSyncSwitchError.self) {
+      try await manager.setKeychainSyncEnabled(false)
+    }
+    harness.store.setFailure(nil)
+
+    #expect(manager.isKeychainSyncEnabled)
+    #expect(harness.keychain.mode == .synced)
+  }
+
+  @Test("turning sync on publishes local-only servers and adds the other devices'")
+  func turnOn() async throws {
+    let harness = try KeychainHarness(syncEnabled: false)
+    harness.markApplied()
+    try harness.insert()
+    try harness.put(token: "mine", key: harness.key(), synchronizable: false)
+    try harness.put(token: "theirs", key: harness.key(username: "bob"), synchronizable: true)
+    let manager = await harness.makeSettledManager()
+
+    try await manager.setKeychainSyncEnabled(true)
+
+    #expect(manager.isKeychainSyncEnabled)
+    #expect(harness.value(harness.key(), synchronizable: true)?.token == "mine")
     #expect(
-      try harness.keychain.payload(for: harness.key(record))?.extraHeaders.map(\.key) == ["X-New"])
-    #expect(try database.connection(id: record.id)?.extraHeaders == [])
-    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-New"])
-  }
-
-  @Test("a header edit from another device shows after the next pass")
-  func remoteHeaderEditIsPickedUp() throws {
-    let harness = KeychainHarness()
-    let record = KeychainHarness.record()
-    let (manager, _) = try makeManager(harness, records: [record], migrated: false)
-
-    var payload = try #require(try harness.keychain.payload(for: harness.key(record)))
-    payload.extraHeaders = [.init(id: UUID(), key: "X-Remote", value: "r")]
-    try harness.put(payload, synchronizable: true)
-    manager.syncWithKeychain()
-
-    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-Remote"])
-  }
-
-  @Test("a discovered server's headers come from the keychain, not the row")
-  func discoveredHeadersStayInKeychain() throws {
-    let harness = KeychainHarness()
-    try harness.put(
-      KeychainHarness.payload(headers: [.init(id: UUID(), key: "X-A", value: "b")]),
-      synchronizable: true)
-
-    let (manager, database) = try makeManager(harness)
-
-    let record = try #require(try database.allConnections().first)
-    #expect(record.extraHeaders == [])
-    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-A"])
+      try harness.database.allConnections().map(\.user.username).sorted() == ["alice", "bob"])
+    #expect(harness.keychain.isTransitionComplete)
   }
 }
