@@ -65,6 +65,8 @@ struct ReauthSheet: View {
         "Re-auth identity mismatch: url \(originalURL) -> \(newURL), username \(stored.user.username) -> \(newStored.user.username)"
       )
       mismatchMessage = String(localized: .app(.reauthIdentityMismatch))
+      // Its keychain item would otherwise sync in as a new server.
+      connectionManager.discardUnclaimedCredentials(for: newStored)
       // Do not clear the needs-auth flag — the user must remove and re-add
       // the server explicitly to change identity.
       return

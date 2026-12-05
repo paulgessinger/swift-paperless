@@ -472,6 +472,12 @@ struct MainView: View {
 
         Logger.shared.notice("App becomes active")
 
+        // Picks up servers added or removed on the user's other devices; the
+        // launch pass ran when the stack was built.
+        if !initialDisplay {
+          manager.syncWithKeychain()
+        }
+
         // Cache-first: foreground refresh syncs the element cache silently, then
         // (when "Entire library" is on) tops up the proactive fill — a no-op once
         // the coverage marker is fresh. The initial launch sync is handled by

@@ -241,4 +241,161 @@ struct ConnectionManagerKeychainTests {
     manager.syncWithKeychain()
     #expect(manager.isKeychainMigrated)
   }
+
+  private func makeManager(
+    _ harness: KeychainHarness, records: [ConnectionRecord] = [], migrated: Bool = true
+  ) throws -> (ConnectionManager, Database) {
+    let database = try Database.inMemory()
+    for record in records { try database.upsertConnection(record) }
+    if migrated {
+      harness.defaults.set(
+        ConnectionManager.keychainMigrationVersion,
+        forKey: ConnectionManager.keychainMigrationKey)
+    }
+    let manager = ConnectionManager(
+      database: database, previewMode: false, serverKeychain: harness.keychain,
+      reconcilesKeychain: true, keychainDefaults: harness.defaults)
+    return (manager, database)
+  }
+
+  @Test("a server synced from another device is added with default local settings")
+  func discoveryAddsServer() throws {
+    let harness = KeychainHarness()
+    let synced = KeychainHarness.payload(headers: [.init(id: UUID(), key: "X-A", value: "b")])
+    try harness.put(synced, synchronizable: true)
+
+    let (manager, database) = try makeManager(harness)
+
+    let records = try database.allConnections()
+    let record = try #require(records.first)
+    #expect(records.count == 1)
+    #expect(record.url == synced.url)
+    #expect(record.user.username == "bob")
+    #expect(record.user.id == 3)
+    #expect(record.friendlyName == "Office")
+    #expect(record.authMethod == "password")
+    #expect(record.identity == nil)
+    #expect(record.offlineBrowsingMode == "recentlyBrowsed")
+    #expect(!record.syncOverCellular)
+    #expect(!record.needsAuth)
+    #expect(manager.activeConnectionId == record.id)
+    #expect(try manager.connections[record.id]?.token(in: harness.keychain) == "synced-token")
+  }
+
+  @Test("polling again, or with the server already local, adds nothing")
+  func discoveryIsIdempotent() throws {
+    let harness = KeychainHarness()
+    let local = KeychainHarness.record(username: "bob")
+    try harness.put(KeychainHarness.payload(username: "bob"), synchronizable: true)
+
+    let (manager, database) = try makeManager(harness, records: [local])
+    manager.syncWithKeychain()
+    manager.syncWithKeychain()
+
+    #expect(try database.allConnections().map(\.id) == [local.id])
+  }
+
+  @Test("a server whose synced item was deleted elsewhere is removed")
+  func removalPropagates() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    let other = KeychainHarness.record(username: "carol")
+    // The launch pass migrates both and marks the migration done.
+    let (manager, database) = try makeManager(
+      harness, records: [record, other], migrated: false)
+    manager.setActiveConnection(id: record.id)
+    #expect(manager.isKeychainMigrated)
+    #expect(harness.value(harness.key(record), synchronizable: true) != nil)
+
+    // Another device logs out of it.
+    try harness.store.delete(harness.key(record), synchronizable: true)
+    manager.syncWithKeychain()
+
+    #expect(try database.allConnections().map(\.id) == [other.id])
+    #expect(manager.activeConnectionId == other.id)
+  }
+
+  @Test("before the migration has completed, a server with no item is not removed")
+  func noRemovalBeforeMigration() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    harness.store.setFailure(.unexpectedStatus(-25308))
+    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    harness.store.setFailure(nil)
+
+    manager.syncWithKeychain()
+
+    #expect(try database.allConnections().map(\.id) == [record.id])
+    #expect(harness.value(harness.key(record), synchronizable: true)?.payload != nil)
+  }
+
+  @Test("with sync off, nothing is added or removed")
+  func syncOffNeitherAddsNorRemoves() throws {
+    let harness = KeychainHarness(syncEnabled: false)
+    let record = KeychainHarness.record()
+    try harness.put(KeychainHarness.payload(), synchronizable: true)
+
+    // Migrated with no item of its own: a pass with sync on would remove it.
+    let (_, database) = try makeManager(harness, records: [record])
+
+    #expect(try database.allConnections().map(\.id) == [record.id])
+  }
+
+  @Test("logging out deletes the synced item with sync on, and only the local one with it off")
+  func logoutRemovesItem() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    let (manager, _) = try makeManager(harness, records: [record], migrated: false)
+    manager.setActiveConnection(id: record.id)
+
+    manager.logout(animated: false)
+    #expect(harness.store.data(for: harness.key(record), synchronizable: true) == nil)
+
+    let offHarness = KeychainHarness(syncEnabled: false)
+    try offHarness.put(KeychainHarness.payload(username: "alice"), synchronizable: true)
+    let (offManager, _) = try makeManager(offHarness, records: [record], migrated: false)
+    offManager.setActiveConnection(id: record.id)
+    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: false) != nil)
+
+    offManager.logout(animated: false)
+    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: false) == nil)
+    #expect(offHarness.store.data(for: offHarness.key(record), synchronizable: true) != nil)
+  }
+
+  @Test("signing in to a server that synced in updates its row instead of adding one")
+  func loginMergesWithDiscoveredRow() throws {
+    let harness = KeychainHarness()
+    try harness.put(KeychainHarness.payload(username: "bob"), synchronizable: true)
+    let (manager, database) = try makeManager(harness)
+    let discovered = try #require(try database.allConnections().first)
+
+    let stored = StoredConnection(
+      url: KeychainHarness.url, extraHeaders: [],
+      user: User(id: 3, isSuperUser: true, username: "bob"), identity: "client-cert")
+    try stored.setToken("fresh", in: harness.keychain)
+    try manager.login(stored)
+
+    let records = try database.allConnections()
+    #expect(records.map(\.id) == [discovered.id])
+    #expect(records.first?.identity == "client-cert")
+    #expect(manager.activeConnectionId == discovered.id)
+    #expect(try harness.keychain.token(for: harness.key(discovered)) == "fresh")
+  }
+
+  @Test("signing in to a server without a token still writes its item")
+  func loginWritesPayloadWithoutToken() throws {
+    let harness = KeychainHarness()
+    let (manager, database) = try makeManager(harness)
+    let stored = StoredConnection(
+      url: KeychainHarness.url, extraHeaders: [],
+      user: User(id: 1, isSuperUser: false, username: "anon"), authMethod: ConnectionAuthMethod.none
+    )
+
+    try manager.login(stored)
+    manager.syncWithKeychain()
+
+    #expect(try database.allConnections().map(\.id) == [stored.id])
+    #expect(
+      try harness.keychain.payload(for: ServerKeychain.key(for: stored))?.authMethod == "none")
+  }
 }

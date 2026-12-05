@@ -561,16 +561,54 @@ public final class ConnectionManager {
   /// can't just log and carry on: a login that doesn't survive to the next
   /// launch is worse than no login, and the user needs to be told rather than
   /// left looking at a button that did nothing.
+  ///
+  /// A row with the same URL and username is updated rather than duplicated:
+  /// the keychain holds one item per URL + username, and keychain sync may
+  /// already have created the row from another device's item. Its local
+  /// settings are kept.
   public func login(_ connection: StoredConnection) throws {
+    var connection = connection
+    let key = ServerKeychain.key(for: connection)
+    if let existing = connections.values.first(where: {
+      $0.id != connection.id && ServerKeychain.key(for: $0) == key
+    }) {
+      connection.id = existing.id
+      connection.offlineBrowsingMode = existing.offlineBrowsingMode
+      connection.syncOverCellular = existing.syncOverCellular
+    }
     Logger.api.info(
       "Performing login for connection with ID \(connection.id, privacy: .private(mask: .hash))")
-    let record = connection.toRecord(needsAuth: needsAuthIds.contains(connection.id))
+    // The item has to exist before the row: once the keychain migration has
+    // run, a row without one reads as removed on another device.
+    if !previewMode {
+      try serverKeychain.update(
+        key, initial: { ServerKeychainPayload(stored: connection, token: nil) }
+      ) { payload in
+        payload = ServerKeychainPayload(stored: connection, token: payload.token)
+      }
+    }
+    let record = connection.toRecord(needsAuth: false)
     try database.upsertConnection(record)
     // Eager, so the upcoming setActiveConnection → connectionChange →
     // refreshConnection sees the row immediately rather than a tick later
     // when the observer fires.
     connections[connection.id] = connection
+    needsAuthIds.remove(connection.id)
     setActiveConnection(id: connection.id, animated: false)
+  }
+
+  /// Deletes the keychain item a sign-in wrote for `stored` when no server
+  /// uses it, so keychain sync does not turn it into a server.
+  public func discardUnclaimedCredentials(for stored: StoredConnection) {
+    let key = ServerKeychain.key(for: stored)
+    guard !connections.values.contains(where: { ServerKeychain.key(for: $0) == key }) else {
+      return
+    }
+    do {
+      try serverKeychain.remove(key)
+    } catch {
+      Logger.api.error("Could not discard unclaimed credentials: \(error)")
+    }
   }
 
   public func setExtraHeaders(_ headers: [Connection.HeaderValue]) {
@@ -716,33 +754,51 @@ public final class ConnectionManager {
     connections[stored.id] = stored
   }
 
+  /// Removes the active server, here and, with keychain sync on, on the
+  /// user's other devices: its synced keychain item goes, and their next
+  /// keychain pass removes the server too.
   public func logout(animated: Bool) {
     Logger.api.info("Requested logout from current server")
 
-    if let activeConnectionId, let storedConnection = connections[activeConnectionId] {
-      Logger.api.info("Have active connection \(storedConnection.redactedLabel, privacy: .public)")
-      Logger.api.info("Clearing connection with ID \(activeConnectionId)")
-      // No clearNeedsAuth() here — it would UPDATE a row this DELETE removes.
+    guard let activeConnectionId, let storedConnection = connections[activeConnectionId] else {
+      activeConnectionId = nil
+      events.emit(.logout)
+      return
+    }
+    Logger.api.info("Have active connection \(storedConnection.redactedLabel, privacy: .public)")
+    let key = ServerKeychain.key(for: storedConnection)
+    let shared = connections.values.contains {
+      $0.id != activeConnectionId && ServerKeychain.key(for: $0) == key
+    }
+    if !shared, !previewMode {
       do {
-        // Deleting the server row also drops its offline_browsing_mode and
-        // cascade-clears its document cache + sync state.
-        try database.deleteConnection(id: activeConnectionId)
+        try serverKeychain.remove(key)
       } catch {
-        Logger.api.error("logout DB delete failed: \(error)")
+        Logger.api.error("logout keychain delete failed: \(error)")
       }
-      connections.removeValue(forKey: activeConnectionId)
-      needsAuthIds.remove(activeConnectionId)
-      let count = connections.count
-      Logger.api.info("Have \(count)")
-      if let newConn = Self.successor(in: connections) {
-        Logger.api.info("Setting connection to \(newConn.id)")
-        setActiveConnection(id: newConn.id, animated: animated)
-      } else {
-        Logger.api.info("Setting active connection to nil")
-        self.activeConnectionId = nil
-        events.emit(.logout)
-      }
+    }
+    removeConnection(id: activeConnectionId, animated: animated)
+  }
+
+  /// Deletes the row and moves the active pointer off it.
+  private func removeConnection(id: UUID, animated: Bool) {
+    Logger.api.info("Clearing connection with ID \(id)")
+    // No clearNeedsAuth() here — it would UPDATE a row this DELETE removes.
+    do {
+      // Deleting the server row also drops its offline_browsing_mode and
+      // cascade-clears its document cache + sync state.
+      try database.deleteConnection(id: id)
+    } catch {
+      Logger.api.error("Server row delete failed: \(error)")
+    }
+    connections.removeValue(forKey: id)
+    needsAuthIds.remove(id)
+    guard activeConnectionId == id else { return }
+    if let newConn = Self.successor(in: connections) {
+      Logger.api.info("Setting connection to \(newConn.id)")
+      setActiveConnection(id: newConn.id, animated: animated)
     } else {
+      Logger.api.info("Setting active connection to nil")
       activeConnectionId = nil
       events.emit(.logout)
     }
@@ -759,13 +815,23 @@ public final class ConnectionManager {
   }
 
   /// Reconciles the servers' keychain items with the server table: see
-  /// ``ServerKeychain/reconcile(records:pruneMissing:)``.
+  /// ``ServerKeychain/reconcile(records:pruneMissing:)``. Then, with sync on,
+  /// adds a row for each synced server this device lacks (default local
+  /// settings, no client identity), and removes the rows whose items were
+  /// deleted on another device. With no active server, the first one
+  /// discovered becomes active.
+  ///
+  /// Removal only starts once every server has had a payload on this install,
+  /// so a server that never had a keychain item isn't mistaken for one
+  /// removed elsewhere, and only on a definite "not found": a keychain that
+  /// can't be read skips the whole pass.
   ///
   /// Synchronous and on the main actor, so it is ordered with every other
   /// mutator here and the launch call lands before the first frame. Skipped
-  /// in preview mode. A failed pass changes nothing and is retried on the next
-  /// call; the app calls it at launch and on every return to the foreground,
-  /// since iCloud Keychain posts no change notification.
+  /// in preview mode. Idempotent: the app calls it at launch and on every
+  /// return to the foreground, since iCloud Keychain posts no change
+  /// notification. Matching is by URL + username, so a server is never added
+  /// twice.
   public func syncWithKeychain() {
     guard !previewMode else { return }
     let records: [ConnectionRecord]
@@ -776,9 +842,10 @@ public final class ConnectionManager {
       return
     }
 
+    let pruneMissing = serverKeychain.isSyncEnabled && isKeychainMigrated
     let result: ServerKeychainReconciliation
     do {
-      result = try serverKeychain.reconcile(records: records, pruneMissing: false)
+      result = try serverKeychain.reconcile(records: records, pruneMissing: pruneMissing)
     } catch {
       Logger.api.notice("Keychain sync skipped, keychain unavailable: \(error)")
       return
@@ -788,6 +855,50 @@ public final class ConnectionManager {
       Logger.api.notice("Every server has a keychain payload")
       keychainDefaults.set(Self.keychainMigrationVersion, forKey: Self.keychainMigrationKey)
     }
+
+    for id in result.removed {
+      Logger.api.notice(
+        "Server \(id, privacy: .private(mask: .hash)) was removed on another device")
+      removeConnection(id: id, animated: false)
+    }
+
+    var added: [UUID] = []
+    for payload in result.discovered {
+      let id = UUID()
+      do {
+        try database.upsertConnection(Self.record(discovered: payload, id: id))
+        added.append(id)
+        Logger.api.notice(
+          "Added server \(id, privacy: .private(mask: .hash)) from iCloud Keychain")
+      } catch {
+        Logger.api.error("Could not add a server from iCloud Keychain: \(error)")
+      }
+    }
+
+    guard !added.isEmpty else { return }
+    do {
+      applyHydrate(records: try database.allConnections())
+    } catch {
+      Logger.api.error("Re-reading servers after keychain sync failed: \(error)")
+    }
+    if activeConnectionId == nil, let first = Self.successor(in: connections) {
+      setActiveConnection(id: first.id, animated: false)
+    }
+  }
+
+  /// The row for a server found in the synced keychain.
+  static func record(discovered payload: ServerKeychainPayload, id: UUID) -> ConnectionRecord {
+    ConnectionRecord(
+      id: id,
+      url: payload.url,
+      friendlyName: payload.friendlyName,
+      user: ConnectionRecord.StoredUser(
+        id: payload.userID, isSuperUser: payload.isSuperUser, username: payload.username,
+        groups: payload.groups),
+      extraHeaders: payload.extraHeaders.map {
+        ConnectionRecord.StoredHeader(id: $0.id, key: $0.key, value: $0.value)
+      },
+      authMethod: payload.authMethod)
   }
 
   /// Debug seam: write the stored connections back out in the pre-database
