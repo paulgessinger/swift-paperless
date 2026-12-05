@@ -1,0 +1,1 @@
+- Settings has a new Rate on the App Store row for leaving a review
