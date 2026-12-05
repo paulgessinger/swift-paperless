@@ -62,6 +62,8 @@ actor InMemoryFileIndex: FileIndex {
     var checksum: String?
     var storedAt: Date
     var accessed: Bool
+    /// What came with the row, for an index that searches texts.
+    var text: String? = nil
   }
 
   private(set) var entries: [ContentStore.Key: Entry] = [:]
@@ -82,6 +84,15 @@ actor InMemoryFileIndex: FileIndex {
     entries[key] = Entry(
       documentID: documentID, size: size, modified: modified, checksum: checksum,
       storedAt: storedAt, accessed: accessed)
+  }
+
+  func recordText(
+    _ text: String, at key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?,
+    checksum: String?, storedAt: Date, accessed: Bool
+  ) async throws {
+    entries[key] = Entry(
+      documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, accessed: accessed, text: text)
   }
 
   func recordAccess(_ key: ContentStore.Key, at date: Date) async throws {
@@ -780,6 +791,7 @@ struct ApiRepositoryDownloadTest {
     #expect(entry.checksum == ContentStore.checksum(of: "Rechnung 4711"))
     #expect(entry.size == store.size(of: Self.contentKey))
     #expect(entry.accessed)
+    #expect(entry.text == "Rechnung 4711")
   }
 
   @Test("The stored text is read without the network and without recording an access")
@@ -884,6 +896,7 @@ struct ApiRepositoryDownloadTest {
     #expect(try store.text(for: eight) == "eight")
     #expect(await index.entries[eight]?.documentID == 8)
     #expect(await index.entries[eight]?.accessed == false)
+    #expect(await index.entries[eight]?.text == "eight")
   }
 
   @Test("Without the id filter each document is fetched on its own and its text kept")

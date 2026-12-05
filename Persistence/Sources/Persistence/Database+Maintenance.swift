@@ -26,6 +26,8 @@ extension Database {
       + V17_CreateFile.tables
     try await wrappingAsync("clearCache") {
       try await writer.write { db in
+        // Its entries go with `file`; this also frees what they took.
+        try db.execute(sql: "INSERT INTO text_fts (text_fts) VALUES ('delete-all')")
         for table in tables {
           try db.execute(sql: "DELETE FROM \(table)")
         }
