@@ -165,6 +165,22 @@ import Testing
     #expect(endpoint.queryItems.first { $0.name == "ordering" }?.value == "-custom_field_5")
   }
 
+  @Test(
+    "Saved view sorted by a custom field orders without id tiebreak",
+    arguments: [(false, "custom_field_5"), (true, "-custom_field_5")])
+  func testSavedViewCustomFieldOrdering(sortReverse: Bool, expected: String) throws {
+    let json = """
+      {"id": 1, "name": "By date field", "sort_field": "custom_field_5",
+       "sort_reverse": \(sortReverse), "filter_rules": []}
+      """
+    let view = try JSONDecoder().decode(ApiSavedView.self, from: Data(json.utf8)).domain
+    var filter = FilterState.empty
+    filter.sortField = try #require(view.sortField)
+    filter.sortOrder = view.sortOrder
+    let endpoint = Endpoint.documents(page: 1, filter: filter, stableOrdering: true)
+    #expect(endpoint.queryItems.first { $0.name == "ordering" }?.value == expected)
+  }
+
   @Test func testDocument() {
     let endpoint = Endpoint.document(id: 123)
     #expect(endpoint.path == "/api/documents/123")
