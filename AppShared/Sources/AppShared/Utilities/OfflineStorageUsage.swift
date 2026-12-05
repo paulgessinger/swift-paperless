@@ -15,6 +15,8 @@ import Persistence
 public struct OfflineStorageUsage: Sendable, Equatable {
   /// The SQLite cache, shared by every server.
   public var database: DiskUsage
+  /// The full-text index's part of the database.
+  public var textIndexBytes: Int64
   /// The indexed files. Thumbnails also carry the resized variants and
   /// whatever Nuke's `URLCache` still holds.
   public var files: FileUsage
@@ -22,9 +24,11 @@ public struct OfflineStorageUsage: Sendable, Equatable {
   public var variantBytes: Int64
 
   public init(
-    database: DiskUsage = .zero, files: FileUsage = FileUsage(), variantBytes: Int64 = 0
+    database: DiskUsage = .zero, textIndexBytes: Int64 = 0, files: FileUsage = FileUsage(),
+    variantBytes: Int64 = 0
   ) {
     self.database = database
+    self.textIndexBytes = textIndexBytes
     self.files = files
     self.variantBytes = variantBytes
   }
@@ -40,8 +44,10 @@ public struct OfflineStorageUsage: Sendable, Equatable {
   /// so the section shows what exists instead of failing as a whole.
   static func measure(database: Database?, variants: DataCache?) async -> OfflineStorageUsage {
     var files = FileUsage()
-    if let database, let read = try? await database.fileUsage() {
-      files = read
+    var textIndexBytes: Int64 = 0
+    if let database {
+      files = (try? await database.fileUsage()) ?? files
+      textIndexBytes = (try? await database.textIndexBytes()) ?? 0
     }
     // The variants are not indexed; the cache walks its directory.
     var variantBytes: Int64 = 0
@@ -58,6 +64,7 @@ public struct OfflineStorageUsage: Sendable, Equatable {
     // tests). Bytes only; its on-disk layout is private, so no file count.
     files.thumbnails.bytes += Int64(DataLoader.sharedUrlCache.currentDiskUsage)
     return OfflineStorageUsage(
-      database: database?.diskUsage() ?? .zero, files: files, variantBytes: variantBytes)
+      database: database?.diskUsage() ?? .zero, textIndexBytes: textIndexBytes, files: files,
+      variantBytes: variantBytes)
   }
 }

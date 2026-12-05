@@ -27,7 +27,9 @@ struct OfflineStorageSection: View {
   var body: some View {
     CustomSection {
       VStack(spacing: 0) {
-        sizeRow(String(localized: .settings(.offlineStorageDatabase)), bytes: usage?.database.bytes)
+        sizeRow(
+          String(localized: .settings(.offlineStorageDatabase)), bytes: usage?.database.bytes,
+          caption: databaseCaption)
         Divider()
         sizeRow(
           String(localized: .settings(.offlineStorageDocuments)),
@@ -188,6 +190,13 @@ struct OfflineStorageSection: View {
     return Text(
       .settings(
         .offlineStorageThisServer(files, thisServer.bytes.formatted(.byteCount(style: .file)))))
+  }
+
+  /// The search index's share, while there are texts to search. Without them
+  /// what is left is the index's bookkeeping.
+  private var databaseCaption: Text? {
+    guard let usage, usage.files.text.files > 0 else { return nil }
+    return Text(.settings(.offlineStorageSearchIndex(byteText(usage.textIndexBytes))))
   }
 
   @ViewBuilder
