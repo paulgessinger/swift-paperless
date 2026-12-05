@@ -89,8 +89,12 @@ extension Database {
           record.lastAccessedAt = replaced?.lastAccessedAt
         }
         try record.save(db)
-        if let text, key.kind == .content {
-          try Self.indexText(db, key, checksum: checksum, text: text)
+        if key.kind == .content {
+          if let text {
+            try Self.indexText(db, key, checksum: checksum, text: text)
+          } else {
+            try Self.dropStaleText(db, key, checksum: checksum)
+          }
         }
         let isEvictable = try !FileRecord.evictable(EvictionPool(kind: key.kind))
           .filter(

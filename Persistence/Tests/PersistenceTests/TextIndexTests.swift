@@ -69,6 +69,17 @@ struct TextIndexTests {
     #expect(try await database.documentIDs(matching: " ,. ", serverID: server).isEmpty)
   }
 
+  @Test("A word the tokenizer splits is still found")
+  func splitWords() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    // Vowel signs separate tokens; a decomposed accent doesn't.
+    try await storeText(database, key(server, 1), "किताब nai\u{0308}ve")
+    #expect(try await database.documentIDs(matching: "किताब", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "naïve", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "nai\u{0308}", serverID: server) == [1])
+  }
+
   @Test("A replaced text replaces its entry; the same text again and a row without one keep it")
   func replace() async throws {
     let server = UUID()
@@ -91,6 +102,16 @@ struct TextIndexTests {
     #expect(try await database.documentIDs(matching: "alpha", serverID: server).isEmpty)
     #expect(try await database.documentIDs(matching: "beta", serverID: server) == [1])
     #expect(try await entries(database) == (1, 1))
+
+    // Replaced without its text: the old words go, and it awaits the indexer.
+    try await storeText(database, key, "gamma", storedAt: date(4), withText: false)
+    #expect(try await database.documentIDs(matching: "beta", serverID: server).isEmpty)
+    #expect(try await database.textsAwaitingIndex(limit: 10).map(\.key) == [key])
+    try await storeText(database, key, "delta", checksum: "", storedAt: date(5))
+    try await database.recordFile(
+      key, documentID: 1, size: 10, modified: date(1), checksum: nil, storedAt: date(6),
+      lastAccessedAt: nil)
+    #expect(try await database.documentIDs(matching: "delta", serverID: server).isEmpty)
   }
 
   @Test("Only a document's current version is found")
@@ -182,8 +203,8 @@ struct TextIndexTests {
     #expect(awaiting.map(\.key) == [key(server, 2), key(server, 1)])
     #expect(try await database.countTextsAwaitingIndex() == 2)
 
-    // Re-stored since it was read: skipped.
-    try await storeText(database, key(server, 1), "eins", storedAt: date(3), withText: false)
+    // Re-stored since it was read: skipped, even at the same date.
+    try await storeText(database, key(server, 1), "eins", storedAt: date(1), withText: false)
     let written = try await database.indexTexts(awaiting.map { ($0, "stale") })
     #expect(written == 1)
     #expect(try await database.documentIDs(matching: "stale", serverID: server) == [2])
