@@ -26,6 +26,8 @@ public final class AppStack {
   public let suspension: DatabaseSuspensionController
   /// The cached files' index and budget, one for every server's store.
   public let contentReclaimer: ContentReclaimer
+  /// Indexes the texts stored before they were indexed as they arrive.
+  let textIndexer: TextIndexer
   /// The library's file downloads on the background session. Only the app
   /// process builds one: the session's identifier is the app's, and the Share
   /// Extension must not create a second session under it.
@@ -62,6 +64,7 @@ public final class AppStack {
     self.connectionManager = connectionManager
     let contentReclaimer = ContentReclaimer(database: database, store: contentStore)
     self.contentReclaimer = contentReclaimer
+    textIndexer = TextIndexer(database: database, store: contentStore)
     // The downloader needs the registry, for a server's repository, and the
     // registry is built with the downloader, to hand it to every session. So
     // the downloader's lookup reads the registry from a box filled once the
@@ -162,6 +165,9 @@ public final class AppStack {
       }
       _ = await suspension.performBackgroundWork {
         await contentReclaimer.run(reason: .launch)
+      }
+      _ = await suspension.performBackgroundWork {
+        await textIndexer.run()
       }
     }
   }

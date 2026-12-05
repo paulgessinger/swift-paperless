@@ -71,10 +71,13 @@ extension Database {
   /// bytes the write changed what the evictable files of `key`'s pool take:
   /// `size`, less the replaced row's; `nil` for a file that is pinned, which
   /// adds nothing to them.
+  ///
+  /// - Parameter text: the text stored at a `content` key, indexed with the
+  ///   row (see `Database+TextIndex`).
   @discardableResult
   public func recordFile(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date, lastAccessedAt: Date?
+    storedAt: Date, lastAccessedAt: Date?, text: String? = nil
   ) async throws -> Int64? {
     try await wrappingAsync("recordFile") {
       try await writer.write { db in
@@ -86,6 +89,9 @@ extension Database {
           record.lastAccessedAt = replaced?.lastAccessedAt
         }
         try record.save(db)
+        if let text, key.kind == .content {
+          try Self.indexText(db, key, checksum: checksum, text: text)
+        }
         let isEvictable = try !FileRecord.evictable(EvictionPool(kind: key.kind))
           .filter(
             Column("server_id") == key.serverID && Column("version_id") == key.versionID
