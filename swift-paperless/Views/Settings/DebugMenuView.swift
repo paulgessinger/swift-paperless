@@ -125,6 +125,17 @@ struct DebugMenuView: View {
       }
 
       NavigationLink {
+        TextIndexProbeView()
+      } label: {
+        Label {
+          Text(verbatim: "Text index")
+            .accentColor(.primary)
+        } icon: {
+          Image(systemName: "text.magnifyingglass")
+        }
+      }
+
+      NavigationLink {
         SyncStepListDemoView()
       } label: {
         Label {
