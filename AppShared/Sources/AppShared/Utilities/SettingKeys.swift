@@ -38,6 +38,13 @@ extension SettingKey {
     .init("telemetryOptIn", default: nil, scope: .shared)
   }
 
+  /// Whether servers sync to the user's other devices through iCloud Keychain.
+  /// Per device, so turning it off on one leaves the others syncing. Shared,
+  /// because the ShareExtension reads server items in the same order.
+  public static var syncServersWithICloudKeychain: SettingKey<Bool> {
+    .init("syncServersWithICloudKeychain", default: true, scope: .shared)
+  }
+
   /// The version this install last launched, which drives the release-notes
   /// sheet. Per-install by definition.
   public static var currentAppVersion: SettingKey<AppVersion?> {

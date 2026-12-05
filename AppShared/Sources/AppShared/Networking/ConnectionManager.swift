@@ -65,41 +65,32 @@ public struct StoredConnection: Equatable, Identifiable, Sendable {
     self.authMethod = authMethod
   }
 
+  /// The token from the server's keychain item, read live on every access so
+  /// a re-auth (which writes the item, not the row) takes effect at once.
   public var token: String? {
-    get throws {
-      Logger.api.debug("Loading token from keychain for \(user.username) \(url.absoluteString)")
-      guard
-        let data = try Keychain.read(
-          service: url.absoluteString,
-          account: user.username)
-      else {
-        Logger.api.info("Read nil valuefrom keychain, return nil")
-        return nil
-      }
-      let token = String(data: data, encoding: .utf8)!
-      // we might have saved empty strings as tokens before, convert to nil when reading
-      if token.isEmpty {
-        Logger.api.info("Read empty string from keychain, return nil")
-        return nil
-      }
-      return token
-    }
+    get throws { try token(in: .shared) }
   }
 
-  public func setToken(_ token: String) throws(Keychain.KeychainError) {
-    Logger.api.debug("Saving token \(token) to keychain for \(user.username) \(url.absoluteString)")
-    try Keychain.saveOrUpdate(
-      service: url.absoluteString,
-      account: user.username,
-      value: token.data(using: .utf8)!)
+  public func token(in keychain: ServerKeychain) throws(Keychain.KeychainError) -> String? {
+    try keychain.token(for: ServerKeychain.key(for: self))
+  }
+
+  /// Writes the server's keychain item: `token` and this connection's fields.
+  public func setToken(_ token: String, in keychain: ServerKeychain = .shared)
+    throws(Keychain.KeychainError)
+  {
+    Logger.api.debug("Saving token to keychain for \(user.username) \(url.absoluteString)")
+    try keychain.save(ServerKeychainPayload(stored: self, token: token))
   }
 
   public var connection: Connection {
-    get throws {
-      try Connection(
-        url: url, token: token, extraHeaders: extraHeaders,
-        identityName: identity, serverID: id)
-    }
+    get throws { try connection(in: .shared) }
+  }
+
+  public func connection(in keychain: ServerKeychain) throws -> Connection {
+    try Connection(
+      url: url, token: token(in: keychain), extraHeaders: extraHeaders,
+      identityName: identity, serverID: id)
   }
 
   public var fullLabel: String {
@@ -275,8 +266,32 @@ public final class ConnectionManager {
   @ObservationIgnored
   private var observationTask: Task<Void, Never>?
 
-  public init(database: Database, previewMode: Bool? = nil) {
+  /// Where the servers' tokens live.
+  @ObservationIgnored
+  public let serverKeychain: ServerKeychain
+
+  /// Whether this process reconciles the keychain with the server table. Only
+  /// the app does: the Share Extension only reads.
+  @ObservationIgnored
+  private let reconcilesKeychain: Bool
+
+  /// Records that every server once had a keychain payload. Per install.
+  @ObservationIgnored
+  private let keychainDefaults: UserDefaults
+
+  /// - Parameters:
+  ///   - serverKeychain: where tokens are read and written.
+  ///   - reconcilesKeychain: whether to run ``syncWithKeychain()`` here, at
+  ///     init, so the first frame sees servers synced from other devices.
+  ///   - keychainDefaults: where the keychain migration's progress is kept.
+  public init(
+    database: Database, previewMode: Bool? = nil, serverKeychain: ServerKeychain = .shared,
+    reconcilesKeychain: Bool = false, keychainDefaults: UserDefaults = .standard
+  ) {
     self.database = database
+    self.serverKeychain = serverKeychain
+    self.reconcilesKeychain = reconcilesKeychain
+    self.keychainDefaults = keychainDefaults
     let previewArguments = PreviewLaunchArguments.parse(ProcessInfo.processInfo.arguments)
     self.previewArguments = previewArguments
     if let previewMode {
@@ -291,8 +306,11 @@ public final class ConnectionManager {
     // reference their server's row, so the preview connection needs both.
     if self.previewMode {
       do {
+        // Local only: a screenshot run must not reach the user's iCloud Keychain.
         if let token = previewArguments?.token {
-          try previewStoredConnection.setToken(token)
+          try serverKeychain.save(
+            ServerKeychainPayload(stored: previewStoredConnection, token: token),
+            synchronizable: false)
         }
         try database.upsertConnection(previewStoredConnection.toRecord(needsAuth: false))
       } catch {
@@ -307,6 +325,10 @@ public final class ConnectionManager {
       applyHydrate(records: records)
     } catch {
       Logger.shared.fault("Initial connection hydrate failed: \(error)")
+    }
+
+    if reconcilesKeychain {
+      syncWithKeychain()
     }
 
     // The observer is the *authoritative* writer of the in-memory dict, but
@@ -498,7 +520,7 @@ public final class ConnectionManager {
       "Have valid multi-server connection info: \(storedConnection.redactedLabel, privacy: .public)"
     )
     do {
-      return try storedConnection.connection
+      return try storedConnection.connection(in: serverKeychain)
     } catch {
       Logger.api.error(
         "Getting connection from stored connection: \(storedConnection.redactedLabel, privacy: .public)"
@@ -723,6 +745,48 @@ public final class ConnectionManager {
     } else {
       activeConnectionId = nil
       events.emit(.logout)
+    }
+  }
+
+  // MARK: - Keychain sync
+
+  /// Set once a reconcile pass left every server with a keychain payload.
+  static let keychainMigrationKey = "serverKeychainMigrationVersion"
+  static let keychainMigrationVersion = 1
+
+  var isKeychainMigrated: Bool {
+    keychainDefaults.integer(forKey: Self.keychainMigrationKey) >= Self.keychainMigrationVersion
+  }
+
+  /// Reconciles the servers' keychain items with the server table: see
+  /// ``ServerKeychain/reconcile(records:pruneMissing:)``.
+  ///
+  /// Synchronous and on the main actor, so it is ordered with every other
+  /// mutator here and the launch call lands before the first frame. Skipped
+  /// in preview mode. A failed pass changes nothing and is retried on the next
+  /// call; the app calls it at launch and on every return to the foreground,
+  /// since iCloud Keychain posts no change notification.
+  public func syncWithKeychain() {
+    guard !previewMode else { return }
+    let records: [ConnectionRecord]
+    do {
+      records = try database.allConnections()
+    } catch {
+      Logger.api.error("Keychain sync could not read the servers: \(error)")
+      return
+    }
+
+    let result: ServerKeychainReconciliation
+    do {
+      result = try serverKeychain.reconcile(records: records, pruneMissing: false)
+    } catch {
+      Logger.api.notice("Keychain sync skipped, keychain unavailable: \(error)")
+      return
+    }
+
+    if !isKeychainMigrated, result.isComplete(for: records) {
+      Logger.api.notice("Every server has a keychain payload")
+      keychainDefaults.set(Self.keychainMigrationVersion, forKey: Self.keychainMigrationKey)
     }
   }
 

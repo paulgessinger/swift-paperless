@@ -50,15 +50,20 @@ public final class AppStack {
   ///   - buildsFileDownloader: whether this process owns the background
   ///     session; needs a store.
   ///   - fileDownloaderSession: a test's session in place of the background one.
+  ///   - serverKeychain: where the servers' keychain items live.
+  ///   - reconcilesKeychain: whether this process keeps the keychain and the
+  ///     server table in step; only the app's does.
   init(
     database: Database, suspension: DatabaseSuspensionController? = nil,
     contentStore: ContentStore? = nil, buildsFileDownloader: Bool = false,
-    fileDownloaderSession: ((URLSessionDownloadDelegate) -> URLSession)? = nil
+    fileDownloaderSession: ((URLSessionDownloadDelegate) -> URLSession)? = nil,
+    serverKeychain: ServerKeychain = .shared, reconcilesKeychain: Bool = false
   ) {
     self.database = database
     let suspension = suspension ?? DatabaseSuspensionController()
     self.suspension = suspension
-    let connectionManager = ConnectionManager(database: database)
+    let connectionManager = ConnectionManager(
+      database: database, serverKeychain: serverKeychain, reconcilesKeychain: reconcilesKeychain)
     self.connectionManager = connectionManager
     let contentReclaimer = ContentReclaimer(database: database, store: contentStore)
     self.contentReclaimer = contentReclaimer
@@ -184,6 +189,11 @@ public enum AppStackHolder {
   /// leave it off, so only the app process owns the background session.
   public static var buildsFileDownloader = false
 
+  /// Whether ``shared()`` reconciles the servers' keychain items with the
+  /// database. Set by the app with ``buildsFileDownloader``; extensions only
+  /// read servers.
+  public static var reconcilesKeychain = false
+
   /// Only holds a stack over the on-disk database; the in-memory fallback is not
   /// cached so a transient failure does not outlive its cause.
   private static var cached: AppStack?
@@ -201,7 +211,7 @@ public enum AppStackHolder {
     }
     let stack = AppStack(
       database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
-      buildsFileDownloader: buildsFileDownloader)
+      buildsFileDownloader: buildsFileDownloader, reconcilesKeychain: reconcilesKeychain)
     cached = stack
     return stack
   }
