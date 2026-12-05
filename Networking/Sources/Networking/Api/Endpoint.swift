@@ -89,7 +89,10 @@ extension Endpoint {
   ///   sort field the UI offers is non-unique (`created`, `modified`, `title`, …),
   ///   and page-offset paging over a non-unique ordering can drop or repeat rows
   ///   across page boundaries. Needed whenever the *whole* answer is paged and
-  ///   the caller keeps the order; pointless for a single page.
+  ///   the caller keeps the order; pointless for a single page. Not applied to
+  ///   custom field sorts: paperless-ngx parses everything after
+  ///   `custom_field_` as the field id, so `custom_field_5,id` is a 500. Those
+  ///   orderings stay non-unique.
   public static func documents(
     page: UInt, filter: FilterState, pageSize: UInt = Self.defaultDocumentPageSize,
     searchApi: FilterState.SearchApi = .legacy,
@@ -108,7 +111,7 @@ extension Endpoint {
     var terms = [
       filter.sortOrder.reverse ? "-\(filter.sortField.rawValue)" : filter.sortField.rawValue
     ]
-    if stableOrdering {
+    if stableOrdering, !filter.sortField.isCustomField {
       terms.append("id")
     }
     var seenFields = Set<String>()

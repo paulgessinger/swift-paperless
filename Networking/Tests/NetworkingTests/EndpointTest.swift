@@ -152,6 +152,14 @@ import Testing
     #expect(endpoint.queryItems.first { $0.name == "ordering" }?.value == "-id")
   }
 
+  @Test func testDocumentsStableOrderingSkipsCustomField() {
+    var filter = FilterState.empty
+    filter.sortField = .customField(5)
+    filter.sortOrder = .descending
+    let endpoint = Endpoint.documents(page: 1, filter: filter, stableOrdering: true)
+    #expect(endpoint.queryItems.first { $0.name == "ordering" }?.value == "-custom_field_5")
+  }
+
   @Test func testDocument() {
     let endpoint = Endpoint.document(id: 123)
     #expect(endpoint.path == "/api/documents/123")

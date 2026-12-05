@@ -282,7 +282,8 @@ extension Repository {
   ///
   /// The ordering still has to be *unique* to page safely, which the id-order
   /// variant gets for free and this one cannot: every sort field the UI offers
-  /// is non-unique. `ApiRepository` adds `id` as a secondary key; a conformer
+  /// is non-unique. `ApiRepository` adds `id` as a secondary key (except for
+  /// custom field sorts, which the backend can't combine with one); a conformer
   /// paging locally has no equivalent, so it sorts the assembled result by
   /// `(sortField, id)` only insofar as the backend already did.
   public func pagedOrderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
