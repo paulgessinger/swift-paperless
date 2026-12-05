@@ -8156,6 +8156,30 @@
         }
       }
     },
+    "syncServersICloudKeychain" : {
+      "comment" : "Toggle in Preferences: share configured servers and their sign-ins with the user's other devices through iCloud Keychain.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync servers with iCloud Keychain"
+          }
+        }
+      }
+    },
+    "syncServersICloudKeychainDescription" : {
+      "comment" : "Footer under the iCloud Keychain sync toggle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server addresses, usernames, tokens and extra headers sync to your other devices signed in to the same Apple Account, end-to-end encrypted by iCloud Keychain. Documents and client certificates stay on this device. Turning this off keeps your servers here and doesn't remove them from your other devices."
+          }
+        }
+      }
+    },
     "tipJarDescription" : {
       "comment" : "Tip jar description text",
       "extractionState" : "manual",

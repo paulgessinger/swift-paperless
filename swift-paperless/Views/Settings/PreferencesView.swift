@@ -10,6 +10,7 @@ struct PreferencesView: View {
 
   @EnvironmentObject private var biometricLockManager: BiometricLockManager
   @Environment(DocumentStore.self) private var store
+  @Environment(ConnectionManager.self) private var connectionManager
 
   @State private var uploadDefaults: UploadDefaults?
 
@@ -21,6 +22,19 @@ struct PreferencesView: View {
           isOn: $appSettings.documentDeleteConfirmation)
       } footer: {
         Text(.settings(.documentDeleteConfirmationLabelDescription))
+      }
+
+      Section {
+        Toggle(
+          String(localized: .settings(.syncServersICloudKeychain)),
+          isOn: $appSettings.syncServersWithICloudKeychain)
+      } footer: {
+        Text(.settings(.syncServersICloudKeychainDescription))
+      }
+      // Applies the change at once: off copies synced servers to this device,
+      // on shares them and adds servers from other devices.
+      .onChange(of: appSettings.syncServersWithICloudKeychain) {
+        connectionManager.syncWithKeychain()
       }
 
       if let biometricName = BiometricLockManager.biometricName {

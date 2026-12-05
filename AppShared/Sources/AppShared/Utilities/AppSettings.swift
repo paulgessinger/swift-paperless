@@ -94,6 +94,9 @@ public final class AppSettings: Observable {
   @Setting(.telemetryOptIn)
   public var telemetryOptIn: Bool?
 
+  @Setting(.syncServersWithICloudKeychain)
+  public var syncServersWithICloudKeychain: Bool
+
   @Setting(.currentAppVersion)
   public var currentAppVersion: AppVersion?
 

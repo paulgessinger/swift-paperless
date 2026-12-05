@@ -7,3 +7,4 @@
 - Switching to an offline browsing mode that keeps less now removes files you never opened right away
 - Settings has a new Rate on the App Store row for leaving a review
 - Removing inbox tags from the document list no longer fails or overwrites newer changes when the document was changed elsewhere, such as in the web interface
+- Your servers now sync through iCloud Keychain: set up a server on one device and it appears, signed in, on your other devices with the same Apple Account, and after restoring a backup. Extra headers are now stored in the keychain instead of the app's database. Turn this off in Settings → Preferences
