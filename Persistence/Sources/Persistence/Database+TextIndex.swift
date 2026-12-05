@@ -79,7 +79,10 @@ extension Database {
             try Self.file(
               serverID: key.serverID, versionID: key.versionID, kind: key.kind.rawValue
             )
-            .filter(Column("stored_at") == candidate.storedAt)
+            .filter(
+              Column("stored_at") == candidate.storedAt
+                && Column("checksum") == candidate.checksum
+            )
             .isEmpty(db) == false
           guard isCurrent else { continue }
           try Self.indexText(db, key, checksum: candidate.checksum, text: text)
@@ -95,7 +98,7 @@ extension Database {
   public func documents(matchingText query: String, serverID: UUID) async throws
     -> [TextIndexMatch]
   {
-    let words = query.split { !($0.isLetter || $0.isNumber) }
+    let words = Self.textIndexTerms(query)
     guard !words.isEmpty else { return [] }
     let match = words.map { "\"\($0)\"*" }.joined(separator: " AND ")
     return try await wrappingAsync("documents(matchingText:)") {
@@ -159,6 +162,36 @@ extension Database {
     try db.execute(
       sql: "INSERT INTO text_fts (rowid, content) VALUES (?, ?)",
       arguments: [db.lastInsertedRowID, text])
+  }
+
+  /// Drop the entry at `key` unless it holds the text with `checksum`; the
+  /// caller has written the row without its text.
+  static func dropStaleText(
+    _ db: GRDB.Database, _ key: ContentStore.Key, checksum: String?
+  ) throws {
+    try db.execute(
+      sql: """
+        DELETE FROM text_index
+        WHERE server_id = ?1 AND version_id = ?2 AND (?3 IS NULL OR checksum IS NOT ?3)
+        """,
+      arguments: [key.serverID, key.versionID, checksum])
+  }
+
+  /// `query` split where the tokenizer splits, so each term is one token: a
+  /// term of several would be a phrase, which `detail=none` rejects.
+  /// unicode61 keeps letters, numbers and private-use characters; composing
+  /// first keeps an accented letter whole.
+  static func textIndexTerms(_ query: String) -> [String] {
+    query.precomposedStringWithCanonicalMapping.unicodeScalars
+      .split { scalar in
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+          .decimalNumber, .letterNumber, .otherNumber, .privateUse:
+          false
+        default: true
+        }
+      }
+      .map { String(String.UnicodeScalarView($0)) }
   }
 
   /// `file f` narrowed to the texts the index doesn't hold as stored. An entry
