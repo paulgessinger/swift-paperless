@@ -15,6 +15,11 @@ public enum BackendFeature {
   // every document, so it must stay gated.
   case documentIDFilter
 
+  // `remove_inbox_tags` on a document PATCH / 2.5.0. Older backends answer 200
+  // and change nothing.
+  // https://github.com/paperless-ngx/paperless-ngx/pull/5562
+  case removeInboxTags
+
   // Dedicated tasks acknowledge endpoint / 2.14.0
   case taskAcknowledgeEndpoint
 
@@ -57,6 +62,8 @@ public enum BackendFeature {
     switch self {
     case .nextAsnEndpoint, .documentIDFilter:
       backendVersion >= Version(2, 0, 0)
+    case .removeInboxTags:
+      backendVersion >= Version(2, 5, 0)
     case .taskAcknowledgeEndpoint:
       backendVersion >= Version(2, 14, 0)
     case .customFieldsOnCreate:

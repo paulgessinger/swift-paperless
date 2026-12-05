@@ -664,7 +664,7 @@ class DocumentListViewModel {
   /// cache only changes once the server confirms, so this covers the wait.
   private(set) var removingInboxTags: Set<UInt> = []
 
-  /// Confirmed removals, by the inbox tags removed. They stay in
+  /// Confirmed removals, by the tags removed. They stay in
   /// `removingInboxTags` until the list shows the document without them, which
   /// can arrive after the reply; clearing on the reply flashes the old tags.
   private var confirmedInboxTagRemovals: [UInt: Set<UInt>] = [:]
@@ -685,16 +685,15 @@ class DocumentListViewModel {
     else { return }
     let generation = inboxRemovalGeneration
     withAnimation { _ = removingInboxTags.insert(document.id) }
-    var document = document
-    let inboxTagIDs = Set(store.tags.values.filter(\.isInboxTag).map(\.id))
-    document.tags.removeAll { inboxTagIDs.contains($0) }
     // A failed update changes nothing locally, so the row simply stays put —
     // indistinguishable from the swipe having been ignored. Report it like the
     // other user-initiated writes on this list do.
     do {
-      _ = try await store.updateDocument(document)
+      let updated = try await store.removeInboxTags(from: document)
       guard generation == inboxRemovalGeneration else { return }
-      confirmedInboxTagRemovals[document.id] = inboxTagIDs
+      // The server decides which tags are inbox tags, so wait only for those
+      // its reply no longer has.
+      confirmedInboxTagRemovals[document.id] = Set(document.tags).subtracting(updated.tags)
       settleInboxTagRemovals(in: documents)
     } catch {
       guard generation == inboxRemovalGeneration else { return }

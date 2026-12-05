@@ -189,6 +189,63 @@ struct DocumentStoreTests {
     #expect(emitted == 0)
   }
 
+  // MARK: - removeInboxTags
+
+  @Test("removeInboxTags applies to the server's document, and caches and announces the result")
+  func removeInboxTagsFromStaleDocument() async throws {
+    let cached = document(10, tags: [1, 2])
+    let harness = try await StoreHarness.make(
+      tags: [tag(1, inbox: true), tag(2)], documents: [cached])
+    let inbox = try await harness.transient.create(
+      tag: ProtoTag(isInboxTag: true, name: "Inbox", color: tagColor))
+    // The server's copy has a new title and a tag the cached row lacks.
+    var remote = document(10, tags: [inbox.id, 2, 3])
+    remote.title = "renamed elsewhere"
+    _ = try await harness.transient.update(document: remote)
+    let events = harness.store.events.subscribe()
+
+    let updated = try await harness.store.removeInboxTags(from: cached)
+
+    #expect(updated.tags == [2, 3])
+    #expect(updated.title == "renamed elsewhere")
+    let row = try await harness.database.document(serverID: harness.serverID, id: 10)
+    #expect(row?.tags == [2, 3])
+    #expect(row?.title == "renamed elsewhere")
+
+    var iterator = events.makeAsyncIterator()
+    guard case .changed = await iterator.next(),
+      case .changeReceived(let received) = await iterator.next()
+    else {
+      Issue.record("expected .changed, then .changeReceived")
+      return
+    }
+    #expect(received == updated)
+  }
+
+  @Test("removeInboxTags fails without touching the cache when the document is gone")
+  func removeInboxTagsMissingDocument() async throws {
+    let cached = document(10, tags: [1, 2])
+    let harness = try await StoreHarness.make(
+      tags: [tag(1, inbox: true), tag(2)], documents: [cached])
+
+    await #expect(throws: RequestError.self) {
+      try await harness.store.removeInboxTags(from: cached)
+    }
+
+    let row = try await harness.database.document(serverID: harness.serverID, id: 10)
+    #expect(row?.tags == [1, 2])
+  }
+
+  @Test("removeInboxTags refuses when the user may not change documents")
+  func removeInboxTagsPermissionDenied() async throws {
+    let harness = try await StoreHarness.make(
+      permissions: .full { $0.set(.change, to: false, for: .document) })
+
+    await #expect(throws: PermissionsError.self) {
+      try await harness.store.removeInboxTags(from: document(10))
+    }
+  }
+
   @Test("deleteDocument refuses when the user may not delete documents")
   func deleteDocumentPermissionDenied() async throws {
     let harness = try await StoreHarness.make(

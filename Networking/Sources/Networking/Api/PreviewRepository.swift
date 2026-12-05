@@ -294,6 +294,14 @@ public class PreviewRepository: Repository {
   }
 
   public func update(document: Document) async throws -> Document { document }
+  public func removeInboxTags(documentID: UInt) async throws -> Document {
+    guard var document = documents[documentID] else {
+      throw RequestError.unexpectedStatusCode(code: .notFound, body: Data())
+    }
+    document.tags.removeAll { tags[$0]?.isInboxTag == true }
+    documents[documentID] = document
+    return document
+  }
   public func delete(document _: Document) async throws {}
   public func create(document _: ProtoDocument, file _: URL, filename _: String) async throws {}
 

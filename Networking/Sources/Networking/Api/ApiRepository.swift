@@ -629,6 +629,25 @@ extension ApiRepository: Repository {
     return api.domain
   }
 
+  public func removeInboxTags(documentID: UInt) async throws -> Document {
+    // `full_perms` for the cache write, as in `update(document:)`.
+    let endpoint = Endpoint.document(id: documentID, fullPerms: true)
+    if supports(feature: .removeInboxTags) {
+      return try await update(
+        element: ApiDocumentRemoveInboxTags(), endpoint: endpoint, returns: ApiDocument.self
+      ).domain
+    }
+
+    let inboxTags = Set(try await tags().filter(\.isInboxTag).map(\.id))
+    let current = try await send(endpoint: endpoint, returns: ApiDocument.self)
+    let remaining = current.tags.filter { !inboxTags.contains($0) }
+    guard remaining != current.tags else { return current.domain }
+    return try await update(
+      element: ApiDocumentTagsUpdate(tags: remaining), endpoint: endpoint,
+      returns: ApiDocument.self
+    ).domain
+  }
+
   public func create(document: ProtoDocument, file: URL, filename: String) async throws {
     Logger.networking.notice("Creating document")
     var request = try request(.createDocument())
