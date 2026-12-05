@@ -126,20 +126,100 @@ struct DatabaseConnectionsTests {
     #expect(fetched.friendlyName == stored.friendlyName)
   }
 
-  @Test("clearExtraHeaders empties only the headers column")
-  func clearExtraHeadersEmptiesOnlyThatColumn() throws {
+  private static let secret = ConnectionRecord.StoredHeader(
+    key: "CF-Access-Client-Secret", value: "s3cret")
+
+  @Test("clearExtraHeaders empties the column only if it still holds the copied value")
+  func clearExtraHeadersComparesFirst() throws {
     let database = try makeDatabase()
     var stored = record(needsAuth: true)
-    stored.extraHeaders = [.init(key: "CF-Access-Client-Secret", value: "s3cret")]
+    stored.extraHeaders = [Self.secret]
     try database.upsertConnection(stored)
 
-    try database.clearExtraHeaders(forConnection: stored.id)
-    try database.clearExtraHeaders(forConnection: UUID())
+    let other = ConnectionRecord.StoredHeader(key: "X-Other", value: "v")
+    #expect(try !database.clearExtraHeaders(forConnection: stored.id, ifEqualTo: [other]))
+    #expect(try database.connection(id: stored.id)?.extraHeaders == [Self.secret])
 
-    let fetched = try #require(try database.allConnections().first)
+    #expect(try database.clearExtraHeaders(forConnection: stored.id, ifEqualTo: [Self.secret]))
+    let fetched = try #require(try database.connection(id: stored.id))
     #expect(fetched.extraHeaders == [])
     #expect(fetched.needsAuth)
-    #expect(fetched.friendlyName == stored.friendlyName)
+  }
+
+  @Test("an empty pending edit is stored, and cleared only while it is still the latest")
+  func pendingHeadersCompareAndClear() throws {
+    let database = try makeDatabase()
+    var stored = record()
+    stored.extraHeaders = [Self.secret]
+    try database.upsertConnection(stored)
+
+    try database.setPendingExtraHeaders([], forConnection: stored.id)
+    #expect(try database.connection(id: stored.id)?.pendingExtraHeaders == [])
+
+    #expect(
+      try !database.clearPendingExtraHeaders(forConnection: stored.id, ifEqualTo: [Self.secret]))
+    #expect(try database.clearPendingExtraHeaders(forConnection: stored.id, ifEqualTo: []))
+    let fetched = try #require(try database.connection(id: stored.id))
+    #expect(fetched.pendingExtraHeaders == nil)
+    // The edit superseded the pre-keychain headers.
+    #expect(fetched.extraHeaders == [])
+  }
+
+  @Test("saveConnection leaves both header columns alone on an existing row")
+  func saveConnectionKeepsHeaderColumns() throws {
+    let database = try makeDatabase()
+    var stored = record()
+    stored.extraHeaders = [Self.secret]
+    try database.upsertConnection(stored)
+    try database.setPendingExtraHeaders([], forConnection: stored.id)
+
+    var stale = stored
+    stale.extraHeaders = []
+    stale.friendlyName = "Renamed"
+    try database.saveConnection(stale)
+
+    let fetched = try #require(try database.connection(id: stored.id))
+    #expect(fetched.friendlyName == "Renamed")
+    #expect(fetched.extraHeaders == [Self.secret])
+    #expect(fetched.pendingExtraHeaders == [])
+
+    let fresh = record()
+    try database.saveConnection(fresh)
+    #expect(try database.connection(id: fresh.id) == fresh)
+  }
+
+  @Test("removing a server dismisses it, and discovery then skips it")
+  func dismissalBlocksDiscovery() throws {
+    let database = try makeDatabase()
+    let stored = record()
+    try database.upsertConnection(stored)
+
+    #expect(try database.deleteConnectionDismissing(id: stored.id))
+    #expect(try database.allConnections().isEmpty)
+
+    var variant = record()
+    variant.url = URL(string: "HTTPS://Paperless.Example.com:443/api")!
+    #expect(try database.isDismissed(url: variant.url, username: "alice"))
+    #expect(try !database.insertDiscoveredConnection(variant))
+
+    try database.clearDismissal(url: stored.url, username: "alice")
+    #expect(try database.insertDiscoveredConnection(variant))
+  }
+
+  @Test("discovery doesn't add a server already here under an equivalent URL")
+  func discoveryMatchesNormalisedURL() throws {
+    let database = try makeDatabase()
+    let stored = record()
+    try database.upsertConnection(stored)
+
+    var variant = record()
+    variant.url = URL(string: "https://PAPERLESS.example.com/api")!
+    #expect(try !database.insertDiscoveredConnection(variant))
+
+    var otherUser = record()
+    otherUser.user.username = "bob"
+    #expect(try database.insertDiscoveredConnection(otherUser))
+    #expect(try database.allConnections().count == 2)
   }
 
   // MARK: - Error wrapping
