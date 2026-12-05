@@ -158,8 +158,6 @@ import Testing
   }
 
   @Test func testDocumentsStableOrderingSkipsCustomField() {
-    // paperless-ngx 500s on `custom_field_<id>,id`: it parses everything after
-    // the prefix as the field id.
     var filter = FilterState.empty
     filter.sortField = .customField(5)
     filter.sortOrder = .descending
