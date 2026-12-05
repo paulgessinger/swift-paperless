@@ -722,6 +722,7 @@ extension ApiRepository: Repository {
     // page-offset paging over a non-unique ordering (which every sort field the
     // UI offers is) can drop or repeat rows across page boundaries. It only
     // disambiguates rows whose sort keys are equal, so no visible order changes.
+    // Custom field sorts get no tiebreak; see `Endpoint.documents`.
     let cursor = try PageCursor<ApiDocument>(
       repository: self,
       initialURL: url(
@@ -746,7 +747,8 @@ extension ApiRepository: Repository {
   /// writes these as `query_order` positions, so re-sorting them would rewrite
   /// every cached list to id order. Paging stays safe because `stableOrdering`
   /// appends `id` as a secondary key, which is what `documentIDs` gets by
-  /// sorting on `id` outright.
+  /// sorting on `id` outright. Custom field sorts are the exception: they page
+  /// over a non-unique ordering (see `Endpoint.documents`).
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     Logger.networking.notice("Getting ordered document id list for filter")
     return try await pageDocumentIDs(filter: filter, stableOrdering: true)
