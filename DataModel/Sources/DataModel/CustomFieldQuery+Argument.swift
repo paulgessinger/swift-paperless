@@ -65,7 +65,9 @@ extension CustomFieldQuery.Argument {
       switch self {
       case .number(let value): Decimal(string: "\(value)")
       case .integer(let value): Decimal(value)
-      case .string(let value): Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+      case .string(let value):
+        // `Decimal(string:)` alone reads the number at the start of "12kg".
+        value.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil ? Decimal(string: value) : nil
       case .array: nil
       }
     }
@@ -123,7 +125,7 @@ extension CustomFieldQuery.Argument {
     case .decimal:
       if number == nil { result.number = 0 }
     case .integer:
-      result.number = number.map { Decimal(Int(truncating: NSDecimalNumber(decimal: $0))) } ?? 0
+      result.number = number.flatMap(Self.truncatedInteger) ?? 0
     case .date:
       result.date = date ?? Calendar.current.startOfDay(for: .now)
     case .option:
@@ -135,5 +137,13 @@ extension CustomFieldQuery.Argument {
       result.ids = ids
     }
     return result
+  }
+
+  /// `value` without its fraction, or `nil` if that doesn't fit an `Int`.
+  private static func truncatedInteger(_ value: Decimal) -> Decimal? {
+    var value = value
+    var whole = Decimal()
+    NSDecimalRound(&whole, &value, 0, value < 0 ? .up : .down)
+    return Int("\(whole)").map { Decimal($0) }
   }
 }

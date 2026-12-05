@@ -21,8 +21,9 @@ public struct DecimalInput {
     }
     let fraction = parts.dropFirst().first ?? ""
     return parts.joined().allSatisfy { $0.isASCII && $0.isNumber }
-      // What an `Int` and a `Decimal` can hold.
-      && integer.count + fraction.count <= (fractionDigits == 0 ? 18 : 38)
+      // What a `Decimal` can hold, and for integers an `Int`.
+      && integer.count + fraction.count <= 38
+      && (fractionDigits > 0 || integer.isEmpty || Int(text) != nil)
       && fraction.count <= fractionDigits
   }
 

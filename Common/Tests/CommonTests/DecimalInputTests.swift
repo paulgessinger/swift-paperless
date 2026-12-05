@@ -34,8 +34,9 @@ struct DecimalInputTests {
   @Test func integers() {
     #expect(!integer.accepts("1."))
     #expect(integer.number("-12") == -12)
-    #expect(integer.accepts(String(repeating: "9", count: 18)))
-    #expect(!integer.accepts(String(repeating: "9", count: 19)))
+    #expect(integer.accepts("9223372036854775807"))
+    #expect(integer.accepts("-9223372036854775808"))
+    #expect(!integer.accepts("9223372036854775808"))
   }
 
   @Test func textHasNoExponent() throws {
