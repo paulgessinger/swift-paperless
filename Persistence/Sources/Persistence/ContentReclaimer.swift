@@ -142,6 +142,7 @@ public actor ContentReclaimer: FileIndex {
       removed += unlink(row)
     }
     store.removeEmptyDirectories()
+    await compactTextIndex()
     Logger.persistence.info("Removed \(removed, privacy: .public) bytes of unopened files")
   }
 
@@ -159,7 +160,18 @@ public actor ContentReclaimer: FileIndex {
     _ = try await database.deleteFiles(rows)
     try store?.purge(serverID: serverID)
     await run(reason: .manual)
+    await compactTextIndex()
     Logger.persistence.info("Removed every downloaded file on request")
+  }
+
+  /// Free what removed texts take in the index, which otherwise waits for
+  /// later writes to merge it away.
+  private func compactTextIndex() async {
+    do {
+      try await database.optimizeTextIndex()
+    } catch {
+      Logger.persistence.error("Compacting the text index failed: \(error)")
+    }
   }
 
   private func pass(_ reason: Reason) async -> Report {
@@ -314,9 +326,28 @@ public actor ContentReclaimer: FileIndex {
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
     storedAt: Date, accessed: Bool
   ) async throws {
+    try await record(
+      key, documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, accessed: accessed, text: nil)
+  }
+
+  /// Also indexes the text with its row.
+  public func recordText(
+    _ text: String, at key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?,
+    checksum: String?, storedAt: Date, accessed: Bool
+  ) async throws {
+    try await record(
+      key, documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, accessed: accessed, text: text)
+  }
+
+  private func record(
+    _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
+    storedAt: Date, accessed: Bool, text: String?
+  ) async throws {
     let total = try await database.recordFile(
       key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil)
+      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil, text: text)
     if let total, total > budget(for: EvictionPool(kind: key.kind)) {
       Task { await run(reason: .overBudget) }
     }
