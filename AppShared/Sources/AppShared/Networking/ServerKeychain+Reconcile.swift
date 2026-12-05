@@ -92,7 +92,31 @@ extension ServerKeychain {
   }
 
   /// One key's step; `nil` means the server was removed elsewhere.
+  ///
+  /// Headers still in the row's column are newer than the item's: the column
+  /// only holds headers from before the keychain held them, or an edit the
+  /// keychain refused. They are written into the payload, which is read back
+  /// before the caller empties the column.
   private func reconcile(
+    key: KeychainItemKey, record: ConnectionRecord, hasSynced: Bool, hasLocal: Bool,
+    syncOn: Bool, pruneMissing: Bool
+  ) throws(Keychain.KeychainError) -> ServerKeychainPayload? {
+    guard
+      var payload = try basePayload(
+        key: key, record: record, hasSynced: hasSynced, hasLocal: hasLocal, syncOn: syncOn,
+        pruneMissing: pruneMissing)
+    else { return nil }
+    let columnHeaders = record.extraHeaders.map {
+      ServerKeychainPayload.Header(id: $0.id, key: $0.key, value: $0.value)
+    }
+    if !columnHeaders.isEmpty, payload.extraHeaders != columnHeaders {
+      payload.extraHeaders = columnHeaders
+      payload = try writeVerified(payload, synchronizable: syncOn)
+    }
+    return payload
+  }
+
+  private func basePayload(
     key: KeychainItemKey, record: ConnectionRecord, hasSynced: Bool, hasLocal: Bool,
     syncOn: Bool, pruneMissing: Bool
   ) throws(Keychain.KeychainError) -> ServerKeychainPayload? {

@@ -409,14 +409,66 @@ public final class ConnectionManager {
   /// SwiftUI sites in this commit.
   public private(set) var needsAuthIds: Set<UUID> = []
 
+  /// Each server's keychain payload, the source of its extra headers. A
+  /// `nil` value records a read that found none (or failed), so a hydrate
+  /// costs no keychain read for a server it has seen.
+  ///
+  /// Refreshed wholesale by ``syncWithKeychain()`` (launch and foreground, in
+  /// the app) and per server by this type's own writes; a cache miss is read
+  /// on demand, which is how the Share Extension fills it. So an edit made in
+  /// another process or on another device shows here after the next pass.
+  @ObservationIgnored
+  private var keychainPayloads: [UUID: ServerKeychainPayload?] = [:]
+
+  private func keychainPayload(for record: ConnectionRecord) -> ServerKeychainPayload? {
+    if let cached = keychainPayloads[record.id] { return cached }
+    let payload: ServerKeychainPayload?
+    do {
+      payload = try serverKeychain.payload(for: ServerKeychain.key(for: record))
+    } catch {
+      Logger.api.notice("Could not read a server's keychain item: \(error)")
+      payload = nil
+    }
+    keychainPayloads[record.id] = .some(payload)
+    return payload
+  }
+
+  /// Re-reads the server's keychain item, after something outside this type
+  /// wrote it (a re-auth's `setToken`).
+  public func reloadKeychainItem(for id: UUID) {
+    keychainPayloads[id] = nil
+    do {
+      applyHydrate(records: try database.allConnections())
+    } catch {
+      Logger.api.error("Re-reading servers failed: \(error)")
+    }
+  }
+
+  /// `stored` as a row. The headers column stays empty once the keychain
+  /// holds the headers; until then it is their only copy.
+  private func record(for stored: StoredConnection) -> ConnectionRecord {
+    var record = stored.toRecord(needsAuth: needsAuthIds.contains(stored.id))
+    if case .some(.some) = keychainPayloads[stored.id] {
+      record.extraHeaders = []
+    }
+    return record
+  }
+
   /// Apply a fresh snapshot of records to the in-memory dict and the
   /// needs-auth set. Called by both the bootstrap read and the observer.
   /// Equality-guarded so `objectWillChange` only fires on real changes.
+  ///
+  /// Extra headers come from the server's keychain payload, falling back to
+  /// the row's column when there is none.
   private func applyHydrate(records: [ConnectionRecord]) {
     var dict: [UUID: StoredConnection] = [:]
     var needsAuth: Set<UUID> = []
     for record in records {
-      dict[record.id] = StoredConnection(record: record)
+      var stored = StoredConnection(record: record)
+      if let payload = keychainPayload(for: record) {
+        stored.extraHeaders = payload.headerValues
+      }
+      dict[record.id] = stored
       if record.needsAuth { needsAuth.insert(record.id) }
     }
     if dict != connections { connections = dict }
@@ -586,14 +638,14 @@ public final class ConnectionManager {
       ) { payload in
         payload = ServerKeychainPayload(stored: connection, token: payload.token)
       }
+      keychainPayloads[connection.id] = .some(try serverKeychain.payload(for: key))
     }
-    let record = connection.toRecord(needsAuth: false)
-    try database.upsertConnection(record)
+    needsAuthIds.remove(connection.id)
+    try database.upsertConnection(record(for: connection))
     // Eager, so the upcoming setActiveConnection → connectionChange →
     // refreshConnection sees the row immediately rather than a tick later
     // when the observer fires.
     connections[connection.id] = connection
-    needsAuthIds.remove(connection.id)
     setActiveConnection(id: connection.id, animated: false)
   }
 
@@ -616,11 +668,18 @@ public final class ConnectionManager {
       Logger.api.warning("Tried to set extra headers but have no active connection (?)")
       return
     }
-    Logger.api.trace("Updating extra headers in \(stored.id) to \(headers)")
+    Logger.api.trace("Updating extra headers in \(stored.id)")
     stored.extraHeaders = headers
-    let record = stored.toRecord(needsAuth: needsAuthIds.contains(stored.id))
+    // The keychain is the headers' home. If it refuses the write, the row's
+    // column keeps the edit and the next keychain pass moves it over.
     do {
-      try database.upsertConnection(record)
+      try writeKeychainPayload(for: stored)
+    } catch {
+      Logger.api.error("setExtraHeaders keychain write failed: \(error)")
+      keychainPayloads[stored.id] = .some(nil)
+    }
+    do {
+      try database.upsertConnection(record(for: stored))
     } catch {
       Logger.api.error("setExtraHeaders DB write failed: \(error)")
     }
@@ -656,8 +715,7 @@ public final class ConnectionManager {
     stored.syncOverCellular = enabled
     connections[activeConnectionId] = stored
     do {
-      try database.upsertConnection(
-        stored.toRecord(needsAuth: needsAuthIds.contains(stored.id)))
+      try database.upsertConnection(record(for: stored))
     } catch {
       Logger.api.error("setSyncOverCellular DB write failed: \(error)")
     }
@@ -680,10 +738,9 @@ public final class ConnectionManager {
     // CachingRepository's live record read) see it without waiting for the
     // observeConnections tick.
     connections[activeConnectionId] = stored
-    let record = stored.toRecord(needsAuth: needsAuthIds.contains(stored.id))
     var persisted = true
     do {
-      try database.upsertConnection(record)
+      try database.upsertConnection(record(for: stored))
     } catch {
       persisted = false
       Logger.api.error("setOfflineBrowsingMode DB write failed: \(error)")
@@ -726,8 +783,9 @@ public final class ConnectionManager {
     guard var stored = connections[id], stored.authMethod != method else { return }
     stored.authMethod = method
     connections[id] = stored
+    updateKeychainPayload(for: stored)
     do {
-      try database.upsertConnection(stored.toRecord(needsAuth: needsAuthIds.contains(id)))
+      try database.upsertConnection(record(for: stored))
     } catch {
       Logger.api.error("setAuthMethod DB write failed: \(error)")
     }
@@ -745,13 +803,36 @@ public final class ConnectionManager {
     }
     Logger.api.info("Updating friendly name on connection \(stored.id)")
     stored.friendlyName = value
-    let record = stored.toRecord(needsAuth: needsAuthIds.contains(stored.id))
+    updateKeychainPayload(for: stored)
     do {
-      try database.upsertConnection(record)
+      try database.upsertConnection(record(for: stored))
     } catch {
       Logger.api.error("setFriendlyName DB write failed: \(error)")
     }
     connections[stored.id] = stored
+  }
+
+  /// Writes `stored`'s headers, name and sign-in method into its keychain
+  /// payload, keeping the token.
+  private func writeKeychainPayload(for stored: StoredConnection) throws(Keychain.KeychainError) {
+    guard !previewMode else { return }
+    let key = ServerKeychain.key(for: stored)
+    try serverKeychain.update(key, initial: { ServerKeychainPayload(stored: stored, token: nil) }) {
+      $0.extraHeaders = ServerKeychainPayload.headers(stored.extraHeaders)
+      $0.friendlyName = stored.friendlyName
+      $0.authMethod = stored.authMethod?.rawValue
+    }
+    keychainPayloads[stored.id] = .some(try serverKeychain.payload(for: key))
+  }
+
+  /// ``writeKeychainPayload(for:)`` for fields the row also holds, where a
+  /// failure costs nothing but the copy other devices see.
+  private func updateKeychainPayload(for stored: StoredConnection) {
+    do {
+      try writeKeychainPayload(for: stored)
+    } catch {
+      Logger.api.error("Keychain payload update failed: \(error)")
+    }
   }
 
   /// Removes the active server, here and, with keychain sync on, on the
@@ -856,6 +937,19 @@ public final class ConnectionManager {
       keychainDefaults.set(Self.keychainMigrationVersion, forKey: Self.keychainMigrationKey)
     }
 
+    keychainPayloads = result.payloads.mapValues { .some($0) }
+    // The payloads were read back, so the column's copy can go.
+    for record in records where !record.extraHeaders.isEmpty && result.payloads[record.id] != nil {
+      do {
+        try database.clearExtraHeaders(forConnection: record.id)
+        Logger.api.notice(
+          "Moved a server's extra headers to the keychain \(record.id, privacy: .private(mask: .hash))"
+        )
+      } catch {
+        Logger.api.error("Could not clear moved extra headers: \(error)")
+      }
+    }
+
     for id in result.removed {
       Logger.api.notice(
         "Server \(id, privacy: .private(mask: .hash)) was removed on another device")
@@ -867,6 +961,7 @@ public final class ConnectionManager {
       let id = UUID()
       do {
         try database.upsertConnection(Self.record(discovered: payload, id: id))
+        keychainPayloads[id] = .some(payload)
         added.append(id)
         Logger.api.notice(
           "Added server \(id, privacy: .private(mask: .hash)) from iCloud Keychain")
@@ -875,13 +970,13 @@ public final class ConnectionManager {
       }
     }
 
-    guard !added.isEmpty else { return }
+    // Also picks up header edits made on other devices.
     do {
       applyHydrate(records: try database.allConnections())
     } catch {
       Logger.api.error("Re-reading servers after keychain sync failed: \(error)")
     }
-    if activeConnectionId == nil, let first = Self.successor(in: connections) {
+    if !added.isEmpty, activeConnectionId == nil, let first = Self.successor(in: connections) {
       setActiveConnection(id: first.id, animated: false)
     }
   }
@@ -895,9 +990,6 @@ public final class ConnectionManager {
       user: ConnectionRecord.StoredUser(
         id: payload.userID, isSuperUser: payload.isSuperUser, username: payload.username,
         groups: payload.groups),
-      extraHeaders: payload.extraHeaders.map {
-        ConnectionRecord.StoredHeader(id: $0.id, key: $0.key, value: $0.value)
-      },
       authMethod: payload.authMethod)
   }
 

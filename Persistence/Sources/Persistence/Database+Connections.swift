@@ -88,6 +88,19 @@ extension Database {
     }
   }
 
+  /// Empty only the `extra_headers` column on one row, once its headers are
+  /// safely in the server's keychain item.
+  ///
+  /// No-op if the id doesn't match a row.
+  public func clearExtraHeaders(forConnection id: UUID) throws(DatabaseError) {
+    try wrapping("clearExtraHeaders") {
+      try writer.write { db in
+        _ = try ConnectionRecord.filter(key: id).updateAll(
+          db, ConnectionRecord.Columns.extraHeaders.set(to: "[]"))
+      }
+    }
+  }
+
   /// Update only the `api_version` / `backend_version` columns on one row.
   ///
   /// No-op if the id doesn't match a row.
@@ -145,8 +158,8 @@ extension Database {
   /// Exporting first turns the wipe into a round trip: export → wipe →
   /// relaunch → the v2 migration re-imports what was exported.
   ///
-  /// Tokens are unaffected either way — they live in the keychain keyed by
-  /// URL + username, not in the database or in this payload.
+  /// Tokens and extra headers are unaffected either way — they live in the
+  /// keychain keyed by URL + username, not in the database or in this payload.
   ///
   /// Overwrites any payload already under the key, and does nothing to the
   /// `needs_auth` flag, which the legacy shape can't express.

@@ -126,6 +126,22 @@ struct DatabaseConnectionsTests {
     #expect(fetched.friendlyName == stored.friendlyName)
   }
 
+  @Test("clearExtraHeaders empties only the headers column")
+  func clearExtraHeadersEmptiesOnlyThatColumn() throws {
+    let database = try makeDatabase()
+    var stored = record(needsAuth: true)
+    stored.extraHeaders = [.init(key: "CF-Access-Client-Secret", value: "s3cret")]
+    try database.upsertConnection(stored)
+
+    try database.clearExtraHeaders(forConnection: stored.id)
+    try database.clearExtraHeaders(forConnection: UUID())
+
+    let fetched = try #require(try database.allConnections().first)
+    #expect(fetched.extraHeaders == [])
+    #expect(fetched.needsAuth)
+    #expect(fetched.friendlyName == stored.friendlyName)
+  }
+
   // MARK: - Error wrapping
 
   @Test("a failed operation surfaces as DatabaseError.operationFailed")

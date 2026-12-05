@@ -398,4 +398,119 @@ struct ConnectionManagerKeychainTests {
     #expect(
       try harness.keychain.payload(for: ServerKeychain.key(for: stored))?.authMethod == "none")
   }
+
+  // MARK: Extra headers
+
+  private static let secret = ConnectionRecord.StoredHeader(
+    key: "CF-Access-Client-Secret", value: "s3cret")
+
+  @Test("headers move from the database into the keychain, and the column is emptied")
+  func headersMoveToKeychain() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record(headers: [Self.secret])
+    try harness.putLegacyToken("legacy", for: harness.key(record))
+
+    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+
+    let payload = try #require(harness.value(harness.key(record), synchronizable: true)?.payload)
+    #expect(payload.extraHeaders.map(\.value) == ["s3cret"])
+    #expect(payload.token == "legacy")
+    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.value) == ["s3cret"])
+  }
+
+  @Test("with the keychain unreadable, the column keeps the headers and still serves them")
+  func headersStayWhileKeychainLocked() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record(headers: [Self.secret])
+    harness.store.setFailure(.unexpectedStatus(-25308))
+
+    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+
+    #expect(try database.connection(id: record.id)?.extraHeaders == [Self.secret])
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.value) == ["s3cret"])
+
+    harness.store.setFailure(nil)
+    manager.syncWithKeychain()
+    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+  }
+
+  @Test("column headers override the item's, since they are the newer copy")
+  func columnHeadersWin() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record(headers: [Self.secret])
+    try harness.put(
+      KeychainHarness.payload(
+        username: "alice", headers: [.init(id: UUID(), key: "X-Old", value: "old")]),
+      synchronizable: true)
+
+    let result = try harness.keychain.reconcile(records: [record], pruneMissing: true)
+
+    #expect(result.payloads[record.id]?.extraHeaders.map(\.key) == ["CF-Access-Client-Secret"])
+    #expect(result.payloads[record.id]?.token == "synced-token")
+  }
+
+  @Test("editing headers writes the keychain, keeps the token and leaves the column empty")
+  func setExtraHeadersWritesKeychain() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    try harness.putLegacyToken("legacy", for: harness.key(record))
+    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    manager.setActiveConnection(id: record.id)
+
+    manager.setExtraHeaders([Connection.HeaderValue(key: "X-New", value: "v")])
+
+    let payload = try #require(try harness.keychain.payload(for: harness.key(record)))
+    #expect(payload.extraHeaders.map(\.key) == ["X-New"])
+    #expect(payload.token == "legacy")
+    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-New"])
+  }
+
+  @Test("an edit the keychain refuses is kept in the column and moved on the next pass")
+  func refusedHeaderEditIsKept() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    let (manager, database) = try makeManager(harness, records: [record], migrated: false)
+    manager.setActiveConnection(id: record.id)
+
+    harness.store.setFailure(.unexpectedStatus(-25308))
+    manager.setExtraHeaders([Connection.HeaderValue(key: "X-New", value: "v")])
+    #expect(try database.connection(id: record.id)?.extraHeaders.map(\.key) == ["X-New"])
+
+    harness.store.setFailure(nil)
+    manager.syncWithKeychain()
+    #expect(
+      try harness.keychain.payload(for: harness.key(record))?.extraHeaders.map(\.key) == ["X-New"])
+    #expect(try database.connection(id: record.id)?.extraHeaders == [])
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-New"])
+  }
+
+  @Test("a header edit from another device shows after the next pass")
+  func remoteHeaderEditIsPickedUp() throws {
+    let harness = KeychainHarness()
+    let record = KeychainHarness.record()
+    let (manager, _) = try makeManager(harness, records: [record], migrated: false)
+
+    var payload = try #require(try harness.keychain.payload(for: harness.key(record)))
+    payload.extraHeaders = [.init(id: UUID(), key: "X-Remote", value: "r")]
+    try harness.put(payload, synchronizable: true)
+    manager.syncWithKeychain()
+
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-Remote"])
+  }
+
+  @Test("a discovered server's headers come from the keychain, not the row")
+  func discoveredHeadersStayInKeychain() throws {
+    let harness = KeychainHarness()
+    try harness.put(
+      KeychainHarness.payload(headers: [.init(id: UUID(), key: "X-A", value: "b")]),
+      synchronizable: true)
+
+    let (manager, database) = try makeManager(harness)
+
+    let record = try #require(try database.allConnections().first)
+    #expect(record.extraHeaders == [])
+    #expect(manager.connections[record.id]?.extraHeaders.map(\.key) == ["X-A"])
+  }
 }

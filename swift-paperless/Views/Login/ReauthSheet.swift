@@ -75,6 +75,8 @@ struct ReauthSheet: View {
     Logger.api.info(
       "Re-auth succeeded for connection \(stored.id, privacy: .private(mask: .hash))")
     connectionManager.clearNeedsAuth(for: stored.id)
+    // The sign-in rewrote the server's keychain item, headers included.
+    connectionManager.reloadKeychainItem(for: stored.id)
     if let method = newStored.authMethod {
       connectionManager.setAuthMethod(method, for: stored.id)
     }

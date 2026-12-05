@@ -9,7 +9,10 @@ import GRDB
 /// `Persistence` never depends on `Networking` or sees wire shapes.
 ///
 /// Two columns carry nested data as JSON: `user` (`StoredUser`) and
-/// `extra_headers` (`[StoredHeader]`). They are encoded with the record's own
+/// `extra_headers` (`[StoredHeader]`). The headers' source of truth is the
+/// server's keychain item; the column only holds headers not yet moved there
+/// (rows from earlier builds, or an edit the keychain refused) and is emptied
+/// once the keychain copy is verified. They are encoded with the record's own
 /// `storageEncoder` / `storageDecoder`, not the wire encoder — storage shape
 /// is independent of API shape on purpose.
 public struct ConnectionRecord: Equatable, Sendable, Codable {
