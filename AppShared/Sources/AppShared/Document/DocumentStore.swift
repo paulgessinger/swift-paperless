@@ -558,6 +558,17 @@ public final class DocumentStore: Sendable {
     }
   }
 
+  public func removeInboxTags(from document: Document) async throws -> Document {
+    Logger.shared.info(
+      "Removing inbox tags from document with ID \(document.id, privacy: .public)")
+    return try await performing(.change, on: .document) {
+      events.emit(.changed(document: document))
+      let updated = try await repository.removeInboxTags(documentID: document.id)
+      events.emit(.changeReceived(document: updated))
+      return updated
+    }
+  }
+
   public func deleteDocument(_ document: Document) async throws {
     Logger.shared.info("Deleting document with ID \(document.id, privacy: .public)")
     try await performing(.delete, on: .document) {

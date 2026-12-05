@@ -115,6 +115,10 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     try await intercept { try await wrapped.update(document: document) }
   }
 
+  public func removeInboxTags(documentID: UInt) async throws -> Document {
+    try await intercept { try await wrapped.removeInboxTags(documentID: documentID) }
+  }
+
   public func delete(document: Document) async throws {
     try await intercept { try await wrapped.delete(document: document) }
   }

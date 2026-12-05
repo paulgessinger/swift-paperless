@@ -7,3 +7,4 @@
 - Switching to an offline browsing mode that keeps less now removes files you never opened right away
 - Settings has a new Rate on the App Store row for leaving a review
 - Users who can edit a document through a shared group or user permission can now save changes to documents they do not own, instead of getting "Insufficient permissions"
+- Removing inbox tags from the document list no longer fails or overwrites newer changes when the document was changed elsewhere, such as in the web interface

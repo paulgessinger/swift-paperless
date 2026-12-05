@@ -137,6 +137,14 @@ extension ApiDocumentUpdate {
   }
 }
 
+struct ApiDocumentRemoveInboxTags: Encodable, Sendable {
+  let remove_inbox_tags = true
+}
+
+struct ApiDocumentTagsUpdate: Encodable, Sendable {
+  var tags: [UInt]
+}
+
 // MARK: - Notes payload (decode-only)
 //
 // The shape of "notes" in a document response depends on the backend:
