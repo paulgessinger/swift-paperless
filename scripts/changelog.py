@@ -10,15 +10,15 @@
 
 """Changelog helpers for the TestFlight beta flow.
 
-`current_changelog.txt` accumulates the user-facing notes for the *current*
-marketing version. Nothing clears it at build time: a build's notes are the
-bullets added to the file since the previous build tag, derived from git rather
-than bookkept in a release commit. The file is emptied only when
-MARKETING_VERSION is bumped for an App Store release — a commit you are making
-anyway.
+`changelog.d/` accumulates the user-facing notes for the *current* marketing
+version, one file per change so that concurrent pull requests never touch the
+same file. Nothing clears it at build time: a build's notes are the bullets
+added since the previous build tag, derived from git rather than bookkept in a
+release commit. The directory is emptied only when MARKETING_VERSION is bumped
+for an App Store release — a commit you are making anyway.
 
-Commands that take a git ref read the notes file as it exists *at that ref*, not
-in the working tree, so a preview always shows what a build of that commit would
+Commands that take a git ref read the notes as they exist *at that ref*, not in
+the working tree, so a preview always shows what a build of that commit would
 actually publish.
 """
 
@@ -36,7 +36,7 @@ import typer
 
 TOOL_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = Path(os.environ.get("SOURCE_ROOT", TOOL_ROOT)).resolve()
-NOTES_FILE = "current_changelog.txt"
+NOTES_DIR = "changelog.d"
 ARCHIVE_FILE = "changelog.txt"
 VERSION_XCCONFIG = "Config/Shared/Version.xcconfig"
 TEST_NOTES_HEADER = "scripts/testflight_test_notes_header.txt"
@@ -75,7 +75,7 @@ def git(*args: str) -> str:
     """Run git and return its stdout, or an empty string if it fails.
 
     Every caller here is asking a question that legitimately has no answer on
-    some refs — no build tag yet, no notes file in that commit — so a failure is
+    some refs — no build tag yet, no notes in that commit — so a failure is
     reported as "nothing", not as an error.
     """
     result = subprocess.run(
@@ -105,8 +105,11 @@ def emit(text: str) -> None:
 
 
 def notes_at(ref: str) -> str:
-    """The notes file as of `ref`; empty when it does not exist there."""
-    return git("show", f"{ref}:{NOTES_FILE}")
+    """Every note as of `ref`, in file name order; empty when there are none."""
+    fragments = git("ls-tree", "-r", "-z", "--name-only", ref, "--", NOTES_DIR)
+    paths = filter(None, fragments.split("\0"))
+    notes = (trim_blank_lines(git("show", f"{ref}:{path}")) for path in paths)
+    return "\n".join(filter(None, notes))
 
 
 def version_at(ref: str) -> str:
@@ -132,18 +135,29 @@ def base_tag(ref: str) -> str:
 
 
 def added_between(from_ref: str, to_ref: str) -> str:
-    """Lines the notes file gained between two refs."""
-    diff = git("diff", "--no-color", "--unified=0", from_ref, to_ref, "--", NOTES_FILE)
+    """Lines the notes gained between two refs."""
+    diff = git(
+        "diff",
+        "--no-color",
+        "--unified=0",
+        # A renamed fragment is not a new note.
+        "--find-renames",
+        from_ref,
+        to_ref,
+        "--",
+        NOTES_DIR,
+    )
+    # Blank lines are dropped: a fragment's stray one would split the list.
     added = [
         line[1:]
         for line in diff.splitlines()
-        if line.startswith("+") and not line.startswith("+++")
+        if line.startswith("+") and not line.startswith("+++") and line[1:].strip()
     ]
     return trim_blank_lines("\n".join(added))
 
 
 def delta(ref: str) -> str:
-    """Lines added to the notes file between the last build tag and `ref`.
+    """Lines added to the notes between the last build tag and `ref`.
 
     A reworded bullet shows up as a removal plus an addition, so the new wording
     is published again with the next build — edit already-published notes on the
@@ -152,7 +166,7 @@ def delta(ref: str) -> str:
     """
     base = base_tag(ref)
     if not base:
-        # No build tag to diff against: everything currently in the file is new.
+        # No build tag to diff against: every note there is counts as new.
         return trim_blank_lines(notes_at(ref))
     return added_between(base, ref)
 

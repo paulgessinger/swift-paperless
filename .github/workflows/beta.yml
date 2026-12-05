@@ -50,7 +50,7 @@ jobs:
           path: source
           persist-credentials: false
           # Full history and tags: the release notes for this build are the
-          # bullets current_changelog.txt gained since the previous build tag.
+          # bullets changelog.d/ gained since the previous build tag.
           fetch-depth: 0
 
       - name: Read Xcode version

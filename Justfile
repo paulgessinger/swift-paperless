@@ -88,7 +88,7 @@ beta-ci *args:
   scripts/beta_ci.sh {{args}}
 
 # The notes the next beta from `ref` would publish (bullets added to
-# current_changelog.txt since the last build tag).
+# changelog.d/ since the last build tag).
 beta-notes ref='HEAD':
   scripts/changelog.py delta {{ref}}
 
@@ -103,9 +103,10 @@ crowdin-push-translations:
   gh workflow run crowdin-upload-translations.yml
 
 # Attach/fix TestFlight "What to Test" notes on an existing build (no rebuild).
-# Sends header + current_changelog.txt (emoji stripped) as the whatsNew for the
-# given build. Override `version` (default: Version.xcconfig) and/or `notes` file
-# (default: current_changelog.txt). Needs asc logged in or APP_STORE_CONNECT_*.
+# Sends what the beta flow would have sent for the checked-out commit (emoji
+# stripped) as the whatsNew for the given build. Override `version` (default:
+# Version.xcconfig) and/or give a `notes` file to replace the body. Needs asc
+# logged in or APP_STORE_CONNECT_*.
 set-test-notes build version='' notes='':
   scripts/set_test_notes.sh {{build}} {{version}} {{notes}}
 
