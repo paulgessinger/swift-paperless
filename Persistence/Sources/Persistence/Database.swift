@@ -216,6 +216,21 @@ public final class Database: Sendable {
   private static func createDirectory(_ url: URL) throws {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     applyFileProtection(url)
+    excludeFromBackup(url)
+  }
+
+  /// The database is a cache of server data, so device backups skip it. Set on
+  /// the directory so the `-wal` / `-shm` sidecars are covered too.
+  private static func excludeFromBackup(_ url: URL) {
+    var url = url
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    do {
+      try url.setResourceValues(values)
+    } catch {
+      Logger.persistence.error(
+        "Could not exclude \(url.path, privacy: .public) from backup: \(error)")
+    }
   }
 
   private static func applyFileProtection(_ url: URL) {
