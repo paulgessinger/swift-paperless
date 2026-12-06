@@ -74,7 +74,8 @@ Views are grouped by feature under `AppViews/Sources/AppViews/Views/` and
 
 Unit tests live in the host-testable packages and use Swift Testing:
 
-- `swift test --package-path Common`
+- `SWP_MACRO_TESTS=1 swift test --package-path Common` (the variable adds the
+  macro tests; see `Common/Package.swift`)
 - `swift test --package-path DataModel`
 - `swift test --package-path Networking`
 - `swift test --package-path Persistence`
