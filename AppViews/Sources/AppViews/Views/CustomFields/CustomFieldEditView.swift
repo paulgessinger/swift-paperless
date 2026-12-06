@@ -33,6 +33,8 @@ private struct InvalidFieldView: View {
             option, instance.field.extraData.selectOptions.map(\.label).joined(separator: ", ")))
       case .unknownValue:
         .customFields(.unknownValue)
+      case .unknownField(let id):
+        .customFields(.unknownCustomField(id))
       case .unknownDataType(let dataType):
         .customFields(.unknownDataType(dataType))
       case .typeMismatch(let dataType, let rawValue):
@@ -151,14 +153,12 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
   @Environment(\.isEnabled) private var isEnabled
 
   @State private var showAddSheet = false
-  @State private var showInvalidFields = false
 
   public init(document: Binding<D>) {
     _document = document
   }
 
-  @ViewBuilder
-  private func fieldView(index: Int, field: Binding<CustomFieldInstance>) throws -> some View {
+  private func fieldView(_ field: Binding<CustomFieldInstance>) -> some View {
     Group {
       if case .invalid(let reason) = field.wrappedValue.value {
         InvalidFieldView(instance: field.wrappedValue, reason: reason)
@@ -192,22 +192,22 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
     }
     .swipeActions {
       Button(.customFields(.delete), role: .destructive) {
-        deleteField(index: index)
+        deleteField(id: field.wrappedValue.id)
       }
       .disabled(!isEnabled)
     }
   }
 
-  @MainActor private func deleteField(index: Int) {
+  @MainActor private func deleteField(id: UInt) {
     Task {
       try? await Task.sleep(for: .seconds(0.5))  // Small delay to prevent jank
-      customFields.remove(at: index)
+      customFields.removeAll { $0.id == id }
     }
   }
 
   public var body: some View {
     Form {
-      if showInvalidFields {
+      if customFields.hasUnreadableValues {
         Section {
           VStack {
             ContentUnavailableView(
@@ -232,9 +232,8 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
             systemImage: "plus.square.dashed",
             description: Text(.customFields(.noCustomFieldsInDocumentDescription)))
         } else {
-          ForEach(0..<customFields.count, id: \.self) { index in
-            let field = $customFields[index]
-            try? fieldView(index: index, field: field)
+          ForEach($customFields) { $field in
+            fieldView($field)
           }
         }
       }
@@ -289,12 +288,10 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
           document.customFields.values, customFields: store.customFields, locale: locale
         )
       }
-      showInvalidFields = customFields.hasInvalidValues
     }
 
     .onChange(of: customFields) {
       document.customFields = customFields.rawEntries
-      showInvalidFields = customFields.hasInvalidValues
     }
   }
 }

@@ -1,0 +1,4 @@
+- Saving a document's custom fields no longer drops or changes values you did not edit, including fields the app cannot show
+- Removing a custom field while editing no longer shows another field's value in its place
+- Number and amount fields accept your language's decimal separator and no longer show text they did not accept
+- Custom field filters keep a fitting value when you change the field or the comparison, instead of creating a filter the server rejects

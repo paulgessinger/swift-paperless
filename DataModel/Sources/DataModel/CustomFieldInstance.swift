@@ -8,6 +8,7 @@ public enum CustomFieldValue: Sendable, Equatable, Hashable {
     case invalidMonetary(String)
     case invalidSelectOption(String)
     case unknownValue
+    case unknownField(UInt)
     case unknownDataType(String)
     case typeMismatch(dataType: CustomField.DataType, value: CustomFieldRawValue)
   }
@@ -88,9 +89,73 @@ public enum CustomFieldValue: Sendable, Equatable, Hashable {
   }
 }
 
-public struct CustomFieldInstance: Sendable, Hashable {
+/// The payload of each case as a property, for use in key paths and bindings.
+/// Reading a property of another case gives its empty value.
+extension CustomFieldValue {
+  public var string: String {
+    get { if case .string(let value) = self { value } else { "" } }
+    set { self = .string(newValue) }
+  }
+
+  public var boolean: Bool {
+    get { if case .boolean(let value) = self { value } else { false } }
+    set { self = .boolean(newValue) }
+  }
+
+  public var date: Date? {
+    get { if case .date(let value) = self { value } else { nil } }
+    set { self = .date(newValue) }
+  }
+
+  public var select: CustomField.SelectOption? {
+    get { if case .select(let value) = self { value } else { nil } }
+    set { self = .select(newValue) }
+  }
+
+  public var documentLink: [UInt] {
+    get { if case .documentLink(let value) = self { value } else { [] } }
+    set { self = .documentLink(newValue) }
+  }
+
+  /// The value of an integer or float, or the amount of a monetary value.
+  public var number: Decimal? {
+    get {
+      switch self {
+      case .integer(let value): value.map { Decimal($0) }
+      // The shortest description, as `Decimal(Double)` isn't exact.
+      case .float(let value): value.flatMap { Decimal(string: "\($0)") }
+      case .monetary(_, let amount): amount
+      default: nil
+      }
+    }
+    set {
+      switch self {
+      case .integer: self = .integer(newValue.flatMap { Int("\($0)") })
+      case .float: self = .float(newValue.flatMap { Double("\($0)") })
+      case .monetary(let currency, _): self = .monetary(currency: currency, amount: newValue)
+      default: break
+      }
+    }
+  }
+
+  public var currency: String {
+    get { if case .monetary(let currency, _) = self { currency } else { "" } }
+    set { self = .monetary(currency: newValue, amount: number) }
+  }
+}
+
+public struct CustomFieldInstance: Sendable, Hashable, Identifiable {
   public let field: CustomField
+  public var id: UInt { field.id }
   public var value: CustomFieldValue
+
+  private struct Received: Sendable, Hashable {
+    let raw: CustomFieldRawValue
+    let value: CustomFieldValue
+  }
+
+  /// What the server sent, kept because parsing it is lossy.
+  private var received: Received?
 
   public init(field: CustomField, value: CustomFieldValue) {
     self.field = field
@@ -165,6 +230,8 @@ public struct CustomFieldInstance: Sendable, Hashable {
 
   public static let dateFormatter = {
     let df = DateFormatter()
+    // The wire format is Gregorian with ASCII digits, whatever the user's locale.
+    df.locale = Locale(identifier: "en_US_POSIX")
     df.dateFormat = "yyyy-MM-dd"
     return df
   }()
@@ -172,6 +239,18 @@ public struct CustomFieldInstance: Sendable, Hashable {
 
 extension CustomFieldInstance {
   public init(field: CustomField, rawValue: CustomFieldRawValue, locale: Locale) {
+    self.init(parsing: rawValue, field: field, locale: locale)
+    received = Received(raw: rawValue, value: value)
+  }
+
+  /// An entry whose definition isn't available locally.
+  fileprivate init(unknownField entry: CustomFieldRawEntry) {
+    field = CustomField(id: entry.field, name: "#\(entry.field)", dataType: .other(""))
+    value = .invalid(.unknownField(entry.field))
+    received = Received(raw: entry.value, value: value)
+  }
+
+  private init(parsing rawValue: CustomFieldRawValue, field: CustomField, locale: Locale) {
     self.field = field
     switch (field.dataType, rawValue) {
     case (.string, .string(let value)):
@@ -233,12 +312,12 @@ extension CustomFieldInstance {
     case (.url, .none):
       value = .url(nil)
 
-    case (.monetary, .none):
+    case (.monetary, .none), (.monetary, .string("")):
       let currency = field.extraData.defaultCurrency ?? locale.currency?.identifier ?? ""
       value = .monetary(currency: currency, amount: nil)
 
     case (.monetary, .string(let value)):
-      let regex = /^(?<currency>[A-Z]{3})?(?<amount>\d+(?:\.\d{1,2})?)$/
+      let regex = /^(?<currency>[A-Z]{3})?(?<amount>-?[0-9]+(?:\.[0-9]{1,2})?)$/
 
       guard let match = value.wholeMatch(of: regex) else {
         Logger.dataModel.error(
@@ -309,8 +388,16 @@ extension CustomFieldInstance {
     }
   }
 
+  /// The raw value to send: the one received if the value is unchanged, and
+  /// `.unknown`, which can't be encoded, if the new value isn't valid.
   public var rawEntry: CustomFieldRawEntry {
-    CustomFieldRawEntry(field: field.id, value: value.rawValue)
+    let raw: CustomFieldRawValue =
+      if let received, received.value == value {
+        received.raw
+      } else {
+        isValid ? value.rawValue : .unknown
+      }
+    return CustomFieldRawEntry(field: field.id, value: raw)
   }
 }
 
@@ -318,24 +405,24 @@ extension [CustomFieldInstance] {
   public static func fromRawEntries(
     _ rawEntries: [CustomFieldRawEntry], customFields: [UInt: CustomField], locale: Locale
   ) -> [CustomFieldInstance] {
-    let result: [CustomFieldInstance] = rawEntries.compactMap {
-      (entry: CustomFieldRawEntry) -> CustomFieldInstance? in
+    rawEntries.map { entry in
       guard let customField = customFields[entry.field] else {
         Logger.dataModel.error("Unknown custom field: \(entry.field, privacy: .public)")
-        return nil
+        return CustomFieldInstance(unknownField: entry)
       }
 
       return CustomFieldInstance(field: customField, rawValue: entry.value, locale: locale)
     }
-
-    return result
   }
 
   public var rawEntries: CustomFieldRawEntryList {
     .init(map(\.rawEntry))
   }
 
-  public var hasInvalidValues: Bool {
-    contains { !$0.isValid }
+  /// Whether any value could neither be read nor be sent back as received.
+  public var hasUnreadableValues: Bool {
+    contains {
+      if case .invalid = $0.value { $0.rawEntry.value == .unknown } else { false }
+    }
   }
 }
