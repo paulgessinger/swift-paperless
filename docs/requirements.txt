@@ -5,8 +5,6 @@ click==8.3.3
     #   mkdocs
     #   properdocs
     #   zensical
-deepmerge==2.0
-    # via zensical
 ghp-import==2.1.0
     # via
     #   mkdocs
@@ -16,7 +14,7 @@ jinja2==3.1.6
     #   mkdocs
     #   properdocs
     #   zensical
-markdown==3.10.2
+markdown==3.11.4
     # via
     #   mkdocs
     #   properdocs
@@ -52,6 +50,7 @@ pathspec==1.1.1
     # via
     #   mkdocs
     #   properdocs
+    #   zensical
 platformdirs==4.9.6
     # via
     #   mkdocs-get-deps
@@ -62,7 +61,7 @@ properdocs==1.6.7
     #   mkdocs-redirects
 pygments==2.21.0
     # via zensical
-pymdown-extensions==11.0.1
+pymdown-extensions==13.1.2
     # via
     #   -r requirements.in
     #   zensical
@@ -88,5 +87,7 @@ watchdog==6.0.0
     # via
     #   mkdocs
     #   properdocs
-zensical==0.0.42
+zensical==0.1.4
     # via -r requirements.in
+zensical-ui==0.0.44
+    # via zensical
