@@ -1,0 +1,1 @@
+- The app's local cache of your server's data is no longer included in iCloud or computer backups of your device
