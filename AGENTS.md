@@ -16,6 +16,9 @@ The `Justfile` is the entry point; `just --list` shows every recipe.
 - `just generate` - Generate `swift-paperless.xcodeproj` from `project.yml` with
   XcodeGen. The project file is gitignored, so run this after cloning and
   whenever files are added, removed, or moved.
+- `just resolve-packages` - Update the app's `Package.resolved`, the one file
+  under `swift-paperless.xcodeproj` that is tracked. CI and TestFlight builds
+  use exactly its versions, so commit it after changing a dependency.
 - `just build [os] [device]` - Build the app for the iOS Simulator. The defaults
   are at the `build` recipe in the `Justfile`.
 - `just test` - Run the unit tests of all host-testable packages.

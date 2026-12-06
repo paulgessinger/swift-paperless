@@ -168,6 +168,8 @@ lint-strings *args:
 
 lint: lint-format lint-whitespace lint-eof
 
+# CI and TestFlight builds use exactly the versions in the project's
+# Package.resolved, so run this and commit the file after changing a dependency.
 resolve-packages: generate
   xcodebuild -project swift-paperless.xcodeproj \
     -scheme swift-paperless \
