@@ -6,12 +6,12 @@ build-backend = "uv_build"
 name = "swpngx"
 version = "0.1.0"
 description = "Automation tooling for Swift Paperless"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "aiohttp>=3.14.1",
     "jinja2",
     "numpy",
-    "Pillow",
+    "Pillow>=13",
     "playwright>=1.55",
     "pydantic>=2",
     "pypaperless",
