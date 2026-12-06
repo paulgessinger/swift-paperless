@@ -51,7 +51,11 @@ class DeviceConfig(BaseModel):
 
     frame_path: Path = Field(alias="frame")
     name: str
-    frame: Annotated[Image.Image | None, SkipValidation] = None
+    # Loaded from frame_path at runtime. A distinct name keeps the `frame`
+    # config key from also populating this field.
+    frame_image: Annotated[Image.Image | None, SkipValidation] = Field(
+        default=None, exclude=True
+    )
     offset: Point = Field(default_factory=lambda: Point((0, 0)))
     post_offset: Point = Field(default_factory=lambda: Point((0, 0)))
     post_margin: int = 0
@@ -60,6 +64,11 @@ class DeviceConfig(BaseModel):
     mask_margin: int
 
     shadow_blur: int = 30
+
+
+def _or_default[T](value: T | None, default: T) -> T:
+    """`value` unless it is None; unlike `or`, keeps 0, False and ""."""
+    return default if value is None else value
 
 
 class ScreenStyle(BaseModel):
@@ -77,19 +86,19 @@ class ScreenStyle(BaseModel):
 
     @property
     def background_color(self) -> str:
-        return self.background_color_internal or "#FFFFFF"
+        return _or_default(self.background_color_internal, "#FFFFFF")
 
     @property
     def text_color(self) -> str:
-        return self.text_color_internal or "#000000"
+        return _or_default(self.text_color_internal, "#000000")
 
     @property
     def text_offset(self) -> Point:
-        return self.text_offset_internal or Point((0, 0))
+        return _or_default(self.text_offset_internal, Point((0, 0)))
 
     @property
     def text_size(self) -> int:
-        return self.text_size_internal or 100
+        return _or_default(self.text_size_internal, 100)
 
     @property
     def text_max_width(self) -> int | None:
@@ -97,45 +106,29 @@ class ScreenStyle(BaseModel):
 
     @property
     def text_margin(self) -> int:
-        return self.text_margin_internal or 60
+        return _or_default(self.text_margin_internal, 60)
 
     @property
     def text_hyphenate(self) -> bool:
-        return (
-            self.text_hyphenate_internal
-            if self.text_hyphenate_internal is not None
-            else True
-        )
+        return _or_default(self.text_hyphenate_internal, True)
 
     @property
     def font_spacing(self) -> int:
-        return self.font_spacing_internal or 10
+        return _or_default(self.font_spacing_internal, 10)
 
     @property
     def shadow_color(self) -> str:
-        return self.shadow_color_internal or "#000000"
+        return _or_default(self.shadow_color_internal, "#000000")
 
     def merged(self, other: Optional["ScreenStyle"]) -> "ScreenStyle":
         if other is None:
             return self
 
-        return ScreenStyle(
-            background_color=other.background_color_internal
-            or self.background_color_internal,
-            text_color=other.text_color_internal or self.text_color_internal,
-            text_offset=other.text_offset_internal or self.text_offset_internal,
-            text_size=other.text_size_internal or self.text_size_internal,
-            text_max_width=other.text_max_width_internal
-            or self.text_max_width_internal,
-            text_margin=other.text_margin_internal or self.text_margin_internal,
-            text_hyphenate=(
-                other.text_hyphenate_internal
-                if other.text_hyphenate_internal is not None
-                else self.text_hyphenate_internal
-            ),
-            font_spacing=other.font_spacing_internal or self.font_spacing_internal,
-            shadow_color=other.shadow_color_internal or self.shadow_color_internal,
-        )
+        fields = {
+            name: _or_default(getattr(other, name), getattr(self, name))
+            for name in ScreenStyle.model_fields
+        }
+        return ScreenStyle.model_validate(fields, by_name=True)
 
 
 class ScreenConfig(BaseModel):
@@ -166,7 +159,7 @@ class Config(BaseModel):
             frame_path = base / device.frame_path
             if not frame_path.is_file():
                 raise FileNotFoundError(f"Frame image not found: {frame_path}")
-            device.frame = Image.open(frame_path).convert("RGBA")
+            device.frame_image = Image.open(frame_path).convert("RGBA")
 
     def load_screen_config(
         self, device: str, file: Path
@@ -482,7 +475,7 @@ def frame(
     except KeyError:
         console.log(" - No frame config found")
         return
-    if frame_config.frame is None:
+    if frame_config.frame_image is None:
         raise ValueError(f"Frame image not loaded for {device_name}")
 
     screen_config, screen_style = config.load_screen_config(device_name, file)
@@ -490,12 +483,12 @@ def frame(
     screenshot_raw = Image.open(file).convert("RGBA")
     screenshot_raw = screenshot_raw.resize([*frame_config.target_size])
 
-    screenshot = Image.new("RGBA", frame_config.frame.size)
+    screenshot = Image.new("RGBA", frame_config.frame_image.size)
     screenshot.paste(screenshot_raw, box=[*frame_config.offset])
 
-    buffer = Image.new("RGBA", frame_config.frame.size)
+    buffer = Image.new("RGBA", frame_config.frame_image.size)
 
-    mask = Image.new("RGBA", frame_config.frame.size)
+    mask = Image.new("RGBA", frame_config.frame_image.size)
     x, y = frame_config.offset
     x -= frame_config.mask_margin
     y -= frame_config.mask_margin
@@ -506,7 +499,7 @@ def frame(
     round_rect(x, y, w, h, r, ImageDraw.Draw(mask), fill="red")
 
     buffer.paste(screenshot, mask=mask)
-    buffer.alpha_composite(frame_config.frame)
+    buffer.alpha_composite(frame_config.frame_image)
 
     # resize to original device screenshot size to comply with AppStore requirements
     output = Image.new("RGBA", screenshot_raw.size)

@@ -189,8 +189,8 @@ def test_load_frames_requires_frame_images(repo):
 
 def test_load_frames_converts_to_rgba(repo):
     config = loaded_config(repo)
-    assert config["Phone"].frame.mode == "RGBA"
-    assert config["Phone"].frame.size == FRAME_SIZE
+    assert config["Phone"].frame_image.mode == "RGBA"
+    assert config["Phone"].frame_image.size == FRAME_SIZE
 
 
 def test_repository_frames_config_loads():
@@ -241,10 +241,6 @@ def test_screen_style_defaults():
     assert style.merged(None) is style
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ScreenStyle falls back with `or`, so an explicit 0 becomes the default",
-)
 def test_screen_style_keeps_explicit_zero_spacing():
     assert ScreenStyle(font_spacing=0).font_spacing == 0
 
@@ -427,11 +423,6 @@ def test_frame_skips_unknown_devices(repo):
     assert not (repo / "out").exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DeviceConfig's `frame` alias also fills the `frame` image field with "
-    "the path, so the not-loaded guard never fires (AttributeError instead)",
-)
 def test_frame_requires_loaded_frame(repo):
     shot = add_screenshot(repo, "en-US", "Phone-02_filter")
     config = load_config(repo / "frames.toml")
