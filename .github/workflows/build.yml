@@ -22,7 +22,61 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests run only the jobs whose inputs changed; pushes run everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # paths-filter lists a pull request's files through the API.
+      pull-requests: read
+    outputs:
+      app: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
+      scripts: ${{ github.event_name != 'pull_request' || steps.tools.outputs.scripts == 'true' }}
+      telemetry: ${{ github.event_name != 'pull_request' || steps.tools.outputs.telemetry == 'true' }}
+    steps:
+      # Everything can affect the app except the paths listed here, so a new
+      # top-level directory runs the Swift jobs until it is added.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: app
+        with:
+          predicate-quantifier: every
+          filters: |
+            app:
+              - "**"
+              - "!scripts/**"
+              - "!telemetry-collector/**"
+              - "!docs/**"
+              - "!changelog.d/**"
+              - "!.ci/**"
+              - "!.agents/**"
+              - "!**/*.md"
+              - "!bump.py"
+              - "!mkdocs.yml"
+              - "!.pre-commit-config.yaml"
+              - "!.github/dependabot.yml"
+              - "!.github/workflows/beta.yml"
+              - "!.github/workflows/docs.yml"
+              - "!.github/workflows/filter-rules.yml"
+              - "!.github/workflows/crowdin*.yml"
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: tools
+        with:
+          filters: |
+            scripts:
+              - "scripts/**"
+              - ".ci/**"
+              - "bump.py"
+              - ".github/workflows/build.yml"
+            telemetry:
+              - "telemetry-collector/**"
+              - ".github/workflows/build.yml"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ${{ matrix.macos }}
     timeout-minutes: 40
     strategy:
@@ -81,6 +135,8 @@ jobs:
 
   test:
     name: "swift tests ${{ matrix.package }}"
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: xcode-27
     timeout-minutes: 25
 
@@ -155,7 +211,9 @@ jobs:
           cache: false
 
   release-tools:
-    name: Release tooling tests
+    name: Python tooling tests
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -165,10 +223,14 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
-      - run: uv run --project scripts pytest scripts/tests
+      - name: Run tests with coverage
+        working-directory: scripts
+        run: uv run --locked pytest --cov --cov-report=term --cov-report="markdown-append:$GITHUB_STEP_SUMMARY"
 
   telemetry-collector:
     name: Telemetry collector tests
+    needs: changes
+    if: needs.changes.outputs.telemetry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -195,10 +257,12 @@ jobs:
   all-green:
     name: CI
     if: always()
-    needs: [build, test, lint, release-tools, telemetry-collector]
+    needs: [changes, build, test, lint, release-tools, telemetry-collector]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
+          # Skipped means the changes job found nothing for that job to check.
+          allowed-skips: build, test, release-tools, telemetry-collector
           jobs: ${{ toJSON(needs) }}
