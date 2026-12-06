@@ -9,7 +9,7 @@ import Foundation
 import os
 
 public enum Keychain {
-  public enum KeychainError: Error {
+  public enum KeychainError: Error, Equatable {
     case duplicateItem
     case itemNotFound
     case invalidItemFormat
@@ -24,112 +24,11 @@ public enum Keychain {
   /// (`WhenUnlocked`) fails those reads with `errSecInteractionNotAllowed`.
   static var accessibility: CFString { kSecAttrAccessibleAfterFirstUnlock }
 
-  static func saveAttributes(service: String, account: String, value: Data) -> [String: Any] {
-    [
-      kSecValueData as String: value,
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrAccount as String: account,
-      kSecAttrService as String: service,
-      kSecAttrAccessible as String: accessibility,
-    ]
-  }
-
   static func updateAttributes(value: Data) -> [String: Any] {
     [
       kSecValueData as String: value,
       kSecAttrAccessible as String: accessibility,
     ]
-  }
-
-  public static func save(service: String, account: String, value: Data) throws(KeychainError) {
-    let query = saveAttributes(service: service, account: account, value: value)
-
-    let status = SecItemAdd(query as CFDictionary, nil)
-
-    if status == errSecDuplicateItem {
-      throw .duplicateItem
-    }
-
-    guard status == errSecSuccess else {
-      throw .unexpectedStatus(status)
-    }
-  }
-
-  public static func update(service: String, account: String, value: Data) throws(KeychainError) {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-
-    let status = SecItemUpdate(
-      query as CFDictionary, updateAttributes(value: value) as CFDictionary)
-
-    guard status != errSecItemNotFound else {
-      throw .itemNotFound
-    }
-
-    guard status == errSecSuccess else {
-      throw .unexpectedStatus(status)
-    }
-  }
-
-  public static func saveOrUpdate(service: String, account: String, value: Data)
-    throws(KeychainError)
-  {
-    do {
-      try save(
-        service: service, account: account,
-        value: value)
-    } catch .duplicateItem {
-      try update(
-        service: service, account: account,
-        value: value)
-    }
-  }
-
-  public static func read(service: String, account: String) throws(KeychainError) -> Data? {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrAccount as String: account,
-      kSecAttrService as String: service,
-      kSecReturnData as String: true,
-      //            kSecMatchLimit as String: kSecMatchLimitOne,
-      kSecMatchLimit as String: kSecMatchLimitOne,
-    ]
-
-    var result: AnyObject?
-    let status = SecItemCopyMatching(
-      query as CFDictionary,
-      &result)
-
-    guard status != errSecItemNotFound else {
-      return nil
-    }
-
-    guard status == errSecSuccess else {
-      throw .unexpectedStatus(status)
-    }
-
-    guard let data = result as? Data else {
-      throw .invalidItemFormat
-    }
-
-    return data
-  }
-
-  public static func delete(service: String, account: String) throws(KeychainError) {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-
-    let status = SecItemDelete(query as CFDictionary)
-
-    guard status == errSecSuccess else {
-      throw .unexpectedStatus(status)
-    }
   }
 
   public static func saveIdentity(identity: SecIdentity?, name: String) throws(KeychainError) {

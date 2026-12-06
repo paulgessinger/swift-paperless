@@ -8,14 +8,7 @@ import Testing
 // login keychain, not the data-protection keychain the app uses.
 @Suite
 struct KeychainAttributesTests {
-  @Test("a saved token is readable after first unlock")
-  func saveSetsAccessibility() {
-    let attributes = Keychain.saveAttributes(service: "s", account: "a", value: Data())
-    #expect(
-      attributes[kSecAttrAccessible as String] as! CFString == kSecAttrAccessibleAfterFirstUnlock)
-  }
-
-  @Test("updating a token also moves it to after-first-unlock")
+  @Test("a written item is readable after first unlock")
   func updateSetsAccessibility() {
     let attributes = Keychain.updateAttributes(value: Data())
     #expect(

@@ -139,6 +139,14 @@ enum Migrations {
       try V22_AddServerAuthMethod.run(db)
     }
 
+    migrator.registerMigration("v23_create_dismissed_server") { db in
+      try V23_CreateDismissedServer.run(db)
+    }
+
+    migrator.registerMigration("v24_add_pending_extra_headers") { db in
+      try V24_AddPendingExtraHeaders.run(db)
+    }
+
     return migrator
   }
 }

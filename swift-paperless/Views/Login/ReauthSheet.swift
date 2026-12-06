@@ -4,14 +4,9 @@
 //
 //  Scoped re-authentication sheet for an existing connection. Reuses the
 //  existing `CredentialsStageView` and `LoginViewModel.validateCredentials()`
-//  flow — the model creates a fresh `StoredConnection` with a new UUID, but
-//  the Keychain write at `setToken(token)` happens at
-//  `(service: url, account: username)`, which is the same key the existing
-//  StoredConnection row reads from. So a successful re-auth on the same
-//  identity overwrites the stale token in place and the row stays valid.
-//
-//  We then verify the identity (URL + username) and either clear the
-//  needs-auth flag or surface a mismatch error.
+//  flow, which stores nothing. The sheet checks that the sign-in is for the
+//  same server and user, and only then `ConnectionManager.reauthenticate`
+//  writes the new credentials to the server's keychain item.
 //
 
 import AppShared
@@ -50,19 +45,16 @@ struct ReauthSheet: View {
     viewModel.revalidateUrl(immediate: true)
   }
 
-  private func handleSuccess(_ newStored: StoredConnection) {
-    // The new StoredConnection has a fresh UUID; we discard it. What matters
-    // is that validateCredentials() wrote the new token to Keychain at
-    // (service: url, account: username) — same key the original row reads
-    // from. Now verify identity hasn't drifted.
-    let originalURL = stored.url.absoluteString
-    let newURL = newStored.url.absoluteString
-    let usernameMatches = newStored.user.username == stored.user.username
-    let urlMatches = newURL == originalURL
+  private func handleSuccess(_ login: ValidatedLogin) {
+    // Who signed in is checked before anything is written: a different URL or
+    // user must leave the keychain untouched.
+    let newStored = login.stored
+    let matches =
+      ServerKeychain.key(for: newStored) == ServerKeychain.key(for: stored)
 
-    if !usernameMatches || !urlMatches {
+    if !matches {
       Logger.api.warning(
-        "Re-auth identity mismatch: url \(originalURL) -> \(newURL), username \(stored.user.username) -> \(newStored.user.username)"
+        "Re-auth identity mismatch: url \(stored.url) -> \(newStored.url), username \(stored.user.username) -> \(newStored.user.username)"
       )
       mismatchMessage = String(localized: .app(.reauthIdentityMismatch))
       // Do not clear the needs-auth flag — the user must remove and re-add
@@ -70,12 +62,15 @@ struct ReauthSheet: View {
       return
     }
 
+    do {
+      try connectionManager.reauthenticate(stored.id, with: login)
+    } catch {
+      Logger.api.error("Storing the re-authentication failed: \(error)")
+      errorController.push(error: error)
+      return
+    }
     Logger.api.info(
       "Re-auth succeeded for connection \(stored.id, privacy: .private(mask: .hash))")
-    connectionManager.clearNeedsAuth(for: stored.id)
-    if let method = newStored.authMethod {
-      connectionManager.setAuthMethod(method, for: stored.id)
-    }
     connectionManager.cancelReauthRequest()
     // Trigger a connection refresh so the app shell rebuilds ApiRepository
     // with the now-fresh token. The init-time header probe runs again with
