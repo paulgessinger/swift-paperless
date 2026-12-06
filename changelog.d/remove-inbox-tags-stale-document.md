@@ -1,0 +1,1 @@
+- Removing inbox tags from the document list no longer fails or overwrites newer changes when the document was changed elsewhere, such as in the web interface

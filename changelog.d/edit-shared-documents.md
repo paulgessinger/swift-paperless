@@ -1,0 +1,1 @@
+- Users who can edit a document through a shared group or user permission can now save changes to documents they do not own, instead of getting "Insufficient permissions"

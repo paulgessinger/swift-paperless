@@ -24,8 +24,8 @@ back, so they can be left behind once the next minor ships.
 ### Cutting a minor release
 
 1. Create `release/vX.Y` from `main` when the release freezes.
-2. On `main`, bump `MARKETING_VERSION` to the next version and empty
-   `current_changelog.txt`. Development carries on without a freeze.
+2. On `main`, bump `MARKETING_VERSION` to the next version and delete
+   the files in `changelog.d/`. Development carries on without a freeze.
 3. Build release candidates with `just release --ref release/vX.Y`.
 4. Tag the build you submit to the App Store as `vX.Y.Z`.
 
@@ -41,7 +41,7 @@ the existing `release/vX.Y`:
    name the `main` commit in the message (`git cherry-pick -x` adds this).
    Commit directly to the release branch only when the affected code no longer
    exists on `main`.
-2. Add the changelog bullet on both branches.
+2. Add the changelog bullet on both branches, as a file in `changelog.d/`.
 3. Set the new patch version on the release branch and build from it.
 
 Keep patch releases to fixes and work tied to an outside deadline, such as

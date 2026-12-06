@@ -104,9 +104,11 @@ archives, signs, uploads, and — after the upload succeeds — creates the
 tag is the record of what shipped, not the trigger, so it can never name a build
 that failed to upload.
 
-Notes come from [`current_changelog.txt`](current_changelog.txt), which
-accumulates the user-facing bullets for the *current* marketing version. Nothing
-clears it at build time:
+Notes come from `changelog.d/`, which accumulates the user-facing bullets for
+the *current* marketing version. Each change adds its own file there, named
+after the change (`changelog.d/default-upload-tags.md`) and holding one or more
+`- ` bullets, so two pull requests never edit the same file. Nothing clears the
+directory at build time:
 
 - **a build's notes** are the bullets added since the previous build tag; they
   become the prerelease body, which is what the in-app *What's New* screen shows
@@ -119,8 +121,8 @@ clears it at build time:
   build is either there in full or not at all; only a single build whose own
   notes exceed the budget falls back to trimming by line. No more clearing the
   changelog by hand to fit
-- when the version ships, empty the file in the same commit that bumps
-  `MARKETING_VERSION` with `just set-version`
+- when the version ships, delete the files in `changelog.d/` in the same commit
+  that bumps `MARKETING_VERSION` with `just set-version`
 
 To fix notes after the fact, edit the release body on GitHub (the copy users
 read) and, for TestFlight, run `just set-test-notes <build>`.
