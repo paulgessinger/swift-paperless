@@ -2716,13 +2716,13 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skift til Senest gennemsete"
+            "value" : "Fjern hentede dokumenter"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zu „Zuletzt angesehen“ wechseln"
+            "value" : "Heruntergeladene Dokumente entfernen"
           }
         },
         "en" : {
@@ -2734,31 +2734,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passer à « Récemment consultés »"
+            "value" : "Supprimer les documents téléchargés"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passa a «Consultati di recente»"
+            "value" : "Rimuovi i documenti scaricati"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Overschakelen naar Onlangs bekeken"
+            "value" : "Gedownloade documenten verwijderen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przełącz na Ostatnio przeglądane"
+            "value" : "Usuń pobrane dokumenty"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Son görüntülenenler seçeneğine geç"
+            "value" : "İndirilen dokümanları kaldır"
           }
         }
       }
