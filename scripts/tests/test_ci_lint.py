@@ -93,11 +93,6 @@ def test_is_text_file(tmp_path):
     assert lint.is_text_file(tmp_path / "missing.txt") is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="UTF-8 continuation bytes 0x80-0x9F count as control characters, so "
-    "emoji-dense UTF-8 text is classified as binary and never linted.",
-)
 def test_is_text_file_accepts_emoji_heavy_utf8(tmp_path):
     path = tmp_path / "emoji.md"
     path.write_text("- 🎉🚀✨🔥\n" * 10, encoding="utf-8")
@@ -151,11 +146,6 @@ def test_find_all_files_skips_tool_directories_and_binaries(tmp_path):
     assert listed(tmp_path) == ["Sources/main.swift"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="A pattern without a slash in a nested .gitignore only matches direct "
-    "children of that directory; git matches it at any depth below it.",
-)
 def test_nested_gitignore_patterns_apply_at_any_depth(tmp_path):
     write(
         tmp_path,
