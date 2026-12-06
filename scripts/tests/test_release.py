@@ -137,3 +137,83 @@ if "-exportArchive" in sys.argv:
         tooling / "scripts/ExportOptions.plist"
     )
     assert config.read_text() == CONFIG + "CURRENT_PROJECT_VERSION = 222\n"
+
+
+@patch.object(dispatch.subprocess, "check_output")
+def test_github_helpers_quote_refs_and_decode_contents(check_output):
+    import base64
+
+    check_output.side_effect = [
+        json.dumps({"sha": SHA}),
+        json.dumps({"content": base64.b64encode(CONFIG.encode()).decode()}),
+    ]
+    assert dispatch.resolve("o/r", "release/1.10") == SHA
+    assert dispatch.contents("o/r", SHA, "Config/Shared/Version.xcconfig") == CONFIG
+    assert [call.args[0] for call in check_output.call_args_list] == [
+        ("gh", "api", "repos/o/r/commits/release%2F1.10"),
+        ("gh", "api", f"repos/o/r/contents/Config/Shared/Version.xcconfig?ref={SHA}"),
+    ]
+
+
+def test_marketing_version_ignores_comments_and_requires_the_setting():
+    config = "// MARKETING_VERSION = 0.0.1\nMARKETING_VERSION = 1.10.4 \n"
+    assert dispatch.marketing_version(config) == "1.10.4"
+    with pytest.raises(ValueError, match="No MARKETING_VERSION"):
+        dispatch.marketing_version("// MARKETING_VERSION = 1.0.0\n")
+
+
+@patch.object(dispatch.subprocess, "run")
+@patch.object(dispatch, "contents", return_value=CONFIG)
+@patch.object(dispatch, "resolve", return_value=SHA)
+def test_confirmation_required_without_yes(resolve, contents, run, monkeypatch):
+    monkeypatch.setattr(dispatch.sys.stdin, "isatty", lambda: False, raising=False)
+    with pytest.raises(ValueError, match="Not a terminal"):
+        dispatch.dispatch(dispatch.parser().parse_args([]))
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("answer", "dispatched"), [("y", True), ("YES", True), ("", False), ("n", False)]
+)
+@patch.object(dispatch.subprocess, "run")
+@patch.object(dispatch, "contents", return_value=CONFIG)
+@patch.object(dispatch, "resolve", return_value=SHA)
+def test_interactive_confirmation(
+    resolve, contents, run, monkeypatch, answer, dispatched
+):
+    monkeypatch.setattr(
+        dispatch.sys, "stdin", type("Tty", (), {"isatty": lambda self: True})()
+    )
+    monkeypatch.setattr("builtins.input", lambda prompt: answer)
+    if dispatched:
+        dispatch.dispatch(dispatch.parser().parse_args([]))
+        run.assert_called_once()
+    else:
+        with pytest.raises(ValueError, match="Aborted"):
+            dispatch.dispatch(dispatch.parser().parse_args([]))
+        run.assert_not_called()
+
+
+@patch.object(dispatch, "contents", return_value="no version here\n")
+@patch.object(dispatch, "resolve", return_value=SHA)
+def test_main_reports_errors_as_exit_message(resolve, contents, monkeypatch):
+    monkeypatch.setattr(dispatch.sys, "argv", ["release_dispatch.py", "--yes"])
+    with pytest.raises(SystemExit) as exit:
+        dispatch.main()
+    assert exit.value.code == "error: No MARKETING_VERSION in source Version.xcconfig"
+
+
+@patch.object(
+    dispatch.subprocess,
+    "run",
+    side_effect=subprocess.CalledProcessError(1, ["gh", "workflow", "run"]),
+)
+@patch.object(dispatch, "contents", return_value=CONFIG)
+@patch.object(dispatch, "resolve", return_value=SHA)
+def test_main_reports_failed_dispatch(resolve, contents, run, monkeypatch):
+    monkeypatch.setattr(dispatch.sys, "argv", ["release_dispatch.py", "--yes"])
+    with pytest.raises(SystemExit) as exit:
+        dispatch.main()
+    message = str(exit.value.code)
+    assert message.startswith("error: ")
+    assert "non-zero exit status 1" in message
