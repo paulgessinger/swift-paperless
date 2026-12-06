@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lint files for whitespace and EOF issues."""
 
+import codecs
 import os
 import re
 from pathlib import Path
@@ -78,11 +79,12 @@ class GitignoreParser:
                 prefix = ""
             regex = "^" + prefix + regex[1:]
         else:
-            # Match anywhere in path from this directory down
+            # Match at any depth below this directory
             try:
                 rel_base = base_dir.relative_to(self.root)
                 if str(rel_base) != ".":
-                    prefix = "(" + str(rel_base).replace(os.sep, "/") + "/)"
+                    rel = re.escape(str(rel_base).replace(os.sep, "/"))
+                    prefix = "^" + rel + "/(.*/)?"
                 else:
                     prefix = "(^|/)"
             except ValueError:
@@ -215,6 +217,14 @@ def is_text_file(file_path: Path) -> bool:
             if b"\x00" in chunk:
                 return False
 
+            # In valid UTF-8, bytes 0x80-0x9F are continuation bytes, not C1
+            # control characters. The chunk may end inside a character.
+            try:
+                codecs.getincrementaldecoder("utf-8")().decode(chunk, final=False)
+                utf8 = True
+            except UnicodeDecodeError:
+                utf8 = False
+
             # Count printable vs non-printable characters
             # Allow common whitespace: \t \n \r \f \v
             non_printable = 0
@@ -222,8 +232,8 @@ def is_text_file(file_path: Path) -> bool:
                 # Control characters except common whitespace
                 if byte < 32 and byte not in (9, 10, 13, 12, 11):
                     non_printable += 1
-                # DEL and extended ASCII control characters
-                elif byte == 127 or (128 <= byte < 160):
+                # DEL and, outside UTF-8, extended ASCII control characters
+                elif byte == 127 or (not utf8 and 128 <= byte < 160):
                     non_printable += 1
 
             # If more than 30% non-printable, consider it binary
