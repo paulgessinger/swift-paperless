@@ -204,6 +204,21 @@ def test_header_without_gh(monkeypatch, capsys) -> None:
     assert "// URL: Unknown\n" in swift
 
 
+class NoWhich(Tools):
+    """A machine without `which` on PATH."""
+
+    def check_output(self, cmd: list[str]) -> bytes:
+        if cmd[0] == "which":
+            raise FileNotFoundError(cmd[0])
+        return super().check_output(cmd)
+
+
+def test_runs_without_which(monkeypatch, capsys) -> None:
+    swift = run(monkeypatch, capsys, SMALL_SOURCE, NoWhich())
+    assert "// Commit: 0\n" in swift
+    assert "public enum FilterRuleType" in swift
+
+
 def test_url_option_is_fetched_and_recorded(monkeypatch, capsys) -> None:
     url = "https://example.invalid/filter-rule-type.ts"
     swift = run(monkeypatch, capsys, SMALL_SOURCE, args=["--url", url])
@@ -212,9 +227,7 @@ def test_url_option_is_fetched_and_recorded(monkeypatch, capsys) -> None:
 
 def test_output_option_writes_the_file(monkeypatch, capsys, tmp_path) -> None:
     output = tmp_path / "FilterRuleType.swift"
-    namespace = execute(monkeypatch, SMALL_SOURCE, args=["--output", str(output)])
-    # The script leaves the argparse file open; close it to flush.
-    namespace["args"].output.close()
+    execute(monkeypatch, SMALL_SOURCE, args=["--output", str(output)])
     assert capsys.readouterr().out == ""
     text = output.read_text()
     assert "public enum FilterRuleType" in text
