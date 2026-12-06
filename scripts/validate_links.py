@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
 
-# /// script
-# dependencies = [
-#   "requests",
-#   "types-requests",
-#   "rich",
-#   "typer",
-# ]
-# ///
-
 import re
 import sys
 import requests

@@ -19,13 +19,6 @@ from `https://swift-paperless.app/whats_new/<version>.json`. The version comes
 from the file name, so a deck can't be published under the wrong release.
 """
 
-# /// script
-# dependencies = [
-#   "pyyaml",
-#   "typer",
-# ]
-# ///
-
 import json
 import re
 import time

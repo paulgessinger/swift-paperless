@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = [
-#   "typer",
-#   "rich",
-# ]
-# ///
 """Find localization keys that no Swift code references."""
 
 import json
