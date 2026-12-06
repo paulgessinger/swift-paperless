@@ -143,6 +143,10 @@ _test_swift package:
 # iOS-only and has no test target of its own.
 test: (_test_swift "Common") (_test_swift "DataModel") (_test_swift "Networking") (_test_swift "Persistence") (_test_swift "AppShared") (_test_swift "Scanning")
 
+# Offline tests of the Python tooling, with coverage.
+test-tools *args:
+  cd scripts && uv run pytest --cov --cov-report=term-missing {{args}}
+
 lint-format:
   find . -name '*.swift' \
     -not -path '*/.git/*' -not -path '*/.build/*' -not -path "*/.agents/*" \

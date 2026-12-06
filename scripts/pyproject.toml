@@ -52,3 +52,12 @@ default-groups = "all"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# `pytest --cov` measures the tools under test; run it from scripts/.
+[tool.coverage.run]
+source = [".", "../.ci", "bump"]
+source_pkgs = ["swpngx"]
+omit = ["tests/*", ".venv/*"]
+
+[tool.coverage.report]
+skip_empty = true

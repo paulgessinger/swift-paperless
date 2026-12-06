@@ -36,3 +36,6 @@ docs/whats_new/
 /store/previews/
 # asc upload failure reports
 /.asc/
+
+# pytest-cov data from `just test-tools`
+.coverage
