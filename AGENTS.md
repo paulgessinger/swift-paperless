@@ -116,12 +116,33 @@ adding or changing strings.
 Text that only appears in debug menus stays in hardcoded English
 (`Text(verbatim:)`) and does not go into a catalog.
 
+## Changelog notes
+
+`changelog.d/` holds the user-facing notes for the current marketing version.
+Each build's TestFlight notes and GitHub prerelease body, which the in-app
+What's New screen shows, are the lines added to this directory since the
+previous build tag (`scripts/changelog.py`).
+
+- Every user-facing change adds a new file named after the change in kebab case
+  (`changelog.d/default-upload-tags.md`). Internal refactors and fixes users
+  cannot notice get none.
+- The file holds one or more `- ` bullets, one line each, in plain text: no
+  headings, Markdown links, or emoji (App Store Connect rejects emoji).
+- Write for users: describe what they see or can now do, not the code. Follow
+  the style of the existing files, for example
+  `- Sorting documents or a saved view by a custom field no longer fails with a server error`.
+- Add a new file rather than editing another change's file, so pull requests
+  never conflict. A bullet edited after a build has published it counts as new
+  and is published again; fix published notes on the GitHub release instead.
+- A fix for a release branch gets the same file on `main` and on
+  `release/vX.Y`.
+- The files are deleted only when `MARKETING_VERSION` is bumped for the next
+  version, never at build time.
+- `just beta-notes [ref]` previews the notes the next build would publish.
+
 ## Conventions
 
-- **Changelog**: user-facing changes get a new file in `changelog.d/`, named
-  after the change (`changelog.d/default-upload-tags.md`), holding one or more
-  `- ` bullets in plain text. One file per change keeps pull requests from
-  conflicting. Internal refactors and fixes users cannot notice get none.
+- **Changelog**: see [Changelog notes](#changelog-notes).
 - **Commits and pull request titles** follow Conventional Commits, for example
   `fix(offline): …` or `feat: …`.
 - **Issue references**: write `Part of #123` for an issue that tracks several
