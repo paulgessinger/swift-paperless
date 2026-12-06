@@ -5,7 +5,6 @@
 #   "typer",
 #   "pydantic>=2",
 #   "jinja2",
-#   "tomli; python_version < '3.11'",
 # ]
 # ///
 

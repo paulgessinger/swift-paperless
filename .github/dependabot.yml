@@ -47,3 +47,39 @@ updates:
       default-days: 7
     commit-message:
       prefix: "chore"
+
+  - package-ecosystem: "uv"
+    directory: "/telemetry-collector"
+    schedule:
+      interval: "monthly"
+    groups:
+      telemetry-collector:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+
+  - package-ecosystem: "docker"
+    directory: "/telemetry-collector"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+
+  # docs/requirements.txt is compiled from requirements.in by uv pip compile.
+  - package-ecosystem: "pip"
+    directory: "/docs"
+    schedule:
+      interval: "monthly"
+    groups:
+      docs:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "docs"

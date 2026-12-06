@@ -2,7 +2,6 @@
 # /// script
 # dependencies = [
 # "Pillow",
-# "tomli; python_version < '3.11'",
 # "pydantic",
 # "rich",
 # "typer",
@@ -23,10 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pydantic import BaseModel, ConfigDict, Field, RootModel, SkipValidation
 from rich.console import Console
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - fallback for Python < 3.11
-    import tomli as tomllib
+import tomllib
 
 from swpngx.devices_config import ScreenshotDevice, load_screenshot_devices
 from swpngx.fonts import ensure_framing_font
