@@ -1056,9 +1056,9 @@ extension ApiRepository: Repository {
         try contentStore.storeText(text, for: key)
         storedAt = Date()
       }
-      try await fileIndex.recordStore(
-        key, documentID: documentID, size: contentStore.size(of: key) ?? 0, modified: modified,
-        checksum: checksum, storedAt: storedAt, accessed: accessed)
+      try await fileIndex.recordText(
+        text, at: key, documentID: documentID, size: contentStore.size(of: key) ?? 0,
+        modified: modified, checksum: checksum, storedAt: storedAt, accessed: accessed)
     } catch {
       Logger.networking.error("Storing a document's text failed: \(error)")
     }

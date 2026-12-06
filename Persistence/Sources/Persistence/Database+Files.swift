@@ -72,10 +72,13 @@ extension Database {
   /// against that pool's budget; `nil` for a file that is pinned, which adds
   /// nothing to them. The sum reads the whole pool, and a library fill stores
   /// thousands of pinned files.
+  ///
+  /// - Parameter text: the text stored at a `content` key, indexed with the
+  ///   row (see `Database+TextIndex`).
   @discardableResult
   public func recordFile(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
-    storedAt: Date, lastAccessedAt: Date?
+    storedAt: Date, lastAccessedAt: Date?, text: String? = nil
   ) async throws -> Int64? {
     try await wrappingAsync("recordFile") {
       try await writer.write { db in
@@ -86,6 +89,13 @@ extension Database {
           record.lastAccessedAt = try Self.file(for: key).fetchOne(db)?.lastAccessedAt
         }
         try record.save(db)
+        if key.kind == .content {
+          if let text {
+            try Self.indexText(db, key, checksum: checksum, text: text)
+          } else {
+            try Self.dropStaleText(db, key, checksum: checksum)
+          }
+        }
         let pool = EvictionPool(kind: key.kind)
         let isEvictable = try !FileRecord.evictable(pool)
           .filter(
