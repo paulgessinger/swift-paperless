@@ -6,10 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, model_validator
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 
 
 class ScreenshotDevice(BaseModel):

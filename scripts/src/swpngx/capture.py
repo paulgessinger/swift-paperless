@@ -7,7 +7,6 @@
 #   "pydantic>=2",
 #   "pypaperless",
 #   "aiohttp>=3.9",
-#   "tomli; python_version < '3.11'",
 # ]
 # ///
 
@@ -32,10 +31,7 @@ from rich.console import Console
 from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn
 from rich.table import Table
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - fallback for Python < 3.11
-    import tomli as tomllib
+import tomllib
 
 from swpngx.devices_config import (
     ScreenshotDevicesFile,
