@@ -34,8 +34,8 @@ public class TransientRepository {
   private var nextId: UInt = 1
   private var currentLoggedInUser: User?
 
-  /// Runs before a read is answered, with the name of the read. Tests use it to
-  /// stall or record the "network" traffic of a sync.
+  /// Runs before a read or a custom field update is answered, with the name of the
+  /// request. Tests use it to stall or record the "network" traffic of a sync.
   public var onRequest: (@Sendable (String) async -> Void)?
 
   /// Answers ``fetchContents(ids:)``; without it nothing is kept.
@@ -463,6 +463,7 @@ extension TransientRepository: Repository {
     field.dataType = customFields[field.id]?.dataType ?? field.dataType
     field.extraData = withOptionIDs(field.extraData)
     customFields[field.id] = field
+    await onRequest?("customField")
     return field
   }
 
