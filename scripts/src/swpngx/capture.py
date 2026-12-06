@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = [
-#   "jinja2",
-#   "rich",
-#   "typer",
-#   "pydantic>=2",
-#   "pypaperless",
-#   "aiohttp>=3.9",
-# ]
-# ///
-
 import asyncio
 import concurrent.futures
 from pathlib import Path

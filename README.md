@@ -161,7 +161,7 @@ Relative links and images in `detail`, and a card's `image`, resolve against
 fails if it doesn't. Check a deck before pushing with:
 
 ```console
-uv run scripts/whats_new.py build docs/release_notes site/whats_new
+uv run --project scripts scripts/whats_new.py build docs/release_notes site/whats_new
 ```
 
 If a deck has a mistake, this command and the docs build both stop and name the

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = [
-#   "typer",
-#   "rich",
-# ]
-# ///
 """Lint files for whitespace and EOF issues."""
 
 import os

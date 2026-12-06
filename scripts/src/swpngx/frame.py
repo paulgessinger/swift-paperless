@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = [
-# "Pillow",
-# "pydantic",
-# "rich",
-# "typer",
-# "numpy",
-# ]
-# ///
-
 import multiprocessing
 import os
 import re
