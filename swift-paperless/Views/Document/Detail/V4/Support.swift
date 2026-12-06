@@ -36,17 +36,23 @@ enum TransitionID: Hashable {
   case duplicates
   case title
   case customFields
+  case customField(UInt)
 }
 
 enum AspectLabel {
   case text(String)
+  /// Each on its own line.
+  case lines([String])
   case notAssigned
   case `private`
+  case invalid
 
   var displayText: String? {
     switch self {
     case .text(let value): value
+    case .lines(let lines): lines.joined(separator: "\n")
     case .private: String(localized: .permissions(.private))
+    case .invalid: String(localized: .customFields(.invalidValue))
     case .notAssigned: nil
     }
   }
@@ -58,13 +64,41 @@ enum AspectLabel {
 }
 
 struct EditableAspect: View {
-  let title: LocalizedStringResource?
+  /// What tapping does, shown by the symbol at the trailing edge.
+  enum Accessory {
+    case edit
+    case locked
+    /// Opens something other than an editor.
+    case disclosure
+    /// The value is only shown.
+    case none
+
+    var systemImage: String? {
+      switch self {
+      case .edit: "pencil"
+      case .locked: "lock.fill"
+      case .disclosure: "chevron.right"
+      case .none: nil
+      }
+    }
+
+    var isTappable: Bool {
+      switch self {
+      case .edit, .disclosure: true
+      case .locked, .none: false
+      }
+    }
+  }
+
+  let title: String?
   let label: AspectLabel
   let systemImage: String
   let transitionID: TransitionID?
   let namespace: Namespace.ID?
   let action: (() -> Void)?
-  let enabled: Bool
+  let accessory: Accessory
+  /// Has a full row, so the label may take several lines.
+  let wide: Bool
 
   @ScaledMetric(relativeTo: .body)
   private var fontSizeRaw = 15
@@ -94,13 +128,14 @@ struct EditableAspect: View {
   private var editButtonColor
 
   init(
-    title: LocalizedStringResource? = nil,
+    title: String? = nil,
     label: AspectLabel,
     systemImage: String,
     action: (() -> Void)? = nil,
     transitionID: TransitionID? = nil,
     namespace: Namespace.ID? = nil,
-    enabled: Bool = true
+    accessory: Accessory = .edit,
+    wide: Bool = false
   ) {
     self.title = title
     self.label = label
@@ -108,14 +143,41 @@ struct EditableAspect: View {
     self.action = action
     self.transitionID = transitionID
     self.namespace = namespace
-    self.enabled = enabled
+    self.accessory = accessory
+    self.wide = wide
+  }
+
+  /// Half the height of a pill with one line, which makes that a capsule.
+  private var cornerRadius: CGFloat {
+    iconDiameter / 2 + pillPadding
   }
 
   private var accessibilityText: Text {
     if let title {
-      Text(title) + Text(verbatim: ": ") + Text(label.displayText ?? "")
+      Text(verbatim: "\(title): \(label.displayText ?? "")")
     } else {
       Text(label.displayText ?? "")
+    }
+  }
+
+  @ViewBuilder
+  private var labelText: some View {
+    switch label {
+    case .lines(let lines):
+      VStack(alignment: .leading, spacing: 1) {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+          Text(line).lineLimit(1)
+        }
+      }
+    case .invalid:
+      Label(label.displayText ?? "", systemImage: "exclamationmark.triangle.fill")
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(.red)
+        .lineLimit(1)
+    default:
+      Text(label.displayText ?? "—")
+        .lineLimit(wide ? 3 : 1)
+        .multilineTextAlignment(.leading)
     }
   }
 
@@ -137,7 +199,7 @@ struct EditableAspect: View {
 
         VStack(alignment: .leading, spacing: 1) {
           if let title {
-            Text(title)
+            Text(verbatim: title)
               .font(.caption2)
               .fontWeight(.semibold)
               .textCase(.uppercase)
@@ -145,24 +207,25 @@ struct EditableAspect: View {
               .lineLimit(1)
               .truncationMode(.tail)
           }
-          Text(label.displayText ?? "—")
+          labelText
             .italic(label.isPrivate)
-            .lineLimit(1)
             .truncationMode(.tail)
         }
         .padding(.leading, 8)
-        .padding(.vertical, 2)
+        .padding(.vertical, wide ? 4 : 2)
 
         Spacer(minLength: 8)
 
-        Image(systemName: enabled ? "pencil" : "lock.fill")
-          .foregroundStyle(editButtonColor)
-          .padding(.trailing, 2 + fontSize / 2)
+        if let image = accessory.systemImage {
+          Image(systemName: image)
+            .foregroundStyle(editButtonColor)
+            .padding(.trailing, 2 + fontSize / 2)
+        }
       }
       .font(.system(size: fontSize))
       .frame(maxWidth: .infinity)
       .background {
-        Capsule()
+        RoundedRectangle(cornerRadius: cornerRadius)
           .fill(backgroundColor)
       }
       .dynamicTypeSize(...DynamicTypeSize.large)
@@ -176,7 +239,7 @@ struct EditableAspect: View {
     }
     .accessibilityLabel(accessibilityText)
     .buttonStyle(.plain)
-    .allowsHitTesting(enabled)
+    .allowsHitTesting(accessory.isTappable)
   }
 }
 
