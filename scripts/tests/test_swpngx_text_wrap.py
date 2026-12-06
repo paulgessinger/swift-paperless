@@ -153,11 +153,6 @@ def test_dictionary_per_locale(locale, pyphen_lang):
     assert found.positions(word) == Pyphen(lang=pyphen_lang).positions(word)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The remainder after a hyphenation split is not wrapped again, "
-    "so a long compound word leaves a line wider than max_width",
-)
 def test_lines_never_exceed_max_width_after_hyphenation(font):
     text = "Donaudampfschifffahrtsgesellschaftskapitän ist da"
     config = TextWrapConfig(max_width=150)
