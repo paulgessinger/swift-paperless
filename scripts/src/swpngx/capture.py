@@ -105,13 +105,14 @@ class CaptureConfig(BaseModel):
     steps: list[ScreenshotStepConfig] = Field(default_factory=default_step_configs)
     output_dir: Path
     bundle_id: str
-    simulators: list[SimulatorConfig] = Field(default_factory=list)
+    simulators: list[SimulatorConfig]
     launch_wait: float = 2.0
     status_bar_time: str = "2007-01-09T09:41:00.000+01:00"
     status_bar_cellular_bars: int = Field(default=4, ge=0, le=4)
     appearance: str = "light"
     preview: PreviewConfig = Field(default_factory=PreviewConfig)
-    build: BuildConfig = Field(default_factory=BuildConfig)
+    # Only `capture` needs it; promo reads this file for locales and output_dir.
+    build: BuildConfig | None = None
 
     @field_validator("locales")
     @classmethod
@@ -1308,6 +1309,9 @@ def capture(
     preview_username = capture_config.preview.username
     preview_password = capture_config.preview.password
     build_config = capture_config.build
+    if build_config is None:
+        console.log(f"[red]Error: {config} has no [build] section")
+        raise typer.Exit(1)
     steps_per_simulator = len(languages) * len(screenshot_steps)
     if steps_per_simulator == 0:
         console.log("[yellow]No screenshot steps configured; nothing to capture")
