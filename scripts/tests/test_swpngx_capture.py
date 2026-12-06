@@ -5,6 +5,7 @@ recorded instead of run.
 """
 
 import asyncio
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -138,12 +139,6 @@ def test_load_capture_config_requires_file(tmp_path):
         capture.load_capture_config(tmp_path / "missing.toml")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pydantic.ValidationError,
-    reason="CaptureConfig.build defaults to BuildConfig(), which has required "
-    "fields, so a config without [build] fails to load",
-)
 def test_build_section_is_optional():
     capture.CaptureConfig.model_validate(
         {
@@ -154,11 +149,6 @@ def test_build_section_is_optional():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="validate_simulators does not run on the default, so a config "
-    "without [[simulators]] loads with none",
-)
 def test_simulators_are_required():
     with pytest.raises(pydantic.ValidationError):
         capture.CaptureConfig.model_validate(
@@ -775,6 +765,13 @@ def test_capture_filters_devices(config_file, commands, token, monkeypatch):
     )
     targets = {cmd[3] for cmd in commands if cmd[2:3] == ["io"]}
     assert targets == {"UDID-PHONE"}
+
+
+def test_capture_requires_build_section(config_file, commands, token):
+    config_file.write_text(re.sub(r"\[build\]\n(?:[^\n]+\n)+", "", CONFIG_TOML))
+    with pytest.raises(typer.Exit):
+        capture.capture(config=config_file, skip_build=True, dry_run=True, devices=None)
+    assert commands == []
 
 
 def test_capture_unknown_device_filter(config_file, commands, token):
