@@ -31,9 +31,11 @@ jobs:
       # paths-filter lists a pull request's files through the API.
       pull-requests: read
     outputs:
-      app: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
-      scripts: ${{ github.event_name != 'pull_request' || steps.tools.outputs.scripts == 'true' }}
-      telemetry: ${{ github.event_name != 'pull_request' || steps.tools.outputs.telemetry == 'true' }}
+      app: ${{ steps.decide.outputs.app }}
+      scripts: ${{ steps.decide.outputs.scripts }}
+      telemetry: ${{ steps.decide.outputs.telemetry }}
+      # The gated jobs this run does not need, for the CI job's allowed-skips.
+      skips: ${{ steps.decide.outputs.skips }}
     steps:
       # Everything can affect the app except the paths listed here, so a new
       # top-level directory runs the Swift jobs until it is added.
@@ -73,6 +75,22 @@ jobs:
             telemetry:
               - "telemetry-collector/**"
               - ".github/workflows/build.yml"
+      - id: decide
+        env:
+          APP: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
+          SCRIPTS: ${{ github.event_name != 'pull_request' || steps.tools.outputs.scripts == 'true' }}
+          TELEMETRY: ${{ github.event_name != 'pull_request' || steps.tools.outputs.telemetry == 'true' }}
+        run: |
+          skips=()
+          [ "$APP" = true ] || skips+=(build test)
+          [ "$SCRIPTS" = true ] || skips+=(release-tools)
+          [ "$TELEMETRY" = true ] || skips+=(telemetry-collector)
+          {
+            echo "app=$APP"
+            echo "scripts=$SCRIPTS"
+            echo "telemetry=$TELEMETRY"
+            echo "skips=$(IFS=,; echo "${skips[*]}")"
+          } | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: changes
@@ -263,6 +281,7 @@ jobs:
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          # Skipped means the changes job found nothing for that job to check.
-          allowed-skips: build, test, release-tools, telemetry-collector
+          # Only the jobs the changes job ruled out may skip; a skipped job
+          # this run needed fails CI. Empty if the changes job failed.
+          allowed-skips: ${{ needs.changes.outputs.skips }}
           jobs: ${{ toJSON(needs) }}
