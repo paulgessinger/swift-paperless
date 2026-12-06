@@ -1,12 +1,5 @@
 #!/usr/bin/env python
 
-# /// script
-# dependencies = [
-#   "rich",
-#   "typer",
-# ]
-# ///
-
 import re
 from pathlib import Path
 from typing import Annotated

@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = [
-#   "rich",
-#   "typer",
-#   "pydantic>=2",
-#   "jinja2",
-#   "tomli; python_version < '3.11'",
-# ]
-# ///
-
 """
 Generate an HTML preview of all metadata and screenshots for each language.
 """

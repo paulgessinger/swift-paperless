@@ -210,3 +210,59 @@ def test_unchanged_decks_are_not_rewritten(tmp_path: Path) -> None:
     os.utime(deck, (0, 0))
     whats_new.write_decks(notes, output)
     assert deck.stat().st_mtime == 0
+
+
+def test_build_command_reports_count_and_errors(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    notes, output = tmp_path / "notes", tmp_path / "site"
+    notes.mkdir()
+    write(notes, "v1.11.0.md", NOTE)
+    result = CliRunner().invoke(whats_new.app, ["build", str(notes), str(output)])
+    assert result.exit_code == 0, result.output
+    assert "Wrote 1 What's New deck(s)" in result.output
+
+    write(notes, "v1.11.0.md", NOTE.replace("type: card", "type: banner", 1))
+    result = CliRunner().invoke(whats_new.app, ["build", str(notes), str(output)])
+    assert result.exit_code == 1
+    assert "error:" in result.output and "v1.11.0.md" in result.output
+
+
+def test_watch_rebuilds_on_change_and_survives_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    notes, output = tmp_path / "notes", tmp_path / "notes" / "out"
+    notes.mkdir()
+    write(notes, "v1.11.0.md", NOTE)
+    note = notes / "v1.11.0.md"
+    edits = [
+        # Invalid: reported, and the previous deck stays.
+        NOTE.replace("type: card", "type: x", 1),
+        # A pass with nothing changed does not rebuild.
+        None,
+        NOTE.replace("Nested tags", "Tag trees"),
+    ]
+
+    def sleep(interval: float) -> None:
+        assert interval == 0.25
+        if not edits:
+            raise KeyboardInterrupt
+        text = edits.pop(0)
+        if text is not None:
+            mtime = note.stat().st_mtime
+            note.write_text(text)
+            # Coarse filesystem clocks could otherwise hide the change.
+            os.utime(note, (mtime + 10, mtime + 10))
+
+    monkeypatch.setattr(whats_new.time, "sleep", sleep)
+    result = CliRunner().invoke(
+        whats_new.app, ["watch", str(notes), str(output), "--interval", "0.25"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.output.count("wrote 1 deck(s)") == 2
+    assert result.output.count("error:") == 1
+    deck = json.loads((output / "1.11.0.json").read_text())
+    assert deck["pages"][0]["blocks"][0]["title"] == "Tag trees"

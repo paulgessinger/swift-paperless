@@ -46,7 +46,7 @@ jobs:
 
       - name: Generate filter rules
         run: |
-          uv run scripts/generate_filterrules.py --output DataModel/Sources/DataModel/FilterRuleType.swift
+          uv run --project scripts scripts/generate_filterrules.py --output DataModel/Sources/DataModel/FilterRuleType.swift
           prek run swift-format --files DataModel/Sources/DataModel/FilterRuleType.swift || true
 
       - run: git diff

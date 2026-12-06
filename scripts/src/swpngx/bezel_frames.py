@@ -16,10 +16,7 @@ from pydantic import BaseModel, Field
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 
 from swpngx.devices_config import load_screenshot_devices, resolve_devices_path
 from swpngx.frame import DeviceConfig, screenshot_device_to_frame_device
