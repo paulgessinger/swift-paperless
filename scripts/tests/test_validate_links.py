@@ -84,11 +84,6 @@ def test_extracts_every_link_from_the_committed_file() -> None:
     assert "https://swift-paperless.app/release_notes/" in urls
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the .appending(path:) regex misses calls wrapped onto the next line, "
-    "e.g. localNetworkDenied in DocumentationLinks.swift",
-)
 def test_extracts_wrapped_appending_calls() -> None:
     urls = validate_links.extract_links(str(LINKS), None)
     assert "https://swift-paperless.app/common_issues/local-network-denied" in urls
@@ -145,11 +140,6 @@ def test_cli_missing_links_file(get, tmp_path: Path) -> None:
     assert get.requested == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the default --links-file still points at swift-paperless/Utilities/, "
-    "but DocumentationLinks.swift moved to AppShared",
-)
 def test_cli_default_links_file_exists(get) -> None:
     result = CliRunner().invoke(validate_links.app, [])
     assert result.exit_code == 0, result.output
