@@ -169,11 +169,14 @@ lint-strings *args:
 lint: lint-format lint-whitespace lint-eof
 
 # CI and TestFlight builds use exactly the versions in the project's
-# Package.resolved, so run this and commit the file after changing a dependency.
+# Package.resolved, and the package tests those in each package's own, so run
+# this and commit the files after changing a dependency.
 resolve-packages: generate
   xcodebuild -project swift-paperless.xcodeproj \
     -scheme swift-paperless \
     -resolvePackageDependencies | xcbeautify
+  SWP_MACRO_TESTS=1 swift package --package-path Common resolve
+  for p in DataModel Networking Persistence Scanning AppShared AppViews; do swift package --package-path $p resolve; done
 
 demo-up:
   {{py}} swpngx capture setup
