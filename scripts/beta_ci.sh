@@ -37,7 +37,8 @@ EXPORT_DIR="$BUILD_DIR/export"
 TOOL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXPORT_OPTIONS="$TOOL_ROOT/scripts/ExportOptions.plist"
 ARCHIVE_SIGNING_CONFIG="$TOOL_ROOT/scripts/CIArchiveSigning.xcconfig"
-CHANGELOG="$TOOL_ROOT/scripts/changelog.py"
+# The tooling checkout's scripts project provides the Python dependencies.
+changelog() { uv run --quiet --project "$TOOL_ROOT/scripts" "$TOOL_ROOT/scripts/changelog.py" "$@"; }
 
 # App Store provisioning profiles referenced (by name) in ExportOptions.plist.
 # Created once via `asc` and bound to the Apple Distribution certs; we install
@@ -252,7 +253,7 @@ elif [ "$build_number" != "$current" ]; then
   echo "==> Build number: $current (placeholder) -> $build_number (restored on exit)"
   _version_backup="$(mktemp)"
   cp "$VERSION_XCCONFIG" "$_version_backup"
-  uv run "$TOOL_ROOT/bump.py" build "$VERSION_XCCONFIG" "$build_number"
+  uv run --quiet --project "$TOOL_ROOT/scripts" "$TOOL_ROOT/bump.py" build "$VERSION_XCCONFIG" "$build_number"
 fi
 current="$build_number"
 
@@ -302,7 +303,7 @@ fi
 
 # TestFlight "What to Test": the fixed header, then one section per build of this
 # marketing version, newest first, trimmed to App Store Connect's limit.
-test_notes="$("$CHANGELOG" test-notes HEAD --build "$current")"
+test_notes="$(changelog test-notes HEAD --build "$current")"
 
 echo "==> Uploading to TestFlight (+ What to Test notes)"
 asc builds upload \
@@ -324,7 +325,7 @@ fi
 tag="builds/$version/$current"
 sha="$(git rev-parse HEAD)"
 _notes_file="$(mktemp)"
-"$CHANGELOG" delta HEAD > "$_notes_file"
+changelog delta HEAD > "$_notes_file"
 
 if [ -s "$_notes_file" ]; then
   echo "==> Publishing $tag at ${sha:0:9}"

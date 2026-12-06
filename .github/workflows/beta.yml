@@ -70,8 +70,8 @@ jobs:
         env:
           SOURCE_ROOT: ${{ github.workspace }}/source
         run: |
-          base="$(tooling/scripts/changelog.py base HEAD)"
-          notes="$(tooling/scripts/changelog.py delta HEAD)"
+          base="$(uv run --quiet --project tooling/scripts tooling/scripts/changelog.py base HEAD)"
+          notes="$(uv run --quiet --project tooling/scripts tooling/scripts/changelog.py delta HEAD)"
           {
             printf '### Build changelog\n\n'
             printf 'Changes since %s\n\n' "${base:-the start of history (first build)}"

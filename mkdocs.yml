@@ -21,9 +21,6 @@ repo_url: https://github.com/paulgessinger/swift-paperless
 
 plugins:
   - privacy
-  - exclude:
-      glob:
-        - "requirements.*"
   - literate-nav
   - redirects:
       redirect_maps:

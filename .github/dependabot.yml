@@ -35,6 +35,7 @@ updates:
     commit-message:
       prefix: "build"
 
+  # Every Python tool outside telemetry-collector, including the docs build.
   - package-ecosystem: "uv"
     directory: "/scripts"
     schedule:
@@ -69,17 +70,3 @@ updates:
       default-days: 7
     commit-message:
       prefix: "chore"
-
-  # docs/requirements.txt is compiled from requirements.in by uv pip compile.
-  - package-ecosystem: "pip"
-    directory: "/docs"
-    schedule:
-      interval: "monthly"
-    groups:
-      docs:
-        patterns:
-          - "*"
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: "docs"

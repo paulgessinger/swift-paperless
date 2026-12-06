@@ -24,8 +24,40 @@ dependencies = [
 [project.scripts]
 swpngx = "swpngx.cli:app"
 
+# Every Python tool in the repository (outside telemetry-collector) runs from
+# this project, so its dependencies are locked here and Dependabot updates them.
+# All groups install by default; they only document which tool needs what.
 [dependency-groups]
-dev = ["pytest==9.0.3"]
+dev = ["pytest==9.0.3", "pytest-cov"]
+# bump.py, .ci/lint.py, .ci/unused_strings.py
+ci = []
+# changelog.py, release_dispatch.py
+release = ["regex"]
+# generate_filterrules.py
+filterrules = ["dirtyjson"]
+# validate_links.py
+links = ["requests"]
+# translate_metadata.py
+translate = ["llm"]
+# mkdocs.yml, built by `just docs`
+docs = [
+    "zensical",
+    "pymdown-extensions",
+    "mkdocs-literate-nav",
+    "mkdocs-redirects",
+]
+
+[tool.uv]
+default-groups = "all"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# `pytest --cov` measures the tools under test; run it from scripts/.
+[tool.coverage.run]
+source = [".", "../.ci", "bump"]
+source_pkgs = ["swpngx"]
+omit = ["tests/*", ".venv/*"]
+
+[tool.coverage.report]
+skip_empty = true

@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.11"
-# dependencies = [
-#     "llm",
-#     "typer",
-#     "rich",
-# ]
-# ///
 """
 Translate App Store metadata and StoreKit files using the llm library.
 
 Usage:
-    uv run translate_metadata.py [OPTIONS]
-    uv run translate_metadata.py --help
+    uv run --project scripts scripts/translate_metadata.py [OPTIONS]
+    uv run --project scripts scripts/translate_metadata.py --help
 
 Setup:
     Configure your model with llm (see: https://llm.datasette.io/)
