@@ -25,7 +25,7 @@ parser.add_argument(
     type=str,
     default=f"https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/dev/{input_file}",
 )
-parser.add_argument("--output", type=argparse.FileType("w"), default=sys.stdout)
+parser.add_argument("--output", type=Path, help="Defaults to stdout")
 
 args = parser.parse_args()
 
@@ -40,7 +40,7 @@ try:
     def swiftformat(file: Path) -> None:
         check_call([exe, "--swiftversion", "5", str(file)])
 
-except CalledProcessError:
+except (CalledProcessError, FileNotFoundError):
     pass
 
 try:
@@ -52,7 +52,7 @@ try:
     commit_sha = commit_info[0]["sha"]
     commit_url = commit_info[0]["html_url"]
     commit_date = commit_info[0]["commit"]["committer"]["date"]
-except CalledProcessError:
+except (CalledProcessError, FileNotFoundError):
     commit_sha = "0"
     commit_url = "Unknown"
     commit_date = "Unknown"
@@ -185,4 +185,9 @@ with tempfile.TemporaryDirectory() as tmpdir:
 
     swiftformat(file)
 
-    args.output.write(file.read_text().strip() + "\n")
+    output = file.read_text().strip() + "\n"
+
+if args.output is None:
+    sys.stdout.write(output)
+else:
+    args.output.write_text(output)
