@@ -30,6 +30,36 @@ updates:
       swift:
         patterns:
           - "*"
+    ignore:
+      # Pinned in Common/Package.swift to a version with a prebuilt for the
+      # compiler in .xcode-version; moved by hand together with that file.
+      # Swift dependencies are named by their lowercased repository URL.
+      - dependency-name: "github.com/swiftlang/swift-syntax"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+
+  # The app's own lockfile, swift-paperless.xcodeproj/…/Package.resolved. The
+  # project file is not tracked, so Dependabot cannot see the version ranges
+  # here and proposes the newest tag; the build job resolves strictly and fails
+  # on a pin the package manifests do not allow.
+  - package-ecosystem: "swift"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      swift-app:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "github.com/swiftlang/swift-syntax"
+      # A new major needs the manifest change from the entry above first.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Scanning/Package.swift only allows patch updates.
+      - dependency-name: "github.com/leoklaus/swiftescl"
+        update-types: ["version-update:semver-minor"]
     cooldown:
       default-days: 7
     commit-message:

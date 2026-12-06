@@ -138,10 +138,14 @@ build os=default_os device=default_device: generate
 _test_swift package:
   swift test --package-path {{package}}
 
+# Common's macro tests are only declared with SWP_MACRO_TESTS=1 (see Common/Package.swift).
+_test_common:
+  SWP_MACRO_TESTS=1 swift test --package-path Common
+
 # Host-runnable package tests (Common, DataModel, Networking, Persistence,
 # AppShared, Scanning) run natively on macOS via `swift test`. AppViews is
 # iOS-only and has no test target of its own.
-test: (_test_swift "Common") (_test_swift "DataModel") (_test_swift "Networking") (_test_swift "Persistence") (_test_swift "AppShared") (_test_swift "Scanning")
+test: _test_common (_test_swift "DataModel") (_test_swift "Networking") (_test_swift "Persistence") (_test_swift "AppShared") (_test_swift "Scanning")
 
 # Offline tests of the Python tooling, with coverage.
 test-tools *args:
@@ -164,10 +168,19 @@ lint-strings *args:
 
 lint: lint-format lint-whitespace lint-eof
 
+# CI and TestFlight builds use exactly the versions in the project's
+# Package.resolved, and the package tests those in each package's own, so run
+# this and commit the files after changing a dependency.
 resolve-packages: generate
+  #!/usr/bin/env bash
+  set -euo pipefail
   xcodebuild -project swift-paperless.xcodeproj \
     -scheme swift-paperless \
     -resolvePackageDependencies | xcbeautify
+  SWP_MACRO_TESTS=1 swift package --package-path Common resolve
+  for p in DataModel Networking Persistence Scanning AppShared AppViews; do
+    swift package --package-path "$p" resolve
+  done
 
 demo-up:
   {{py}} swpngx capture setup

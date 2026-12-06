@@ -1,0 +1,15 @@
+{
+  "originHash" : "31c08790c43d173617e034a1e0f36c9162bfedbd379a273e274e8d9aeba52776",
+  "pins" : [
+    {
+      "identity" : "swiftescl",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/LeoKlaus/SwiftESCL",
+      "state" : {
+        "revision" : "3ee76859de7d19b09e1560830e920e643eb07541",
+        "version" : "4.1.1"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -16,6 +16,10 @@ The `Justfile` is the entry point; `just --list` shows every recipe.
 - `just generate` - Generate `swift-paperless.xcodeproj` from `project.yml` with
   XcodeGen. The project file is gitignored, so run this after cloning and
   whenever files are added, removed, or moved.
+- `just resolve-packages` - Update the lockfiles: the app's `Package.resolved`,
+  the one file under `swift-paperless.xcodeproj` that is tracked, and each
+  package's own. CI and TestFlight builds use exactly the app's versions and the
+  package tests their package's, so commit them after changing a dependency.
 - `just build [os] [device]` - Build the app for the iOS Simulator. The defaults
   are at the `build` recipe in the `Justfile`.
 - `just test` - Run the unit tests of all host-testable packages.
@@ -74,7 +78,8 @@ Views are grouped by feature under `AppViews/Sources/AppViews/Views/` and
 
 Unit tests live in the host-testable packages and use Swift Testing:
 
-- `swift test --package-path Common`
+- `SWP_MACRO_TESTS=1 swift test --package-path Common` (the variable adds the
+  macro tests; see `Common/Package.swift`)
 - `swift test --package-path DataModel`
 - `swift test --package-path Networking`
 - `swift test --package-path Persistence`

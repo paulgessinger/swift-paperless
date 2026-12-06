@@ -136,7 +136,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
         with:
           path: SourcePackages
-          key: spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ hashFiles('**/Package.swift', 'project.yml') }}
+          key: spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ hashFiles('**/Package.swift', 'project.yml', 'swift-paperless.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: |
             spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
@@ -147,6 +147,7 @@ jobs:
             -scheme swift-paperless \
             -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=${{ matrix.ios }}" \
             -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGN_IDENTITY="" \
             | xcbeautify
@@ -157,6 +158,10 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     runs-on: xcode-27
     timeout-minutes: 25
+    # Only Common's own job declares the macro tests; set for a package that
+    # depends on Common, it would make that build compile swift-syntax.
+    env:
+      SWP_MACRO_TESTS: ${{ matrix.package == 'Common' && '1' || '' }}
 
     strategy:
       matrix:
@@ -188,7 +193,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
         with:
           path: ${{ matrix.package }}/.build
-          key: spm-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.swift', matrix.package)) }}
+          key: spm-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.swift', matrix.package), format('{0}/Package.resolved', matrix.package)) }}
           restore-keys: |
             spm-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ matrix.package }}-
 

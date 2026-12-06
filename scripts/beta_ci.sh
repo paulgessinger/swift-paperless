@@ -260,11 +260,19 @@ current="$build_number"
 echo "==> Generating Xcode project"
 xcodegen generate
 
+# Build with the committed package versions. Refs from before Package.resolved
+# was tracked have none and resolve at build time.
+resolution_args=()
+if [ -f "$SCHEME.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" ]; then
+  resolution_args=(-disableAutomaticPackageResolution)
+fi
+
 echo "==> Archiving ($SCHEME $version ($current))"
 run_xcodebuild \
   -project "$SCHEME.xcodeproj" \
   -scheme "$SCHEME" \
   -configuration Release \
+  ${resolution_args[@]+"${resolution_args[@]}"} \
   -xcconfig "$ARCHIVE_SIGNING_CONFIG" \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_PATH" \
