@@ -33,7 +33,8 @@ updates:
     ignore:
       # Pinned in Common/Package.swift to a version with a prebuilt for the
       # compiler in .xcode-version; moved by hand together with that file.
-      - dependency-name: "swift-syntax"
+      # Swift dependencies are named by their lowercased repository URL.
+      - dependency-name: "github.com/swiftlang/swift-syntax"
     cooldown:
       default-days: 7
     commit-message:
@@ -52,10 +53,13 @@ updates:
         patterns:
           - "*"
     ignore:
-      - dependency-name: "swift-syntax"
+      - dependency-name: "github.com/swiftlang/swift-syntax"
       # A new major needs the manifest change from the entry above first.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Scanning/Package.swift only allows patch updates.
+      - dependency-name: "github.com/leoklaus/swiftescl"
+        update-types: ["version-update:semver-minor"]
     cooldown:
       default-days: 7
     commit-message:

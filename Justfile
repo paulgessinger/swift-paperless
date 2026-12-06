@@ -172,11 +172,15 @@ lint: lint-format lint-whitespace lint-eof
 # Package.resolved, and the package tests those in each package's own, so run
 # this and commit the files after changing a dependency.
 resolve-packages: generate
+  #!/usr/bin/env bash
+  set -euo pipefail
   xcodebuild -project swift-paperless.xcodeproj \
     -scheme swift-paperless \
     -resolvePackageDependencies | xcbeautify
   SWP_MACRO_TESTS=1 swift package --package-path Common resolve
-  for p in DataModel Networking Persistence Scanning AppShared AppViews; do swift package --package-path $p resolve; done
+  for p in DataModel Networking Persistence Scanning AppShared AppViews; do
+    swift package --package-path "$p" resolve
+  done
 
 demo-up:
   {{py}} swpngx capture setup

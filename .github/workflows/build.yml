@@ -158,6 +158,10 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     runs-on: xcode-27
     timeout-minutes: 25
+    # Only Common's own job declares the macro tests; set for a package that
+    # depends on Common, it would make that build compile swift-syntax.
+    env:
+      SWP_MACRO_TESTS: ${{ matrix.package == 'Common' && '1' || '' }}
 
     strategy:
       matrix:
@@ -197,10 +201,6 @@ jobs:
         run: swift package show-dependencies --package-path ${{ matrix.package }}
 
       - name: Run ${{ matrix.package }} tests
-        # Only Common's own job declares the macro tests; set for a package that
-        # depends on Common, it would make that build compile swift-syntax.
-        env:
-          SWP_MACRO_TESTS: ${{ matrix.package == 'Common' && '1' || '' }}
         run: swift test --package-path ${{ matrix.package }} --jobs 4
 
   lint:
