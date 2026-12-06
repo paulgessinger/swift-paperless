@@ -698,6 +698,12 @@ public final class DocumentStore: Sendable {
     }
   }
 
+  /// Refreshes the elements and nothing else, and throws if that fails, unlike an
+  /// automatic ``sync(userInitiated:)``.
+  public func syncElements() async throws {
+    try await session?.syncElements()
+  }
+
   public func document(id: UInt) async throws -> Document? {
     try checkPermission(.view, for: .document)
     return try await repository.document(id: id)
