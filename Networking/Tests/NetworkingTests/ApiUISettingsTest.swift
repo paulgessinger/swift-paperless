@@ -67,6 +67,9 @@ struct ApiUISettingsTest {
 
     // app_title is present but null in v2.13.5: should decode to nil
     #expect(settings.appTitle == nil)
+
+    // theme.color is "" for the web UI's default color
+    #expect(settings.themeColor == nil)
   }
 
   @Test
@@ -185,5 +188,42 @@ struct ApiUISettingsTest {
       """.data(using: .utf8)!
     let response = try JSONDecoder().decode(ApiUISettings.self, from: json).domain
     #expect(response.settings.appTitle == "My Paperless")
+  }
+
+  @Test(
+    "theme.color decodes as lowercase #rrggbb, and as nil when empty or invalid",
+    arguments: [
+      (#"{"color": "#A8E4B6"}"#, "#a8e4b6"),
+      (#"{"color": "17541f"}"#, "#17541f"),
+      (#"{"color": ""}"#, nil),
+      (#"{"color": "#fff"}"#, nil),
+      (#"{"color": "#zzzzzz"}"#, nil),
+      (#"{}"#, nil),
+    ] as [(String, String?)])
+  func testThemeColorDecodes(theme: String, expected: String?) throws {
+    let json = """
+      {
+        "user": {"id": 1, "username": "paperless", "is_staff": true, "is_superuser": true, "groups": []},
+        "settings": {"theme": \(theme)},
+        "permissions": []
+      }
+      """.data(using: .utf8)!
+    let response = try JSONDecoder().decode(ApiUISettings.self, from: json).domain
+    #expect(response.settings.themeColor == expected)
+  }
+
+  @Test("Writing settings leaves the stored theme as it is")
+  func testPostBodyKeepsTheme() throws {
+    let current = """
+      {"user": {"id": 1, "username": "u", "is_superuser": false, "groups": []},
+       "settings": {"theme": {"color": "#A8E4B6"}}, "permissions": []}
+      """.data(using: .utf8)!
+    let settings = try JSONDecoder().decode(ApiUISettings.self, from: current).domain.settings
+    let body = try ApiUISettingsSettings(from: settings)
+      .postBody(mergingInto: current, encoder: JSONEncoder())
+    let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+    let posted = try #require(json["settings"] as? [String: Any])
+    let theme = try #require(posted["theme"] as? [String: Any])
+    #expect(theme["color"] as? String == "#A8E4B6")
   }
 }
