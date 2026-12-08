@@ -1,0 +1,1 @@
+- Syncing no longer fails when a select custom field still uses the option format of older Paperless-ngx versions

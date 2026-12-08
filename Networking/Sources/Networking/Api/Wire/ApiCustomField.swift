@@ -4,6 +4,7 @@
 //
 
 import DataModel
+import os
 
 // MARK: - Wire type for reading custom fields
 
@@ -28,18 +29,46 @@ extension ApiCustomField {
 }
 
 struct ApiCustomFieldExtraData: Codable, Sendable {
-  // The API has been observed to emit `null` elements inside select_options
-  // (see paperless-ngx behaviour with non-select fields that still carry the
-  // key); declare each element optional and filter at .domain.
-  var select_options: [CustomFieldSelectOption?]?
+  var select_options: [ApiCustomFieldSelectOption]?
   var default_currency: String?
 }
 
 extension ApiCustomFieldExtraData {
   var domain: CustomFieldExtraData {
     CustomFieldExtraData(
-      selectOptions: (select_options ?? []).compactMap { $0 },
+      selectOptions: (select_options ?? []).compactMap(\.option),
       defaultCurrency: default_currency
     )
+  }
+}
+
+/// One `select_options` element. Decodes to `nil` instead of throwing when
+/// the element is not an `{id, label}` object, so one malformed field does
+/// not fail the whole custom field list.
+///
+/// Paperless-ngx emits `null` elements for non-select fields that still
+/// carry the key. Select fields that predate option ids (Paperless-ngx 2.13)
+/// can still hold plain strings; those are dropped rather than given
+/// invented ids, because documents reference legacy options by index.
+struct ApiCustomFieldSelectOption: Codable, Sendable {
+  var option: CustomFieldSelectOption?
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if container.decodeNil() {
+      option = nil
+    } else if let option = try? container.decode(CustomFieldSelectOption.self) {
+      self.option = option
+    } else {
+      Logger.networking.warning(
+        "Skipping custom field select option that is not an {id, label} object"
+      )
+      option = nil
+    }
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(option)
   }
 }
