@@ -213,6 +213,61 @@ struct ApiCustomFieldTest {
     #expect(field.extraData.defaultCurrency == nil)
     #expect(field.extraData.selectOptions.isEmpty)
   }
+  @Test(
+    "Decode skips legacy string select options",
+    .bug("https://github.com/paulgessinger/swift-paperless/issues/997", id: 997)
+  )
+  func testDecodingLegacyStringSelectOptions() throws {
+    let json = """
+      {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "all": [7, 10],
+          "results": [
+              {
+                  "id": 7,
+                  "name": "Legacy select",
+                  "data_type": "select",
+                  "extra_data": {
+                      "select_options": ["Option A", "Option B"],
+                      "default_currency": null
+                  },
+                  "document_count": 3
+              },
+              {
+                  "id": 10,
+                  "name": "Custom select",
+                  "data_type": "select",
+                  "extra_data": {
+                      "select_options": [
+                          "Stray",
+                          {
+                              "label": "Option 1",
+                              "id": "9whg6VME2kWnDy9w"
+                          }
+                      ],
+                      "default_currency": null
+                  },
+                  "document_count": 1
+              }
+          ]
+      }
+      """.data(using: .utf8)!
+
+    let list = try decoder.decode(ListResponse<ApiCustomField>.self, from: json)
+    let results = list.results.map(\.domain)
+
+    #expect(results.count == 2)
+    #expect(results[0].id == 7)
+    #expect(results[0].dataType == .select)
+    #expect(results[0].documentCount == 3)
+    #expect(results[0].extraData.selectOptions.isEmpty)
+    #expect(
+      results[1].extraData.selectOptions == [
+        CustomFieldSelectOption(id: "9whg6VME2kWnDy9w", label: "Option 1")
+      ])
+  }
 }
 
 @Suite("CustomFieldDataType raw values")
