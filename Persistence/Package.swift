@@ -44,7 +44,8 @@ let package = Package(
         .product(name: "Common", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
       ],
-      path: "Tests/PersistenceTests"
+      path: "Tests/PersistenceTests",
+      resources: [.copy("Resources/simple_search_vectors.json")]
     ),
   ]
 )

@@ -2,16 +2,17 @@ import GRDB
 
 /// A full-text index over the stored document texts.
 ///
-/// `text_fts` holds the words; `text_index` maps each of its rowids to the
+/// `text_fts` holds the terms; `text_index` maps each of its rowids to the
 /// `file` row of the text it was built from. The foreign key cascades, and the
-/// trigger takes the words out with the mapping, so every path that drops a
+/// trigger takes the terms out with the mapping, so every path that drops a
 /// `content` file row drops its entry too. `checksum` is the text's as
 /// indexed, which tells a replaced text from an indexed one.
 ///
 /// Contentless: the text stays in the `ContentStore` only. `contentless_delete`
 /// removes an entry without its text and needs SQLite 3.43. `detail=none`
-/// records which texts hold a word, not where, which keeps the index at about
-/// a tenth of the text.
+/// records which texts hold a term, not where. The terms are the server's
+/// (`swp_simple`, see ``SimpleSearchTokenizer``), and `text_fts_vocab` lists
+/// them, so a search for a part of a term finds the terms that contain it.
 ///
 /// Regenerable from the stored texts, so `clearCache` clears it through `file`.
 enum V23_CreateTextIndex {
@@ -38,9 +39,10 @@ enum V23_CreateTextIndex {
           content='',
           contentless_delete=1,
           detail=none,
-          tokenize='unicode61 remove_diacritics 2'
+          tokenize='swp_simple'
         )
         """)
+    try db.execute(sql: "CREATE VIRTUAL TABLE text_fts_vocab USING fts5vocab(text_fts, row)")
 
     try db.execute(
       sql: """

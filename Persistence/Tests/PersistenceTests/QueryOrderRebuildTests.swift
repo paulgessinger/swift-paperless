@@ -22,7 +22,10 @@ struct QueryOrderRebuildTests {
   /// documents, ready for `query_order` rows.
   private func queueAtV5(server: UUID) throws -> DatabaseQueue {
     var config = Configuration()
-    config.prepareDatabase { db in try db.execute(sql: "PRAGMA foreign_keys = ON;") }
+    config.prepareDatabase { db in
+      try db.execute(sql: "PRAGMA foreign_keys = ON;")
+      db.add(tokenizer: SimpleSearchTokenizer.self)
+    }
     let queue = try DatabaseQueue(configuration: config)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     // The DEBUG convenience that wipes on a schema change would defeat the point
