@@ -93,17 +93,40 @@ extension Database {
     }
   }
 
-  /// The server's documents whose stored text holds every word of `query`,
-  /// each as a prefix. For checking the index, not for the document list.
+  /// The server's documents whose stored text matches `query` the way the
+  /// server's simple search matches content: each term of `query` is part of
+  /// a term of the text. In a query of several terms, a term of digits only
+  /// counts at the start of a text term or after ASCII punctuation in it, so
+  /// `6` doesn't find `16`. For checking the index, not for the document list.
   public func documents(matchingText query: String, serverID: UUID) async throws
     -> [TextIndexMatch]
   {
-    let words = Self.textIndexTerms(query)
-    guard !words.isEmpty else { return [] }
-    let match = words.map { "\"\($0)\"*" }.joined(separator: " AND ")
+    let needles = SimpleSearchAnalyzer.terms(query)
+    guard !needles.isEmpty else { return [] }
     return try await wrappingAsync("documents(matchingText:)") {
       try await writer.read { db in
-        try Row.fetchAll(
+        var matching: Set<Int64>?
+        for needle in needles {
+          let bounded = needles.count > 1 && Self.isDecimal(needle)
+          let terms = try String.fetchAll(
+            db, sql: "SELECT term FROM text_fts_vocab WHERE instr(term, ?) > 0",
+            arguments: [needle]
+          ).filter { !bounded || Self.hasBoundedMatch(of: needle, in: $0) }
+          // One query per term: a single MATCH of thousands of ORed terms
+          // takes far longer than the terms one by one.
+          let statement = try db.cachedStatement(
+            sql: "SELECT rowid FROM text_fts WHERE text_fts MATCH ?")
+          var rows = Set<Int64>()
+          for term in terms {
+            let phrase = "\"" + term.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let cursor = try Int64.fetchCursor(statement, arguments: [phrase])
+            while let row = try cursor.next() { rows.insert(row) }
+          }
+          matching = matching.map { $0.intersection(rows) } ?? rows
+          if matching?.isEmpty == true { return [] }
+        }
+        let ids = String(decoding: try JSONEncoder().encode(Array(matching ?? [])), as: UTF8.self)
+        return try Row.fetchAll(
           db,
           sql: """
             SELECT d.id, d.title FROM text_index ti
@@ -111,16 +134,16 @@ extension Database {
               ON d.server_id = ti.server_id
               AND COALESCE(NULLIF(d.current_version_id, 0), d.id) = ti.version_id
             WHERE ti.server_id = ?
-              AND ti.id IN (SELECT rowid FROM text_fts WHERE text_fts MATCH ?)
+              AND ti.id IN (SELECT value FROM json_each(?))
             ORDER BY d.id
             """,
-          arguments: [serverID, match]
+          arguments: [serverID, ids]
         ).map { TextIndexMatch(documentID: $0["id"], title: $0["title"]) }
       }
     }
   }
 
-  /// Bytes the index's words take, every server's. Read from the index
+  /// Bytes the index's terms take, every server's. Read from the index
   /// itself, so it drops when texts go even though the database file, which
   /// is never vacuumed, keeps its size.
   public func textIndexBytes() async throws -> Int64 {
@@ -153,7 +176,7 @@ extension Database {
       arguments: [key.serverID, key.versionID])
     if let entry {
       if let checksum, entry["checksum"] == checksum { return }
-      // The trigger takes the words out with it.
+      // The trigger takes the terms out with it.
       try db.execute(sql: "DELETE FROM text_index WHERE id = ?", arguments: [entry["id"] as Int64])
     }
     try db.execute(
@@ -177,21 +200,29 @@ extension Database {
       arguments: [key.serverID, key.versionID, checksum])
   }
 
-  /// `query` split where the tokenizer splits, so each term is one token: a
-  /// term of several would be a phrase, which `detail=none` rejects.
-  /// unicode61 keeps letters, numbers and private-use characters; composing
-  /// first keeps an accented letter whole.
-  static func textIndexTerms(_ query: String) -> [String] {
-    query.precomposedStringWithCanonicalMapping.unicodeScalars
-      .split { scalar in
-        switch scalar.properties.generalCategory {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
-          .decimalNumber, .letterNumber, .otherNumber, .privateUse:
-          false
-        default: true
-        }
+  /// Python's `str.isdecimal`, which the server tests a query term with.
+  static func isDecimal(_ term: String) -> Bool {
+    term.unicodeScalars.allSatisfy { $0.properties.generalCategory == .decimalNumber }
+  }
+
+  /// Whether `needle` occurs in `term` at its start or right after ASCII
+  /// punctuation, as the server's pattern for a term of digits requires
+  /// (`_build_simple_token_query` in `documents/search/_query.py`).
+  static func hasBoundedMatch(of needle: String, in term: String) -> Bool {
+    let term = Array(term.utf8)
+    let needle = Array(needle.utf8)
+    guard !needle.isEmpty, term.count >= needle.count else { return false }
+    for start in 0...(term.count - needle.count)
+    where term[start..<start + needle.count].elementsEqual(needle) {
+      if start == 0 { return true }
+      let before = term[start - 1]
+      if (0x20...0x2F).contains(before) || (0x3A...0x40).contains(before)
+        || (0x5B...0x60).contains(before) || (0x7B...0x7E).contains(before)
+      {
+        return true
       }
-      .map { String(String.UnicodeScalarView($0)) }
+    }
+    return false
   }
 
   /// `file f` narrowed to the texts the index doesn't hold as stored. An entry

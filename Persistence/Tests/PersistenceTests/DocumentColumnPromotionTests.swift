@@ -16,7 +16,10 @@ struct DocumentColumnPromotionTests {
 
   private func queueAtV8(server: UUID) throws -> DatabaseQueue {
     var config = Configuration()
-    config.prepareDatabase { db in try db.execute(sql: "PRAGMA foreign_keys = ON;") }
+    config.prepareDatabase { db in
+      try db.execute(sql: "PRAGMA foreign_keys = ON;")
+      db.add(tokenizer: SimpleSearchTokenizer.self)
+    }
     let queue = try DatabaseQueue(configuration: config)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     migrator.eraseDatabaseOnSchemaChange = false

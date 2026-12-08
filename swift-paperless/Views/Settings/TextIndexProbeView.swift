@@ -40,7 +40,7 @@ struct TextIndexProbeView: View {
         } footer: {
           Text(
             verbatim:
-              "Every word must start a word of the document's text. All servers' index."
+              "Each search term must be part of a term of the text, as on the server. All servers' index."
           )
         }
         if !query.isEmpty {

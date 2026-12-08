@@ -41,13 +41,14 @@ struct TextIndexTests {
     try database.writer.read { db in
       #expect(try db.tableExists("text_index"))
       #expect(try db.tableExists("text_fts"))
+      #expect(try db.tableExists("text_fts_vocab"))
       let foreignKey = try #require(try db.foreignKeys(on: "text_index").first)
       #expect(foreignKey.destinationTable == "file")
       #expect(foreignKey.originColumns == ["server_id", "version_id", "kind"])
     }
   }
 
-  @Test("A stored text is found by its words and their prefixes, on its own server only")
+  @Test("A stored text is found by parts of its terms, on its own server only")
   func search() async throws {
     let server = UUID()
     let other = UUID()
@@ -56,28 +57,55 @@ struct TextIndexTests {
     try await database.upsertDocuments([doc(1)], serverID: other)
 
     try await storeText(database, key(server, 1), "Die Krankenversicherung, Rechnung 12.03.2024")
-    try await storeText(database, key(server, 2), "Stromrechnung der Stadtwerke Müller")
+    try await storeText(database, key(server, 2), "Stromrechnung der Stadtwerke Müller, Straße")
     try await storeText(database, key(other, 1), "Rechnung")
 
-    #expect(try await database.documentIDs(matching: "rechnung", serverID: server) == [1])
-    #expect(try await database.documentIDs(matching: "Rech", serverID: server) == [1])
-    #expect(try await database.documentIDs(matching: "strom", serverID: server) == [2])
+    #expect(try await database.documentIDs(matching: "rechnung", serverID: server) == [1, 2])
+    #expect(try await database.documentIDs(matching: "VERSICHERUNG", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "strom stadt", serverID: server) == [2])
+    #expect(try await database.documentIDs(matching: "strom kranken", serverID: server).isEmpty)
     #expect(try await database.documentIDs(matching: "muller", serverID: server) == [2])
-    #expect(try await database.documentIDs(matching: "12.03.2024", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "strasse", serverID: server) == [2])
+    #expect(try await database.documentIDs(matching: "03.2024", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "rung,", serverID: server) == [1])
     #expect(try await database.documentIDs(matching: "rechnung", serverID: other) == [1])
     #expect(try await database.documentIDs(matching: "nichts", serverID: server).isEmpty)
-    #expect(try await database.documentIDs(matching: " ,. ", serverID: server).isEmpty)
+    #expect(try await database.documentIDs(matching: " \n ", serverID: server).isEmpty)
   }
 
-  @Test("A word the tokenizer splits is still found")
-  func splitWords() async throws {
+  @Test("A term of digits in a longer query only matches at a term's start or after punctuation")
+  func boundedDigits() async throws {
     let server = UUID()
-    let database = try Database.seeded(serverID: server, documents: [doc(1)])
-    // Vowel signs separate tokens; a decomposed accent doesn't.
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    try await storeText(database, key(server, 1), "Rechnung 16")
+    try await storeText(database, key(server, 2), "Rechnung RE/6")
+
+    #expect(try await database.documentIDs(matching: "6", serverID: server) == [1, 2])
+    #expect(try await database.documentIDs(matching: "rechnung 6", serverID: server) == [2])
+    #expect(try await database.documentIDs(matching: "rechnung 16", serverID: server) == [1])
+  }
+
+  @Test("Composition doesn't matter, and folding can leave a term uppercase")
+  func folding() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
     try await storeText(database, key(server, 1), "किताब nai\u{0308}ve")
+    // A small capital folds to an uppercase letter, after lowercasing.
+    try await storeText(database, key(server, 2), "\u{1D00}bc")
     #expect(try await database.documentIDs(matching: "किताब", serverID: server) == [1])
     #expect(try await database.documentIDs(matching: "naïve", serverID: server) == [1])
     #expect(try await database.documentIDs(matching: "nai\u{0308}", serverID: server) == [1])
+    #expect(try await database.documentIDs(matching: "\u{1D00}b", serverID: server) == [2])
+    #expect(try await database.documentIDs(matching: "abc", serverID: server).isEmpty)
+  }
+
+  @Test("An empty text is indexed too, so it counts as covered")
+  func emptyText() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    try await storeText(database, key(server, 1), "")
+    #expect(try await entries(database) == (1, 1))
+    #expect(try await database.countTextsAwaitingIndex() == 0)
   }
 
   @Test("A replaced text replaces its entry; the same text again and a row without one keep it")
