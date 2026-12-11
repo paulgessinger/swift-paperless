@@ -139,6 +139,10 @@ enum Migrations {
       try V22_AddServerAuthMethod.run(db)
     }
 
+    migrator.registerMigration("v23_create_text_index") { db in
+      try V23_CreateTextIndex.run(db)
+    }
+
     return migrator
   }
 }

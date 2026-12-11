@@ -1251,6 +1251,20 @@ extension DocumentStore {
     return try await database.statistics()
   }
 
+  /// Debug: what the full-text index finds for `query` on the active server,
+  /// and how large it is. `nil` before login, like ``databaseStatistics()``.
+  public func probeTextIndex(_ query: String) async throws -> TextIndexProbe? {
+    guard let session, let database = session.backend?.database else { return nil }
+    let clock = ContinuousClock()
+    var matches: [TextIndexMatch] = []
+    let duration = try await clock.measure {
+      matches = try await database.documents(matchingText: query, serverID: session.serverID)
+    }
+    return TextIndexProbe(
+      matches: matches, duration: duration, bytes: try await database.textIndexBytes(),
+      awaiting: try await database.countTextsAwaitingIndex())
+  }
+
   /// Debug: the newest recorded sync steps, every server and the background
   /// tasks. `nil` before login, like ``databaseStatistics()``.
   public func syncRuns() async throws -> [SyncRunEntry]? {
@@ -1359,4 +1373,14 @@ public enum OfflineAvailability: Sendable, Equatable {
   /// Kept on the device, on its own or by a kept saved view, whether or not
   /// its file has arrived yet.
   case kept
+}
+
+/// Debug: one query against the full-text index.
+public struct TextIndexProbe: Sendable {
+  public let matches: [TextIndexMatch]
+  public let duration: Duration
+  /// What the index takes, every server's.
+  public let bytes: Int64
+  /// Stored texts not indexed yet, every server's.
+  public let awaiting: Int
 }
