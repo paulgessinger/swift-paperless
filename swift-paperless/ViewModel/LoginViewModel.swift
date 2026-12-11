@@ -626,7 +626,7 @@ class LoginViewModel {
   }
 
   func validateCredentials(auth: WebAuthenticationSession? = nil, provider: OIDCProvider? = nil)
-    async -> StoredConnection?
+    async -> ValidatedLogin?
   {
     let fullUrl = fullUrl
     Logger.shared.info("Validating credentials against url: \(fullUrl)")
@@ -807,24 +807,12 @@ class LoginViewModel {
       // Seeds the new server's repository, so its first activation needs no probe.
       knownVersions: repository.versions,
       authMethod: credentialMode.authMethod)
-    if let token = connection.token {
-      Logger.api.info("Have token for connection, storing")
-      do throws(Keychain.KeychainError) {
-        try stored.setToken(token)
-      } catch {
-        Logger.shared.error(
-          "Error during login with url (failed to store token in keychain: \(error)")
-        credentialState = .error(.init(other: error))
-        return nil
-      }
-    } else {
-      Logger.api.info("No token for connection, leaving nil")
-    }
-
+    // Nothing is stored here: the caller checks who signed in before the
+    // keychain is written (`ConnectionManager.login` / `reauthenticate`).
     Logger.api.info("Credentials are valid")
 
     credentialState = .valid
 
-    return stored
+    return ValidatedLogin(stored: stored, token: connection.token)
   }
 }

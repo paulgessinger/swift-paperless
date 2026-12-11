@@ -301,7 +301,7 @@ private struct CreateShareLinkView: View {
         user: User(id: 1, isSuperUser: true, username: "admin")
       )
 
-      try connectionManager.login(connection)
+      try connectionManager.login(ValidatedLogin(stored: connection, token: nil))
     } catch {
       print("Error: \(error)")
     }
