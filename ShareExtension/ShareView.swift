@@ -150,7 +150,7 @@ struct ShareView: View {
                 .environment(store)
                 .environmentObject(errorController)
                 .environment(connectionManager)
-                .accentColor(Color(.accent))
+                .serverThemeTint(store.settings.themeColor, fallback: Color(.accent))
               } else {
                 ProgressView()
               }

@@ -29,6 +29,7 @@ struct ApiUISettingsSettings: Codable, Sendable {
   var permissions: ApiUISettingsPermissions?
   var saved_views: ApiUISettingsSavedViews?
   var app_title: String?
+  var theme: ApiUISettingsTheme?
 }
 
 extension ApiUISettingsSettings {
@@ -37,7 +38,8 @@ extension ApiUISettingsSettings {
       documentEditing: document_editing?.domain ?? UISettingsDocumentEditing(),
       permissions: permissions?.domain ?? UISettingsPermissions(),
       savedViews: saved_views?.domain ?? UISettingsSavedViews(),
-      appTitle: app_title
+      appTitle: app_title,
+      themeColor: theme?.normalizedColor
     )
   }
 
@@ -46,6 +48,26 @@ extension ApiUISettingsSettings {
     permissions = ApiUISettingsPermissions(from: domain.permissions)
     saved_views = ApiUISettingsSavedViews(from: domain.savedViews)
     app_title = domain.appTitle
+    // The app never edits the theme: leaving it out of the POST body keeps the
+    // server's value through `postBody(mergingInto:encoder:)`.
+    theme = nil
+  }
+}
+
+/// `settings.theme` as the web UI stores it. `color` is `""` for the default
+/// color, otherwise a `#rrggbb` string from the color picker.
+struct ApiUISettingsTheme: Codable, Sendable {
+  var color: String?
+}
+
+extension ApiUISettingsTheme {
+  /// `color` as lowercase `#rrggbb`, or `nil` when it is empty or not a
+  /// six-digit hex color.
+  var normalizedColor: String? {
+    guard var value = color?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+    if value.hasPrefix("#") { value.removeFirst() }
+    guard value.count == 6, value.allSatisfy(\.isHexDigit) else { return nil }
+    return "#" + value.lowercased()
   }
 }
 
