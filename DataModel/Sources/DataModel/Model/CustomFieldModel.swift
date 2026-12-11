@@ -80,6 +80,7 @@ public enum CustomFieldDataType: RawRepresentable, Codable, Equatable, Hashable,
 // and the (future) storage layer. Stays Codable: wire, storage and domain
 // shapes coincide here.
 public struct CustomFieldSelectOption: Codable, Identifiable, Hashable, Sendable {
+  /// Assigned by the server, and empty for an option it doesn't know yet.
   public var id: String
   public var label: String
 
@@ -92,17 +93,62 @@ public struct CustomFieldSelectOption: Codable, Identifiable, Hashable, Sendable
 public struct CustomFieldExtraData: Sendable, Hashable {
   public var selectOptions: [CustomFieldSelectOption]
   public var defaultCurrency: String?
+  /// The server's `select_options` also held entries that aren't options with an
+  /// id, such as plain strings from before Paperless-ngx 2.13. `selectOptions`
+  /// leaves them out.
+  public var hasUnreadableSelectOptions: Bool
 
   public init(
     selectOptions: [CustomFieldSelectOption] = [],
-    defaultCurrency: String? = nil
+    defaultCurrency: String? = nil,
+    hasUnreadableSelectOptions: Bool = false
   ) {
     self.selectOptions = selectOptions
     self.defaultCurrency = defaultCurrency
+    self.hasUnreadableSelectOptions = hasUnreadableSelectOptions
   }
 }
 
-public struct CustomField: Identifiable, Model, Hashable, Named, Sendable {
+public protocol CustomFieldProtocol: Sendable {
+  var name: String { get set }
+  var dataType: CustomFieldDataType { get }
+  var extraData: CustomFieldExtraData { get set }
+}
+
+extension CustomFieldProtocol {
+  public static var maximumNameLength: Int { 128 }
+
+  /// Whether the app can save the definition. Saving a select field sends all of
+  /// its options, so it would delete the ones the app couldn't read.
+  public var isEditable: Bool {
+    !(dataType == .select && extraData.hasUnreadableSelectOptions)
+  }
+
+  /// Whether the server accepts the definition, apart from the name having to be
+  /// unique. The server skips the currency check on updates, so this is the only
+  /// one there.
+  public var isValid: Bool {
+    guard !name.trimmingCharacters(in: .whitespaces).isEmpty,
+      // The server counts code points.
+      name.unicodeScalars.count <= Self.maximumNameLength
+    else { return false }
+
+    switch dataType {
+    case .select:
+      return !extraData.selectOptions.isEmpty
+        && extraData.selectOptions.allSatisfy {
+          !$0.label.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    case .monetary:
+      guard let currency = extraData.defaultCurrency, !currency.isEmpty else { return true }
+      return currency.wholeMatch(of: /[A-Z]{3}/) != nil
+    default:
+      return true
+    }
+  }
+}
+
+public struct CustomField: CustomFieldProtocol, Identifiable, Model, Hashable, Named, Sendable {
   public typealias SelectOption = CustomFieldSelectOption
   public typealias ExtraData = CustomFieldExtraData
   public typealias DataType = CustomFieldDataType
@@ -125,5 +171,21 @@ public struct CustomField: Identifiable, Model, Hashable, Named, Sendable {
     self.dataType = dataType
     self.extraData = extraData
     self.documentCount = documentCount
+  }
+}
+
+public struct ProtoCustomField: CustomFieldProtocol, Hashable {
+  public var name: String
+  public var dataType: CustomFieldDataType
+  public var extraData: CustomFieldExtraData
+
+  public init(
+    name: String = "",
+    dataType: CustomFieldDataType = .string,
+    extraData: CustomFieldExtraData = CustomFieldExtraData()
+  ) {
+    self.name = name
+    self.dataType = dataType
+    self.extraData = extraData
   }
 }
