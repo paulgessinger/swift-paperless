@@ -173,4 +173,9 @@ public struct CustomFieldRawEntryList: Codable, Sendable, Equatable, Hashable,
 public struct CustomFieldRawEntry: Codable, Sendable, Equatable, Hashable {
   public var field: UInt
   public var value: CustomFieldRawValue
+
+  public init(field: UInt, value: CustomFieldRawValue) {
+    self.field = field
+    self.value = value
+  }
 }
