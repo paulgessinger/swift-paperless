@@ -1255,7 +1255,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   public func delete(tag: Tag) async throws {
     try await wrapped.delete(tag: tag)
     await commitCache("delete(tag:)", heal: .elements) { [database, serverID, id = tag.id] in
-      try await database.deleteElement(TagRecord.self, serverID: serverID, id: id)
+      try await database.deleteElement(.tag, id: id, serverID: serverID)
     }
   }
 
@@ -1279,7 +1279,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.delete(correspondent: correspondent)
     await commitCache("delete(correspondent:)", heal: .elements) {
       [database, serverID, id = correspondent.id] in
-      try await database.deleteElement(CorrespondentRecord.self, serverID: serverID, id: id)
+      try await database.deleteElement(.correspondent, id: id, serverID: serverID)
     }
   }
 
@@ -1303,7 +1303,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.delete(documentType: documentType)
     await commitCache("delete(documentType:)", heal: .elements) {
       [database, serverID, id = documentType.id] in
-      try await database.deleteElement(DocumentTypeRecord.self, serverID: serverID, id: id)
+      try await database.deleteElement(.documentType, id: id, serverID: serverID)
     }
   }
 
@@ -1327,7 +1327,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.delete(storagePath: storagePath)
     await commitCache("delete(storagePath:)", heal: .elements) {
       [database, serverID, id = storagePath.id] in
-      try await database.deleteElement(StoragePathRecord.self, serverID: serverID, id: id)
+      try await database.deleteElement(.storagePath, id: id, serverID: serverID)
     }
   }
 

@@ -1,1 +1,1 @@
-- A tag, correspondent, document type, storage path or custom field deleted on the server no longer lingers on documents as "Private"
+- A deleted tag, correspondent, document type, storage path or custom field no longer lingers on documents as "Private", whether it was deleted in the app or on the server

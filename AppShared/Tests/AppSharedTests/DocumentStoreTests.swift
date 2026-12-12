@@ -407,6 +407,21 @@ struct DocumentStoreTests {
     #expect(try await database.document(serverID: server, id: 1) == doc)
   }
 
+  @Test("Deleting a tag takes it off the cached documents without a sync")
+  func deleteTagStripsCachedDocuments() async throws {
+    let harness = try await StoreHarness.make(
+      tags: [tag(1), tag(2)], documents: [document(1, tags: [1, 2]), document(2, tags: [2])])
+    let repository = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+
+    try await repository.delete(tag: tag(1))
+
+    #expect(try await harness.database.document(serverID: harness.serverID, id: 1)?.tags == [2])
+    #expect(try await harness.database.document(serverID: harness.serverID, id: 2)?.tags == [2])
+    #expect(
+      try await harness.database.element(TagRecord.self, serverID: harness.serverID, id: 1) == nil)
+  }
+
   // MARK: - Tag hierarchy
 
   @Test("tagAncestors walks the parent chain, nearest first, and stops at a cycle")
