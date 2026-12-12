@@ -177,6 +177,37 @@ extension Endpoint {
     )
   }
 
+  /// A page of the documents modified after `instant`, oldest change first,
+  /// full shape.
+  ///
+  /// `modified__gt` carries the bound, one second early: the server compares
+  /// instants, and the overlap covers a `modified` whose fraction of a second
+  /// the formatted bound drops. `modified__date__gt` is a guard for a server
+  /// that ignores `modified__gt`. The server compares that one as a calendar
+  /// date in its own time zone, so it is the GMT date two days before the
+  /// instant, which is earlier than the instant's date in every time zone.
+  public static func documents(
+    page: UInt, modifiedAfter instant: Date, pageSize: UInt = Self.defaultDocumentPageSize
+  ) -> Endpoint {
+    let endpoint = documents(page: page, pageSize: pageSize)
+    // Both formatters write GMT, the default of `ISO8601DateFormatter`.
+    let timestamp = ISO8601DateFormatter()
+    timestamp.formatOptions = [.withInternetDateTime]
+    let day = ISO8601DateFormatter()
+    day.formatOptions = [.withFullDate]
+    return Endpoint(
+      path: endpoint.path,
+      queryItems: endpoint.queryItems + [
+        .init(name: "modified__gt", value: timestamp.string(from: instant.addingTimeInterval(-1))),
+        .init(
+          name: "modified__date__gt",
+          value: day.string(from: instant.addingTimeInterval(-2 * 86400))),
+        // `id` breaks ties between equal timestamps, so paging neither drops
+        // nor repeats a row.
+        .init(name: "ordering", value: "modified,id"),
+      ])
+  }
+
   /// One page holding the documents with the given ids, full shape. Needs
   /// ``BackendFeature/documentIDFilter``.
   public static func documents(ids: [UInt]) -> Endpoint {

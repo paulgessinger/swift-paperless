@@ -271,9 +271,10 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// the cache holds the whole library's metadata without re-opening a list.
   ///
   /// Detection is by `modified`, so it only sees what the server timestamps.
-  /// Servers older than paperless-ngx#13170 don't bump `modified` on a version
-  /// add/delete/label change; on those the delta stays blind to version-only
-  /// edits, and the list fill or detail write-through corrects them instead.
+  /// Pre-releases of paperless-ngx 3.0.0 from before paperless-ngx#13170 don't
+  /// bump `modified` on a version add/delete/label change; on those the delta
+  /// stays blind to version-only edits, and the list fill or detail
+  /// write-through corrects them instead. 2.x has no versions.
   func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws
 
   /// Bring what is kept offline up to date: sync every kept saved view
@@ -1482,6 +1483,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try wrapped.documents(filter: filter)
   }
 
+  public func documents(modifiedAfter instant: Date) throws -> Wrapped.Documents {
+    try wrapped.documents(modifiedAfter: instant)
+  }
+
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await wrapped.documentIDs(filter: filter)
   }
@@ -1533,13 +1538,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // `.entireLibrary` a run of documents sharing one `modified` (one bulk
     // server-side UPDATE) could exhaust it without moving the cursor at all.
     //
-    // The server bound is date-granular and exclusive, and `FilterState` widens
-    // an inclusive start by a day, so a pass re-fetches from the watermark's day.
-    var filter = FilterState.empty
-    filter.sortField = .modified
-    filter.sortOrder = .ascending
-    filter.date.modified = .between(start: watermark, end: nil)
-    let source = try wrapped.documents(filter: filter)
+    // The source may start before the watermark; the cursor check below drops
+    // those rows.
+    let source = try wrapped.documents(modifiedAfter: watermark)
     // Before the first request (the source pages lazily): a document deleted
     // while the delta pages is left out rather than written back.
     let deletions = database.documentDeletionMark()
