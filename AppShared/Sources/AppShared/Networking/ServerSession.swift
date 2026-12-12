@@ -610,7 +610,8 @@ public final class ServerSession {
       }
     }
 
-    // Deletes first (correctness), then the changed-metadata delta (freshness),
+    // The id-set sweep first (deletes: correctness), then the changed-metadata
+    // delta (freshness),
     // then what is kept offline, then the saved-view membership
     // sweep (so newly-matched docs — now landed at detail by the delta — appear
     // in every offline list). The membership sweep is a no-op unless *Entire
@@ -620,7 +621,11 @@ public final class ServerSession {
     // reaches any more, after the membership sweep has rewritten the ones that
     // stay.
     await NetworkTransfer.$category.withValue(.reconcile) {
-      await sweep(.deletions) { try await backend.reconcileDocumentDeletions() }
+      await sweep(.deletions) {
+        try await backend.reconcileDocumentIDs { [weak self] in
+          self?.report($0 ?? SyncActivity(stage: .reconcile), for: .reconcile)
+        }
+      }
       await sweep(.changes) {
         try await backend.reconcileDocumentChanges { [weak self] in
           // The delta finishing doesn't end the reconcile — the membership

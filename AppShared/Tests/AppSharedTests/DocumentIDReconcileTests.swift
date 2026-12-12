@@ -1,0 +1,96 @@
+import DataModel
+import Foundation
+import Networking
+import Persistence
+import Testing
+
+@testable import AppShared
+
+@MainActor
+@Suite
+struct DocumentIDReconcileTests {
+  private static let watermark = Date(timeIntervalSince1970: 1000)
+
+  /// A document the delta leaves alone: its `modified` is below the watermark.
+  private static func old(_ id: UInt) -> Document {
+    var result = document(id)
+    result.modified = Date(timeIntervalSince1970: 500)
+    return result
+  }
+
+  /// A harness whose server and cache both hold `ids`, with the watermark
+  /// above them. `seeded` runs the one-time seed to its end.
+  private static func harness(ids: [UInt], seeded: Bool) async throws -> StoreHarness {
+    let harness = try await StoreHarness.make(documents: seeded ? [] : ids.map(old))
+    for id in ids {
+      _ = try await harness.transient.update(document: old(id))
+    }
+    if seeded {
+      let stored = StoredConnection(
+        id: harness.serverID, url: URL(string: "https://paperless.example.com/api/")!,
+        extraHeaders: [], user: StoreHarness.user)
+      await harness.session.sync(stored: stored, phases: [.seed])
+    }
+    try await harness.database.setDeltaWatermark(watermark, serverID: harness.serverID)
+    return harness
+  }
+
+  private static func cachedIDs(_ harness: StoreHarness) async throws -> Set<UInt> {
+    try await harness.database.allDocumentIDs(serverID: harness.serverID)
+  }
+
+  @Test("A listed document without a row is fetched, though the delta cannot see it")
+  func fetchesUnknownDocuments() async throws {
+    let harness = try await Self.harness(ids: [1, 2], seeded: true)
+    #expect(try await Self.cachedIDs(harness) == [1, 2])
+    // As after a restore from the trash: listed again, `modified` unchanged.
+    _ = try await harness.transient.update(document: Self.old(3))
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == [1, 2, 3])
+  }
+
+  @Test("Nothing is fetched while the seed is incomplete")
+  func skipsFetchBeforeSeed() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: false)
+    _ = try await harness.transient.update(document: Self.old(2))
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == [1])
+  }
+
+  @Test("A cached document the server no longer lists is dropped", arguments: [true, false])
+  func dropsDeletedDocuments(seeded: Bool) async throws {
+    let harness = try await Self.harness(ids: [1, 2], seeded: seeded)
+    try await harness.transient.delete(document: Self.old(2))
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == [1])
+  }
+
+  @Test("A document deleted between the id list and the fetch does not fail the sweep")
+  func toleratesDeletionDuringFetch() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true)
+    _ = try await harness.transient.update(document: Self.old(2))
+    _ = try await harness.transient.update(document: Self.old(3))
+    // The id list is read from a snapshot taken before its first request, so
+    // deleting during that request leaves 2 listed and gone when fetched.
+    let transient = harness.transient
+    transient.onRequest = { name in
+      guard name == "fetch" else { return }
+      try? await transient.delete(document: Self.old(2))
+    }
+
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+    try await backend.reconcileDocumentIDs()
+
+    #expect(try await Self.cachedIDs(harness) == [1, 3])
+  }
+}
