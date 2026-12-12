@@ -354,6 +354,12 @@ struct DocumentList: View {
                 .equatable()
             }
           }
+          .safeAreaInset(edge: .top, spacing: 0) {
+            // No matches among the stored documents, with the server unreachable.
+            if let localAnswer = viewModel.localAnswer {
+              LocalAnswerBanner(status: localAnswer, retry: retry)
+            }
+          }
           .refreshable {
             await Task {
               await refresh()
@@ -365,7 +371,9 @@ struct DocumentList: View {
           // the query matched no documents.
           DocumentsUnavailableView(
             title: failureTitle(incomplete: false),
-            message: viewModel.fillErrorDescription,
+            message: viewModel.needsServer
+              ? String(localized: .app(.documentListNeedsServer))
+              : viewModel.fillErrorDescription,
             retry: retry
           )
           .refreshable {
@@ -436,6 +444,10 @@ struct DocumentList: View {
                   retry: retry
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
+              }
+              if let localAnswer = viewModel.localAnswer {
+                LocalAnswerBanner(status: localAnswer, retry: retry)
+                  .transition(.move(edge: .top).combined(with: .opacity))
               }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -618,6 +630,62 @@ private struct DocumentsUnavailableView: View {
 /// Pinned over the list, so it keeps one height whatever the error says: only
 /// the error's headline shows, and tapping it opens the full text in the same
 /// alert an error toast's details open.
+/// Says the rows come from the documents stored on the device: while the
+/// server's answer is still loading, or because the server can't be reached.
+private struct LocalAnswerBanner: View {
+  var status: LocalAnswerStatus
+  var retry: () -> Void
+
+  private var title: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdating)
+    case .offline: .app(.documentListLocalOffline)
+    }
+  }
+
+  private var detail: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdatingDetail)
+    case .offline: .app(.documentListLocalOfflineDetail)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      switch status {
+      case .updating:
+        ProgressView()
+      case .offline:
+        Image(systemName: "wifi.slash")
+          .foregroundStyle(.secondary)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.subheadline)
+          .fontWeight(.semibold)
+        Text(detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+      if status == .offline {
+        Button(String(localized: .app(.documentListRetry)), action: retry)
+          .buttonStyle(.bordered)
+          .controlSize(.small)
+      }
+    }
+    .padding(12)
+    // Rows scroll under the inset.
+    .backport.glassEffect(
+      .regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+      orFill: .regularMaterial
+    )
+    .accessibilityElement(children: .contain)
+    .padding(.horizontal)
+    .padding(.vertical, 6)
+  }
+}
+
 private struct IncompleteDocumentsBanner: View {
   var title: String
   var error: (any DisplayableError)?
