@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.14"
-# dependencies = [
-#     "aiohttp",
-#     "typer",
-# ]
-# ///
 """
 A simple reverse proxy that adds a configurable delay to requests.
 Useful for testing slow network conditions or rate limiting behavior.
 
-Run with: uv run scripts/delayed_proxy.py [OPTIONS]
+Run with: uv run --project scripts scripts/delayed_proxy.py [OPTIONS]
 """
 
 import asyncio

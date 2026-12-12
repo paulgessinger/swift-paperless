@@ -20,10 +20,7 @@ from rich.console import Console
 from swpngx.capture import load_capture_config
 from swpngx.frame import normalize_output_locale
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 
 app = typer.Typer(no_args_is_help=True, help="Promo-style screenshots and videos")
 console = Console()

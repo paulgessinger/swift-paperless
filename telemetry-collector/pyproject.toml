@@ -3,7 +3,7 @@ name = "telemetry-collector"
 version = "0.1.0"
 description = "Counter-only telemetry collector for Swift Paperless"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",

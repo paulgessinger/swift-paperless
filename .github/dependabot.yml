@@ -35,6 +35,7 @@ updates:
     commit-message:
       prefix: "build"
 
+  # Every Python tool outside telemetry-collector, including the docs build.
   - package-ecosystem: "uv"
     directory: "/scripts"
     schedule:
@@ -43,6 +44,28 @@ updates:
       scripts:
         patterns:
           - "*"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+
+  - package-ecosystem: "uv"
+    directory: "/telemetry-collector"
+    schedule:
+      interval: "monthly"
+    groups:
+      telemetry-collector:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+
+  - package-ecosystem: "docker"
+    directory: "/telemetry-collector"
+    schedule:
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:

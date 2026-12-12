@@ -1,6 +1,7 @@
 """Pixel-based text wrapping with hyphenation support."""
 
 import re
+from collections import deque
 from dataclasses import dataclass
 from typing import Optional
 
@@ -229,14 +230,17 @@ def wrap_text_pixel(
     # Get hyphenation dictionary if enabled
     pyphen_dict = get_pyphen_dict(locale) if config.hyphenate else None
 
-    words = text.split()
+    # The remainder of a hyphenated word goes back to the front, so it is
+    # wrapped (and hyphenated again if needed) like any other word.
+    pending = deque(text.split())
     lines: list[WrappedLine] = []
     current_line_words: list[str] = []
     current_line_width: float = 0.0
 
     space_width = measure_text(font, " ")
 
-    for word in words:
+    while pending:
+        word = pending.popleft()
         word_width = measure_text(font, word)
 
         # Calculate width if we add this word to current line
@@ -274,9 +278,9 @@ def wrap_text_pixel(
                         ends_with_hyphen=True,
                     )
                 )
-                # Start new line with remaining part
-                current_line_words = [remaining]
-                current_line_width = measure_text(font, remaining)
+                current_line_words = []
+                current_line_width = 0.0
+                pending.appendleft(remaining)
             else:
                 # No hyphenation possible - finish current line and start new one
                 if current_line_words:

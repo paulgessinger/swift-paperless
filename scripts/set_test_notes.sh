@@ -28,7 +28,7 @@ set -euo pipefail
 ASC_APP="com.paulgessinger.swift-paperless"
 VERSION_XCCONFIG="Config/Shared/Version.xcconfig"
 TEST_NOTES_HEADER="scripts/testflight_test_notes_header.txt"
-CHANGELOG="scripts/changelog.py"
+changelog() { uv run --quiet --project scripts scripts/changelog.py "$@"; }
 LOCALE="en-US"
 
 build="${1:-}"
@@ -64,10 +64,10 @@ if [ -n "$notes_file" ]; then
   # Explicit body: still goes through `fit`, which strips emoji and trims to App
   # Store Connect's limit.
   notes="$(printf '%s\n\n%s' "$(cat "$TEST_NOTES_HEADER")" "$(cat "$notes_file")" \
-    | "$CHANGELOG" fit)"
+    | changelog fit)"
 else
   # Default: exactly what scripts/beta_ci.sh would have sent for this commit.
-  notes="$("$CHANGELOG" test-notes HEAD)"
+  notes="$(changelog test-notes HEAD)"
 fi
 
 app_id="$(asc apps list --bundle-id "$ASC_APP" --output json 2>/dev/null \

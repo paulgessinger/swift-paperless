@@ -7,6 +7,16 @@ on:
   pull_request:
     branches:
       - main
+    # The site is built from these; pushes to main always rebuild it.
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "README.md"
+      - "scripts/whats_new.py"
+      - "scripts/pyproject.toml"
+      - "scripts/uv.lock"
+      - "Justfile"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
 
-# /// script
-# dependencies = [
-#   "requests",
-#   "types-requests",
-#   "rich",
-#   "typer",
-# ]
-# ///
-
 import re
 import sys
 import requests
@@ -27,8 +18,9 @@ def extract_links(file_path: str, base_url: str | None) -> List[str]:
     pattern = r'URL\(string:\s*"([^"]+)"\)'
     base_urls = re.findall(pattern, content)
 
-    # Find all .appending(path: "...") calls
-    pattern = r'\.appending\(path:\s*"([^"]+)"\)'
+    # Find all .appending(path: "...") calls, including ones swift-format
+    # wraps after the opening parenthesis.
+    pattern = r'\.appending\(\s*path:\s*"([^"]+)"\s*\)'
     paths = re.findall(pattern, content)
 
     # Combine base URL with paths
@@ -70,7 +62,9 @@ script_dir = Path(__file__).parent.parent
 def main(
     base_url: str | None = None,
     links_file: Path = script_dir
-    / "swift-paperless"
+    / "AppShared"
+    / "Sources"
+    / "AppShared"
     / "Utilities"
     / "DocumentationLinks.swift",
 ):

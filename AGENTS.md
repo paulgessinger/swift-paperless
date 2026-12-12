@@ -19,6 +19,7 @@ The `Justfile` is the entry point; `just --list` shows every recipe.
 - `just build [os] [device]` - Build the app for the iOS Simulator. The defaults
   are at the `build` recipe in the `Justfile`.
 - `just test` - Run the unit tests of all host-testable packages.
+- `just test-tools` - Run the Python tooling tests with coverage.
 - `just lint` - Format Swift files with `swift-format` and fix whitespace and
   end-of-file newlines. The same checks run as pre-commit hooks
   (`.pre-commit-config.yaml`).
@@ -97,6 +98,18 @@ To tie a test to an issue, use the `.bug` trait:
 @Test("Engine starts", .bug("https://example.com/issues/67890", id: 67890))
 func engineStarts() async { … }
 ```
+
+### Python tooling
+
+Every Python tool outside `telemetry-collector/` (the `swpngx` package,
+`scripts/*.py`, `.ci/*.py`, `bump.py`, and the docs build) runs from the uv
+project in `scripts/`, so its dependencies are locked in `scripts/uv.lock`.
+Run tools with `uv run --project scripts …`, and add a new tool's dependencies
+to that project rather than to a PEP 723 header, which Dependabot cannot see.
+
+`just test-tools` runs their pytest suite in `scripts/tests/` with coverage.
+The tests are offline: stub GitHub, App Store Connect, Xcode, the simulator and
+the network.
 
 ## Localization
 

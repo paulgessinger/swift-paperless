@@ -53,10 +53,7 @@ def check_devices(
     devices_path = resolve_devices_path(frames_config, devices_config)
     screenshot_devices = load_screenshot_devices(devices_path)
 
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # pragma: no cover
-        import tomli as tomllib
+    import tomllib
 
     screenshots_data = tomllib.loads(
         screenshots_config.resolve().read_text(encoding="utf-8")
