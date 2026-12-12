@@ -107,21 +107,8 @@ extension Database {
       try await writer.read { db in
         var matching: Set<Int64>?
         for needle in needles {
-          let bounded = needles.count > 1 && Self.isDecimal(needle)
-          let terms = try String.fetchAll(
-            db, sql: "SELECT term FROM text_fts_vocab WHERE instr(term, ?) > 0",
-            arguments: [needle]
-          ).filter { !bounded || Self.hasBoundedMatch(of: needle, in: $0) }
-          // One query per term: a single MATCH of thousands of ORed terms
-          // takes far longer than the terms one by one.
-          let statement = try db.cachedStatement(
-            sql: "SELECT rowid FROM text_fts WHERE text_fts MATCH ?")
-          var rows = Set<Int64>()
-          for term in terms {
-            let phrase = "\"" + term.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-            let cursor = try Int64.fetchCursor(statement, arguments: [phrase])
-            while let row = try cursor.next() { rows.insert(row) }
-          }
+          let rows = try Self.textIndexRows(
+            db, containing: needle, bounded: needles.count > 1 && Self.isDecimal(needle))
           matching = matching.map { $0.intersection(rows) } ?? rows
           if matching?.isEmpty == true { return [] }
         }
@@ -165,6 +152,28 @@ extension Database {
   }
 
   // MARK: - Query bodies
+
+  /// The `text_fts` rowids of the texts with a term that contains `needle`;
+  /// with `bounded`, only at the term's start or after ASCII punctuation.
+  static func textIndexRows(
+    _ db: GRDB.Database, containing needle: String, bounded: Bool
+  ) throws -> Set<Int64> {
+    let terms = try String.fetchAll(
+      db, sql: "SELECT term FROM text_fts_vocab WHERE instr(term, ?) > 0",
+      arguments: [needle]
+    ).filter { !bounded || Self.hasBoundedMatch(of: needle, in: $0) }
+    // One query per term: a single MATCH of thousands of ORed terms
+    // takes far longer than the terms one by one.
+    let statement = try db.cachedStatement(
+      sql: "SELECT rowid FROM text_fts WHERE text_fts MATCH ?")
+    var rows = Set<Int64>()
+    for term in terms {
+      let phrase = "\"" + term.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+      let cursor = try Int64.fetchCursor(statement, arguments: [phrase])
+      while let row = try cursor.next() { rows.insert(row) }
+    }
+    return rows
+  }
 
   /// Index `text` as the text at `key`, replacing an entry with another
   /// checksum. The caller has written the `file` row.
