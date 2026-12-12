@@ -1,5 +1,7 @@
 #!/usr/bin/env -S uv run --script
 
+# Not in the scripts/ project: tantivy 0.26.0 doesn't build on its Python 3.15.
+# The pin is the server's tantivy version, so it moves only with the server.
 # /// script
 # requires-python = ">=3.12,<3.14"
 # dependencies = [
