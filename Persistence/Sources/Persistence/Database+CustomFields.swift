@@ -65,12 +65,15 @@ extension Database {
           WHERE json_extract(e.value, '$.field') = ?2)
         """,
       arguments: [serverID, field])
+    var rewritten: [UInt] = []
     for record in records {
       var changed = record
       change(&changed.payload.customFields)
       if changed != record {
-        try changed.update(db, columns: ["data"])
+        try changed.update(db)
+        rewritten.append(record.id)
       }
     }
+    try replaceDocumentAttributeRows(db, ids: rewritten, serverID: serverID)
   }
 }

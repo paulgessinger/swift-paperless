@@ -55,11 +55,12 @@ struct DatabaseSchemaTests {
       #expect(!docColumns.contains("projection_level"))
       #expect(!docColumns.contains("detail_fetched_at"))
       // `notes_count` / `current_version_id` are V9's promotions out of `data`,
-      // `modified` is V12's.
+      // `modified` is V12's, the rest V23's.
       #expect(
         docColumns == [
           "server_id", "id", "title", "asn", "data", "notes_count", "current_version_id",
-          "modified",
+          "modified", "correspondent", "document_type", "storage_path", "owner", "created",
+          "added", "page_count",
         ])
 
       // query_order no longer FK-references `document` (so it can hold skeletons);
@@ -477,6 +478,61 @@ struct DatabaseSchemaTests {
       record.authMethod = "sso"
       try record.update(db)
       #expect(try ConnectionRecord.fetchOne(db, key: server)?.authMethod == "sso")
+    }
+  }
+
+  @Test("v23 adds the document attribute columns, tables and indexes")
+  func v23PromotesDocumentAttributes() throws {
+    let database = try Database.inMemory()
+    try database.writer.read { db in
+      let columns = try db.columns(in: "document")
+      let types = [
+        "correspondent": "INTEGER", "document_type": "INTEGER", "storage_path": "INTEGER",
+        "owner": "INTEGER", "created": "REAL", "added": "REAL", "page_count": "INTEGER",
+      ]
+      for (name, type) in types {
+        let column = try #require(columns.first(where: { $0.name == name }))
+        // Added to an existing table, and absent for most documents.
+        #expect(!column.isNotNull)
+        #expect(column.type.uppercased() == type)
+      }
+      let documentIndexes = try db.indexes(on: "document").map(\.columns)
+      #expect(documentIndexes.contains(["server_id", "correspondent", "created"]))
+      #expect(documentIndexes.contains(["server_id", "document_type", "created"]))
+      #expect(documentIndexes.contains(["server_id", "storage_path", "created"]))
+      #expect(documentIndexes.contains(["server_id", "created"]))
+
+      #expect(
+        try db.columns(in: "document_tag").map(\.name) == ["server_id", "document_id", "tag_id"])
+      #expect(
+        try db.primaryKey("document_tag").columns == ["server_id", "document_id", "tag_id"])
+      #expect(try db.indexes(on: "document_tag").map(\.columns).contains(["server_id", "tag_id"]))
+
+      let fieldColumns = try db.columns(in: "document_custom_field")
+      #expect(fieldColumns.map(\.name) == ["server_id", "document_id", "field_id", "value"])
+      let value = try #require(fieldColumns.first(where: { $0.name == "value" }))
+      #expect(!value.isNotNull)
+      #expect(value.type.uppercased() == "ANY")
+      #expect(
+        try db.primaryKey("document_custom_field").columns
+          == ["server_id", "document_id", "field_id"])
+      #expect(
+        try db.indexes(on: "document_custom_field").map(\.columns)
+          .contains(["server_id", "field_id"]))
+
+      // Both follow their document, and through it the server.
+      for table in ["document_tag", "document_custom_field"] {
+        let foreignKey = try #require(try db.foreignKeys(on: table).first)
+        #expect(foreignKey.destinationTable == "document")
+        #expect(
+          foreignKey.mapping.map(\.origin) == ["server_id", "document_id"]
+            && foreignKey.mapping.map(\.destination) == ["server_id", "id"])
+        let sql = try #require(
+          try String.fetchOne(
+            db, sql: "SELECT sql FROM sqlite_master WHERE name = ?", arguments: [table]))
+        #expect(sql.contains("ON DELETE CASCADE"))
+        #expect(sql.contains("WITHOUT ROWID"))
+      }
     }
   }
 

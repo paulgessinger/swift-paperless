@@ -19,6 +19,7 @@ extension Database {
     let tables =
       V3_CreateElementCache.multiRowTables
       + V3_CreateElementCache.singletonTables
+      + V23_PromoteDocumentAttributes.tables
       + V4_CreateDocumentCache.tables
       + V5_CreateDocumentDetailCache.tables
       + V6_DropProjectionAndQueryOrderFK.tables

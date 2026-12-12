@@ -139,6 +139,10 @@ enum Migrations {
       try V22_AddServerAuthMethod.run(db)
     }
 
+    migrator.registerMigration("v23_promote_document_attributes") { db in
+      try V23_PromoteDocumentAttributes.run(db)
+    }
+
     return migrator
   }
 }

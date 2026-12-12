@@ -43,6 +43,7 @@ extension Database {
     for domain in domains {
       try DocumentRecord(serverId: serverID, domain: domain).upsert(db)
     }
+    try replaceDocumentAttributeRows(db, ids: domains.map(\.id), serverID: serverID)
     if try canViewNotes(db, serverID: serverID) {
       for domain in domains {
         guard let notes = domain.notes.notes else { continue }
@@ -50,6 +51,49 @@ extension Database {
       }
     }
     return try markMovedPlacements(db, ids: domains.map(\.id), serverID: serverID)
+  }
+
+  /// Rebuilds the `document_tag` and `document_custom_field` rows of `ids` from
+  /// the `data` their `document` rows hold now.
+  ///
+  /// Invariant: after a write transaction, both tables equal the `tags` and
+  /// `customFields` in `data`. It holds because each function that writes
+  /// `data` (`writeDocumentRows`, `rewriteCustomFields`) calls this in the same
+  /// transaction; deletes are covered by the tables' cascade. Four statements
+  /// however many rows, read from the stored JSON so the result is the one the
+  /// `V23` backfill gives.
+  static func replaceDocumentAttributeRows(
+    _ db: GRDB.Database, ids: [UInt], serverID: UUID
+  ) throws {
+    guard !ids.isEmpty else { return }
+    let arguments: StatementArguments = [
+      serverID, "[" + ids.map(String.init).joined(separator: ",") + "]",
+    ]
+    for table in ["document_tag", "document_custom_field"] {
+      try db.cachedStatement(
+        sql: """
+          DELETE FROM \(table)
+          WHERE server_id = ?1 AND document_id IN (SELECT value FROM json_each(?2))
+          """
+      ).execute(arguments: arguments)
+    }
+    try db.cachedStatement(
+      sql: """
+        INSERT OR IGNORE INTO document_tag (server_id, document_id, tag_id)
+        SELECT d.server_id, d.id, t.value
+        FROM document d, json_each(d.data, '$.tags') t
+        WHERE d.server_id = ?1 AND d.id IN (SELECT value FROM json_each(?2))
+        """
+    ).execute(arguments: arguments)
+    // Of repeated instances of a field the first is kept; the server allows one.
+    try db.cachedStatement(
+      sql: """
+        INSERT OR IGNORE INTO document_custom_field (server_id, document_id, field_id, value)
+        SELECT d.server_id, d.id, json_extract(e.value, '$.field'), json_extract(e.value, '$.value')
+        FROM document d, json_each(d.data, '$.customFields') e
+        WHERE d.server_id = ?1 AND d.id IN (SELECT value FROM json_each(?2))
+        """
+    ).execute(arguments: arguments)
   }
 
   /// Whether the cached permissions let the user view notes; `true` while none

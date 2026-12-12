@@ -103,6 +103,46 @@ public struct DocumentRecord:
     case payload = "data"
   }
 
+  /// Columns written from `payload` and never read back: `data` is what is
+  /// decoded. See `encode(to:)`.
+  private enum DerivedKeys: String, CodingKey {
+    case correspondent
+    case documentType = "document_type"
+    case storagePath = "storage_path"
+    case owner
+    case created
+    case added
+    case pageCount = "page_count"
+  }
+
+  /// Invariant: the derived columns of a row equal the same attributes in its
+  /// `data`. It holds because every insert and update of a row encodes the
+  /// record here, which writes both from the one `payload`. A write limited to
+  /// some columns (`update(_:columns:)`) skips them, so it must not be used to
+  /// change `data`. The tags and custom fields have tables instead:
+  /// `Database.replaceDocumentAttributeRows`.
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(serverId, forKey: .serverId)
+    try container.encode(id, forKey: .id)
+    try container.encode(title, forKey: .title)
+    try container.encodeIfPresent(asn, forKey: .asn)
+    try container.encode(notesCount, forKey: .notesCount)
+    try container.encode(currentVersionID, forKey: .currentVersionID)
+    try container.encodeIfPresent(modified, forKey: .modified)
+    try container.encode(payload, forKey: .payload)
+
+    var derived = encoder.container(keyedBy: DerivedKeys.self)
+    try derived.encodeIfPresent(payload.correspondent, forKey: .correspondent)
+    try derived.encodeIfPresent(payload.documentType, forKey: .documentType)
+    try derived.encodeIfPresent(payload.storagePath, forKey: .storagePath)
+    // Encodes as the user's id, or NULL without an owner.
+    try derived.encode(payload.owner, forKey: .owner)
+    try derived.encode(payload.created, forKey: .created)
+    try derived.encodeIfPresent(payload.added, forKey: .added)
+    try derived.encodeIfPresent(payload.pageCount, forKey: .pageCount)
+  }
+
   public static func databaseDateEncodingStrategy(for column: String)
     -> DatabaseDateEncodingStrategy
   {
