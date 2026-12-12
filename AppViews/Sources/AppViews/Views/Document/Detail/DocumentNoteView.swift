@@ -28,7 +28,7 @@ private struct CreateNoteView: View {
   private func saveNote() async {
     guard canSave else { return }
 
-    let note = ProtoDocument.Note(note: noteText)
+    let note = ProtoDocument.Note(note: noteText, format: .markdown)
     saving = true
 
     do {
@@ -131,7 +131,7 @@ private struct CreateNoteView: View {
   }
 }
 
-/// A note body rendered from its Markdown, as the web interface does.
+/// A Markdown note body, rendered close to how the web interface shows it.
 private struct MarkdownNoteText: View {
   let markdown: String
 
@@ -139,46 +139,40 @@ private struct MarkdownNoteText: View {
     self.markdown = markdown
   }
 
-  /// Markdown that renders to nothing, such as a lone link reference
-  /// definition, shows as typed so the note doesn't look empty.
-  private var rendersEmpty: Bool {
-    MarkdownContent(markdown).renderPlainText()
-      .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
-
   var body: some View {
-    if rendersEmpty {
-      Text(markdown)
-    } else {
-      Markdown(markdown)
-        // The web interface keeps single line breaks.
-        .markdownSoftBreakMode(.lineBreak)
-        .markdownImageProvider(NoteImagePlaceholder())
-        .markdownInlineImageProvider(NoteInlineImageSkipper())
-    }
+    Markdown(markdown)
+      // The web interface keeps single line breaks.
+      .markdownSoftBreakMode(.lineBreak)
+      .markdownImageProvider(NoteImagePlaceholder())
+      .markdownInlineImageProvider(NoteInlineImagePlaceholder())
   }
 }
 
-/// Shows a block image's file name instead of loading the image, so opening
-/// a note never fetches remote URLs.
+/// Shows a photo symbol and the image's file name instead of loading it, so
+/// opening a note never fetches remote URLs. The web interface doesn't load
+/// note images either.
 private struct NoteImagePlaceholder: ImageProvider {
   func makeImage(url: URL?) -> some View {
     Label {
-      Text(verbatim: url?.lastPathComponent ?? "")
+      Text(verbatim: Self.name(of: url))
     } icon: {
       Image(systemName: "photo")
     }
     .font(.callout)
     .foregroundStyle(.secondary)
   }
+
+  private static func name(of url: URL?) -> String {
+    guard let url else { return "" }
+    let file = url.lastPathComponent
+    return file.isEmpty || file == "/" ? url.host() ?? url.absoluteString : file
+  }
 }
 
-/// Leaves images inside a line of text out without loading them.
-private struct NoteInlineImageSkipper: InlineImageProvider {
-  struct NotLoaded: Error {}
-
+/// Shows a photo symbol for an image inside a line of text, without loading it.
+private struct NoteInlineImagePlaceholder: InlineImageProvider {
   func image(with url: URL, label: String) async throws -> Image {
-    throw NotLoaded()
+    Image(systemName: "photo")
   }
 }
 
@@ -269,11 +263,14 @@ public struct DocumentNoteView: View {
                     }
                   }
                   .font(.caption)
-                  if appSettings.showNotesRawText {
+                  switch (note.format, appSettings.showNotesRawText) {
+                  case (.markdown, false):
+                    MarkdownNoteText(note.note)
+                  case (.markdown, true):
                     Text(note.note)
                       .font(.callout.monospaced())
-                  } else {
-                    MarkdownNoteText(note.note)
+                  case (.plain, _):
+                    Text(note.note)
                   }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,13 +300,16 @@ public struct DocumentNoteView: View {
         }
 
         if canViewNotes {
-          ToolbarItem(placement: .topBarTrailing) {
-            Toggle(isOn: $appSettings.showNotesRawText) {
-              Label(
-                .documentMetadata(.notesShowRawText),
-                systemImage: "chevron.left.forwardslash.chevron.right")
+          // Plain notes look the same either way.
+          if notes.contains(where: { $0.format == .markdown }) {
+            ToolbarItem(placement: .topBarTrailing) {
+              Toggle(isOn: $appSettings.showNotesRawText) {
+                Label(
+                  .documentMetadata(.notesShowRawText),
+                  systemImage: "chevron.left.forwardslash.chevron.right")
+              }
+              .toggleStyle(.button)
             }
-            .toggleStyle(.button)
           }
 
           ToolbarItem(placement: .topBarTrailing) {

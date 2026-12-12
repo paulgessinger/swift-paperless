@@ -39,12 +39,24 @@ public struct DocumentNote: Identifiable, Equatable, Sendable, Hashable {
   public var note: String
   public var created: Date
   public var user: User?
+  public var format: Format
 
-  public init(id: UInt, note: String, created: Date, user: User? = nil) {
+  public init(
+    id: UInt, note: String, created: Date, user: User? = nil, format: Format = .plain
+  ) {
     self.id = id
     self.note = note
     self.created = created
     self.user = user
+    self.format = format
+  }
+
+  /// How the web interface displays a note. The client that creates a note
+  /// picks it, and the server stores it (paperless-ngx 3.5 and later). Notes
+  /// from before 3.5, and from servers that don't send it, are plain.
+  public enum Format: String, Codable, Sendable, Hashable {
+    case plain
+    case markdown
   }
 
   // Wire-symmetric leaf value type — round-tripped by ApiDocumentNote and
@@ -333,9 +345,11 @@ public struct ProtoDocument: DocumentProtocol, Equatable, Sendable {
   // Inline write-payload helper consumed by `createNote(documentId:note:)`.
   public struct Note: Sendable {
     public var note: String
+    public var format: DocumentNote.Format
 
-    public init(note: String) {
+    public init(note: String, format: DocumentNote.Format = .plain) {
       self.note = note
+      self.format = format
     }
   }
 }

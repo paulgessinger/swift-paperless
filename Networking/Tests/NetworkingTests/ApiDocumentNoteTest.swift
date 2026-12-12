@@ -44,4 +44,32 @@ struct ApiDocumentNoteTest {
     let note3 = try decoder.decode(ApiDocumentNote.self, from: Data(jsonWithUserNull.utf8)).domain
     #expect(note3.user == nil)
   }
+
+  @Test(
+    "Decodes the note format, as plain when missing or unknown",
+    arguments: [
+      (#", "format": "markdown""#, DocumentNote.Format.markdown),
+      (#", "format": "plain""#, .plain),
+      (#", "format": "html""#, .plain),
+      (#", "format": null"#, .plain),
+      ("", .plain),
+    ])
+  func decodeFormat(field: String, expected: DocumentNote.Format) throws {
+    let json = #"{"id": 1, "note": "n", "created": "2023-09-05T12:00:00Z""# + field + "}"
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+
+    let note = try decoder.decode(ApiDocumentNote.self, from: Data(json.utf8)).domain
+    #expect(note.format == expected)
+  }
+
+  @Test("Sends the note format when creating a note")
+  func encodeCreateFormat() throws {
+    let body = ApiDocumentNoteCreate(from: ProtoDocument.Note(note: "n", format: .markdown))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+
+    let json = String(decoding: try encoder.encode(body), as: UTF8.self)
+    #expect(json == #"{"format":"markdown","note":"n"}"#)
+  }
 }

@@ -26,6 +26,8 @@ public struct DocumentNoteRecord:
     public var note: String
     public var created: Date
     public var user: DocumentNote.User?
+    /// Absent in rows cached before the format was stored.
+    public var format: DocumentNote.Format?
   }
 
   enum CodingKeys: String, CodingKey {
@@ -48,13 +50,16 @@ extension DocumentNoteRecord {
     self.serverId = serverId
     self.documentId = documentId
     self.notes = notes.map {
-      NotePayload(id: $0.id, note: $0.note, created: $0.created, user: $0.user)
+      NotePayload(
+        id: $0.id, note: $0.note, created: $0.created, user: $0.user, format: $0.format)
     }
   }
 
   public var domain: [DocumentNote] {
     notes.map {
-      DocumentNote(id: $0.id, note: $0.note, created: $0.created, user: $0.user)
+      DocumentNote(
+        id: $0.id, note: $0.note, created: $0.created, user: $0.user,
+        format: $0.format ?? .plain)
     }
   }
 }
