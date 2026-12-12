@@ -42,6 +42,8 @@ extension Database {
     guard !domains.isEmpty else { return 0 }
     for domain in domains {
       try DocumentRecord(serverId: serverID, domain: domain).upsert(db)
+      try writeTags(db, domain.tags, documentID: domain.id, serverID: serverID)
+      try writeCustomFields(db, domain.customFields, documentID: domain.id, serverID: serverID)
     }
     if try canViewNotes(db, serverID: serverID) {
       for domain in domains {
@@ -50,6 +52,87 @@ extension Database {
       }
     }
     return try markMovedPlacements(db, ids: domains.map(\.id), serverID: serverID)
+  }
+
+  /// Replace a document's `document_tag` rows with `tags`, in their order.
+  private static func writeTags(
+    _ db: GRDB.Database, _ tags: [UInt], documentID: UInt, serverID: UUID
+  ) throws {
+    try db.execute(
+      sql: "DELETE FROM document_tag WHERE server_id = ? AND document_id = ?",
+      arguments: [serverID, documentID])
+    let insert = try db.cachedStatement(
+      sql: """
+        INSERT OR IGNORE INTO document_tag (server_id, document_id, tag_id, position)
+        VALUES (?, ?, ?, ?)
+        """)
+    for (position, tag) in tags.enumerated() {
+      try insert.execute(arguments: [serverID, documentID, tag, position])
+    }
+  }
+
+  /// Replace a document's `document_custom_field` rows with `entries`, in
+  /// their order.
+  private static func writeCustomFields(
+    _ db: GRDB.Database, _ entries: CustomFieldRawEntryList, documentID: UInt, serverID: UUID
+  ) throws {
+    try db.execute(
+      sql: "DELETE FROM document_custom_field WHERE server_id = ? AND document_id = ?",
+      arguments: [serverID, documentID])
+    let insert = try db.cachedStatement(
+      sql: """
+        INSERT INTO document_custom_field (server_id, document_id, position, field_id, value)
+        VALUES (?, ?, ?, ?, ?)
+        """)
+    for (position, entry) in entries.enumerated() {
+      let value = String(decoding: try ElementStorage.encoder.encode(entry.value), as: UTF8.self)
+      try insert.execute(arguments: [serverID, documentID, position, entry.field, value])
+    }
+  }
+
+  /// The documents `records` stand for, each with its tags and custom field
+  /// values, which two more queries read from their tables.
+  static func documents(_ db: GRDB.Database, from records: [DocumentRecord]) throws -> [Document] {
+    var tags: [UUID: [UInt: [UInt]]] = [:]
+    var fields: [UUID: [UInt: [CustomFieldRawEntry]]] = [:]
+    for (serverID, group) in Dictionary(grouping: records, by: \.serverId) {
+      let ids = "[" + group.map { String($0.id) }.joined(separator: ",") + "]"
+      let tagRows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT document_id, tag_id FROM document_tag
+          WHERE server_id = ? AND document_id IN (SELECT value FROM json_each(?))
+          ORDER BY document_id, position
+          """,
+        arguments: [serverID, ids])
+      for row in tagRows {
+        tags[serverID, default: [:]][row["document_id"], default: []].append(row["tag_id"])
+      }
+      let fieldRows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT document_id, field_id, value FROM document_custom_field
+          WHERE server_id = ? AND document_id IN (SELECT value FROM json_each(?))
+          ORDER BY document_id, position
+          """,
+        arguments: [serverID, ids])
+      for row in fieldRows {
+        let value = try ElementStorage.decoder.decode(
+          CustomFieldRawValue.self, from: Data((row["value"] as String).utf8))
+        fields[serverID, default: [:]][row["document_id"], default: []].append(
+          CustomFieldRawEntry(field: row["field_id"], value: value))
+      }
+    }
+    return records.map {
+      $0.domain(
+        tags: tags[$0.serverId]?[$0.id] ?? [],
+        customFields: CustomFieldRawEntryList(fields[$0.serverId]?[$0.id] ?? []))
+    }
+  }
+
+  /// The document `record` stands for, with its tags and custom field values.
+  static func document(_ db: GRDB.Database, from record: DocumentRecord?) throws -> Document? {
+    try record.flatMap { try documents(db, from: [$0]).first }
   }
 
   /// Whether the cached permissions let the user view notes; `true` while none
@@ -430,10 +513,12 @@ extension Database {
   private static func fetchDocument(
     _ db: GRDB.Database, serverID: UUID, id: UInt
   ) throws -> Document? {
-    try DocumentRecord
-      .filter(Column("server_id") == serverID && Column("id") == id)
-      .fetchOne(db)?
-      .domain
+    try document(
+      db,
+      from:
+        DocumentRecord
+        .filter(Column("server_id") == serverID && Column("id") == id)
+        .fetchOne(db))
   }
 
   /// A single cached document by archive serial number (resolves the ASN
@@ -447,10 +532,12 @@ extension Database {
   private static func fetchDocument(
     _ db: GRDB.Database, serverID: UUID, asn: UInt
   ) throws -> Document? {
-    try DocumentRecord
-      .filter(Column("server_id") == serverID && Column("asn") == asn)
-      .fetchOne(db)?
-      .domain
+    try document(
+      db,
+      from:
+        DocumentRecord
+        .filter(Column("server_id") == serverID && Column("asn") == asn)
+        .fetchOne(db))
   }
 
   /// A window of a cached query's ordered answer: the `query_order ⟕ document`
@@ -630,12 +717,12 @@ extension Database {
       queryKey == QueryKey.keptOffline.rawValue
       ? try Row.fetchAll(db, sql: keptOfflineWindowSQL, arguments: [serverID, limit, offset])
       : try Row.fetchAll(db, sql: queryWindowSQL, arguments: [serverID, queryKey, limit, offset])
-    return try rows.map { row in
-      if (row["id"] as UInt?) != nil {
-        return .loaded(try DocumentRecord(row: row).domain)
-      } else {
-        return .skeleton(id: row["remote_id"])
-      }
+    let records = try rows.map { row in
+      (row["id"] as UInt?) != nil ? try DocumentRecord(row: row) : nil
+    }
+    var loaded = try documents(db, from: records.compactMap { $0 }).makeIterator()
+    return zip(rows, records).map { row, record in
+      record == nil ? .skeleton(id: row["remote_id"]) : .loaded(loaded.next()!)
     }
   }
 

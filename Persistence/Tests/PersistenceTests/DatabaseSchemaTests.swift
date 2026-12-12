@@ -55,11 +55,12 @@ struct DatabaseSchemaTests {
       #expect(!docColumns.contains("projection_level"))
       #expect(!docColumns.contains("detail_fetched_at"))
       // `notes_count` / `current_version_id` are V9's promotions out of `data`,
-      // `modified` is V12's.
+      // `modified` is V12's, the filter columns are V24's.
       #expect(
         docColumns == [
           "server_id", "id", "title", "asn", "data", "notes_count", "current_version_id",
-          "modified",
+          "modified", "correspondent_id", "document_type_id", "storage_path_id", "owner_id",
+          "created", "added", "page_count",
         ])
 
       // query_order no longer FK-references `document` (so it can hold skeletons);

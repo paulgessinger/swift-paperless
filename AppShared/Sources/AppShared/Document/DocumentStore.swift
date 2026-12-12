@@ -1013,6 +1013,22 @@ extension DocumentStore {
     return try await backend.fillQuery(filter: filter, category: .list, onPage: nil)
   }
 
+  /// The first `limit` documents matching a list's filter, evaluated over
+  /// the cached rows without a request, and again as those rows change.
+  /// Reports the filter as unsupported without a caching backend.
+  public func observeLocalDocuments(
+    matching filter: FilterState, limit: Int
+  ) -> AsyncThrowingStream<LocalQueryResult<LocalDocuments>, Error> {
+    guard let backend = session?.backend else {
+      return AsyncThrowingStream {
+        $0.yield(.unsupported([]))
+        $0.finish()
+      }
+    }
+    return backend.database.observeLocalDocuments(
+      matching: filter, searchApi: repository.searchApi, serverID: backend.serverID, limit: limit)
+  }
+
   /// Re-sync a stale list's cached membership from the server's id list,
   /// hydrating what its first `window` rows are missing.
   ///

@@ -143,6 +143,10 @@ enum Migrations {
       try V23_CreateTextIndex.run(db)
     }
 
+    migrator.registerMigration("v24_promote_document_filter_columns") { db in
+      try V24_PromoteDocumentFilterColumns.run(db)
+    }
+
     return migrator
   }
 }
