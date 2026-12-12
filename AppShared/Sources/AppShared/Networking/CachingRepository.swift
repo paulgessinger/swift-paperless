@@ -1474,8 +1474,11 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public func documents(ids: [UInt]) async throws -> [Document] {
+    // Before the request: a document deleted in the app while it is in flight
+    // is left out of the write rather than brought back by the response.
+    let deletions = database.documentDeletionMark()
     let fetched = try await wrapped.documents(ids: ids)
-    try await database.upsertDocuments(fetched, serverID: serverID)
+    try await database.upsertDocuments(fetched, serverID: serverID, deletions: deletions)
     return fetched
   }
 

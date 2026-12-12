@@ -109,6 +109,24 @@ struct DocumentIDReconcileTests {
     #expect(try await Self.cachedIDs(harness) == [1])
   }
 
+  @Test("A document deleted in the app while its fetch is in flight stays deleted")
+  func keepsLocalDeletionDuringFetch() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true)
+    _ = try await harness.transient.update(document: Self.old(2))
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+    // The hook runs once the answer holds document 2, before it is returned.
+    harness.transient.onRequest = { name in
+      guard name == "documentsByID" else { return }
+      try? await backend.delete(document: Self.old(2))
+    }
+
+    try await backend.reconcileDocumentIDs()
+
+    #expect(try await Self.cachedIDs(harness) == [1])
+    #expect(try await harness.transient.document(id: 2) == nil)
+  }
+
   @Test("A document deleted between the id list and the fetch does not fail the sweep")
   func toleratesDeletionDuringFetch() async throws {
     let harness = try await Self.harness(ids: [1], seeded: true)

@@ -165,6 +165,14 @@ extension TransientRepository: Repository {
     documents[id]
   }
 
+  public func documents(ids: [UInt]) async throws -> [Document] {
+    let found = ids.compactMap { documents[$0] }
+    // After the read: a test stalling here holds an answer taken before
+    // whatever it does meanwhile.
+    await onRequest?("documentsByID")
+    return found
+  }
+
   public func document(asn: UInt) async throws -> Document? {
     documents.first(where: { $0.value.asn == asn })?.value
   }
