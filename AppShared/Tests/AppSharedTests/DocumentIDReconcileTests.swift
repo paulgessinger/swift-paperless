@@ -24,8 +24,10 @@ struct DocumentIDReconcileTests {
   }
 
   /// A harness whose server and cache both hold `ids`, with the watermark
-  /// above them. `seeded` runs the one-time seed to its end.
-  private static func harness(ids: [UInt], seeded: Bool) async throws -> StoreHarness {
+  /// above them unless `watermark` is `false`. `seeded` runs the one-time seed to its end.
+  private static func harness(
+    ids: [UInt], seeded: Bool, watermark: Bool = true
+  ) async throws -> StoreHarness {
     let harness = try await StoreHarness.make(documents: seeded ? [] : ids.map(old))
     for id in ids {
       _ = try await harness.transient.update(document: old(id))
@@ -36,7 +38,9 @@ struct DocumentIDReconcileTests {
         extraHeaders: [], user: StoreHarness.user)
       await harness.session.sync(stored: stored, phases: [.seed])
     }
-    try await harness.database.setDeltaWatermark(watermark, serverID: harness.serverID)
+    if watermark {
+      try await harness.database.setDeltaWatermark(Self.watermark, serverID: harness.serverID)
+    }
     return harness
   }
 
@@ -96,6 +100,55 @@ struct DocumentIDReconcileTests {
 
     #expect(await requests.names.isEmpty)
     #expect(try await Self.cachedIDs(harness).isEmpty)
+  }
+
+  @Test("Every listed document without a row is fetched, past one request's worth")
+  func fetchesMoreThanOneChunk() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true)
+    for id: UInt in 2...151 {
+      _ = try await harness.transient.update(document: Self.old(id))
+    }
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == Set(1...151))
+  }
+
+  @Test("A fetched document does not move the first delta's baseline past an older edit")
+  func baselinesBeforeFetching() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true, watermark: false)
+    var edited = Self.old(1)
+    edited.title = "edited"
+    edited.modified = Date(timeIntervalSince1970: 600)
+    _ = try await harness.transient.update(document: edited)
+    var newer = Self.old(2)
+    newer.modified = Date(timeIntervalSince1970: 700)
+    _ = try await harness.transient.update(document: newer)
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == [1, 2])
+    #expect(
+      try await harness.database.document(serverID: harness.serverID, id: 1)?.title == "edited")
+  }
+
+  @Test("A kept document without a row is left to the kept-offline sweep")
+  func leavesKeptDocumentsToKeptSweep() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true)
+    _ = try await harness.transient.update(document: Self.old(2))
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 2, kept: true)
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+
+    try await backend.reconcileDocumentIDs()
+    #expect(try await Self.cachedIDs(harness) == [1])
+
+    // The count is what makes the reconcile queue the document's files.
+    #expect(try await backend.reconcileKeptOffline(progress: nil) == 1)
+    #expect(try await Self.cachedIDs(harness) == [1, 2])
   }
 
   @Test("A cached document the server no longer lists is dropped", arguments: [true, false])

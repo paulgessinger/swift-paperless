@@ -275,7 +275,8 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// sweep is how deletes (and trashings) disappear locally.
   ///
   /// Every listed document without a row is fetched, uncapped and stopped only
-  /// by cancellation. These are the documents that became visible without a
+  /// by cancellation, except a kept one, which ``reconcileKeptOffline(progress:)``
+  /// fetches. These are the documents that became visible without a
   /// newer `modified`, which the delta cannot see: restored from the trash, or
   /// newly permitted to this user. Skipped until the one-time seed
   /// (``seedLibrary(progress:)``) has finished, because until then a missing
@@ -1544,10 +1545,17 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
 
     guard seeded else { return }
 
-    // Against the rows, not `localIDs`: a kept document without a row is
-    // fetched here too.
-    let unknown = serverIDs.subtracting(rowIDs).sorted()
+    // A kept document without a row is left to `reconcileKeptOffline`, which
+    // reports the fetch so the reconcile queues its files.
+    let keptWithoutRow = try await database.keptOfflineIDsMissingRows(serverID: serverID)
+    let unknown = serverIDs.subtracting(rowIDs).subtracting(keptWithoutRow).sorted()
     guard !unknown.isEmpty else { return }
+    // The delta baselines from the newest cached `modified`. Baselined after
+    // this fetch, a row fetched here could put the baseline above an edit to
+    // an older cached row, which the delta would then never apply.
+    if try await deltaWatermark() == nil {
+      _ = try await establishDeltaBaseline()
+    }
     Logger.sync.info(
       "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
     defer { progress?(nil) }
