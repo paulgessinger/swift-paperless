@@ -136,13 +136,15 @@ extension Database {
   ) -> AsyncThrowingStream<Document?, Error> {
     let observation =
       ValueObservation
-      .tracking { db -> DocumentRecord? in
-        try DocumentRecord
-          .filter(Column("server_id") == serverID && Column("id") == id)
-          .fetchOne(db)
+      .tracking { db -> Document? in
+        try Self.document(
+          db,
+          from:
+            DocumentRecord
+            .filter(Column("server_id") == serverID && Column("id") == id)
+            .fetchOne(db))
       }
       .removeDuplicates()
-      .map { record in record?.domain }
     return stream(observation)
   }
 
