@@ -123,6 +123,8 @@ func tag(_ id: UInt, parent: UInt? = nil, inbox: Bool = false) -> Tag {
 
 func document(_ id: UInt, tags: [UInt] = []) -> Document {
   Document(
-    id: id, title: "document \(id)", created: Date(timeIntervalSince1970: 1000), tags: tags,
+    id: id, title: "document \(id)",
+    // A day, as the server holds it: the cache stores nothing finer.
+    created: Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1000)), tags: tags,
     owner: .user(StoreHarness.user.id))
 }
