@@ -92,12 +92,41 @@ class DocumentListViewModel {
   var state: DocumentListState {
     DocumentListState(
       hasRows: !documents.isEmpty,
-      isFetching: isFetching || awaitingFill,
+      isFetching: isFetching || awaitingFill || isEvaluatingLocally,
       isFillTakenOver: isFollowingReplacement,
       totalCount: totalCount,
       isCacheComplete: isCacheComplete,
-      fillFailed: fillError != nil || replacementStoppedShort)
+      fillFailed: fillError != nil || replacementStoppedShort,
+      // No rows yet is not "no matches" while the evaluation runs.
+      localAnswer: isEvaluatingLocally ? .updating : localAnswer)
   }
+
+  /// The filter the list evaluates over the stored documents while it shows
+  /// that result instead of the server's. See ``showLocalAnswer(for:ifEmpty:)``.
+  private var localFilter: FilterState?
+
+  /// The local result was asked for and its first rows aren't in yet.
+  private var isEvaluatingLocally = false
+
+  /// The last fill couldn't reach the server, or the device is offline. Kept
+  /// across queries and while a retry runs, until the server answers.
+  private var isServerUnreachable = false
+
+  /// The user asked for a retry from the list, and it is still running.
+  private(set) var isRetrying = false
+
+  /// Set while the list shows the result from the stored documents. Stays
+  /// `offline` through retries: each one would otherwise change the banner
+  /// twice, the automatic ones included.
+  var localAnswer: LocalAnswerStatus? {
+    guard localFilter != nil else { return nil }
+    if isServerUnreachable { return .offline }
+    return isFetching || awaitingFill || isFollowingReplacement ? .updating : .offline
+  }
+
+  /// The filter on screen has a rule the device can't evaluate, so there is no
+  /// answer to show when the server can't be reached.
+  private(set) var needsServer = false
 
   /// A list the app keeps itself: served from the database, never filled.
   private var isLocalView: Bool { source.localView != nil }
@@ -134,6 +163,9 @@ class DocumentListViewModel {
   @ObservationIgnored private nonisolated(unsafe) var statusTask: Task<Void, Never>?
   @ObservationIgnored private nonisolated(unsafe) var completionTask: Task<Void, Never>?
   @ObservationIgnored private nonisolated(unsafe) var staleResyncTask: Task<Void, Never>?
+  @ObservationIgnored private nonisolated(unsafe) var localAnswerTask: Task<Void, Never>?
+  /// The server has answered the query on screen since the list switched to it.
+  @ObservationIgnored private var serverAnswered = false
   /// The observed query's order-stale flag and mark counter as last seen,
   /// `nil` until the status observation first reports for it.
   @ObservationIgnored private var lastOrderMark: (stale: Bool, generation: QueryOrderGeneration)?
@@ -145,6 +177,13 @@ class DocumentListViewModel {
   private let initialLimit = 250
   private let widenStep = 250
   private let fetchMargin = 25
+  /// How long the server gets before the list shows the answer from the stored
+  /// documents. Long enough that a normal request never shows one, so the list
+  /// doesn't swap one set of documents for another.
+  private let localAnswerDelay: Duration = .milliseconds(1500)
+  /// How long the previous filter's rows may stay while the device evaluates
+  /// the new one, before placeholders replace them.
+  private let localPlaceholderDelay: Duration = .milliseconds(300)
 
   @ObservationIgnored private var prefetchedIds: Set<UInt> = []
   private var imagePrefetcher: ImagePrefetcher
@@ -171,6 +210,7 @@ class DocumentListViewModel {
     documentTask?.cancel()
     statusTask?.cancel()
     completionTask?.cancel()
+    localAnswerTask?.cancel()
     fill?.cancel()
   }
 
@@ -298,7 +338,9 @@ class DocumentListViewModel {
     // The list already says the load failed, in place; a toast on top would
     // report the same thing twice.
     let state = state
-    if fillError != nil, state.content == .unavailable || state.isIncomplete {
+    if fillError != nil,
+      state.content == .unavailable || state.isIncomplete || localAnswer != nil
+    {
       return
     }
     surface(firstError, userInitiated: userInitiated, announcedOffline: announcedOffline)
@@ -315,6 +357,8 @@ class DocumentListViewModel {
   func retry() async {
     guard queryKey != nil, !isLocalView else { return }
     errorController.noteOfflineIfNeeded()
+    isRetrying = true
+    defer { isRetrying = false }
     do {
       try await runFill()
     } catch {
@@ -375,6 +419,7 @@ class DocumentListViewModel {
       totalCount = handle.totalCount
       fillError = nil
       awaitingFill = false
+      showServerAnswer(for: handle.queryKey)
       watchCompletion(of: handle, generation: generation)
     } catch {
       // Judged like the background paging in `watchCompletion`. A cancellation
@@ -388,6 +433,16 @@ class DocumentListViewModel {
       case .recordFailure:
         awaitingFill = false
         fillError = error
+        isServerUnreachable = Self.isUnreachable(error)
+        if let queryKey {
+          if isServerUnreachable {
+            await showLocalAnswer(for: queryKey, ifEmpty: false)
+          } else {
+            // The server answered, with an error: that is what the list shows.
+            localAnswerTask?.cancel()
+            showCachedAnswer(for: queryKey)
+          }
+        }
       case .followReplacement:
         awaitingFill = false
         // Set before the task starts, so no render pass sees an empty, idle list.
@@ -443,6 +498,7 @@ class DocumentListViewModel {
           Logger.shared.error("Document fill stopped before the end of the query: \(failure)")
         }
         fillError = failure
+        if let failure { isServerUnreachable = Self.isUnreachable(failure) }
       case .followReplacement:
         await followReplacement(of: handle.queryKey, generation: generation)
       }
@@ -469,9 +525,123 @@ class DocumentListViewModel {
     // Read the status here rather than trust the observation, which lands a
     // beat after the replacement's final write.
     if let status { isCacheComplete = status.isComplete }
+    if isCacheComplete { showServerAnswer(for: key) }
     if DocumentListFillTracking.replacementStoppedShort(isCacheComplete: isCacheComplete) {
       Logger.shared.error("The fill that took over the document list stopped short")
       replacementStoppedShort = true
+    }
+  }
+
+  // MARK: - Answer from the stored documents
+
+  private static func isUnreachable(_ error: any Error) -> Bool {
+    [.offline, .unreachable].contains(SyncFailureClass(error))
+  }
+
+  /// Show the local answer for `key` if the server stays silent: at once when
+  /// it is known to be unreachable, after ``localAnswerDelay`` otherwise.
+  private func scheduleLocalAnswer(for key: QueryKey) {
+    localAnswerTask?.cancel()
+    let isUnreachable = isServerUnreachable
+    localAnswerTask = Task { @MainActor [weak self, localAnswerDelay] in
+      if !isUnreachable { try? await Task.sleep(for: localAnswerDelay) }
+      guard !Task.isCancelled else { return }
+      await self?.showLocalAnswer(for: key, ifEmpty: !isUnreachable)
+    }
+  }
+
+  /// Go from one filter's local result to `filter`'s without leaving it, so
+  /// the rows and the banner change in place. A complete cached answer of the
+  /// server's still takes precedence.
+  private func replaceLocalAnswer(with filter: FilterState, for key: QueryKey) {
+    documentTask?.cancel()
+    localFilter = filter
+    isEvaluatingLocally = true
+    localAnswerTask?.cancel()
+    localAnswerTask = Task { @MainActor [weak self, store, localPlaceholderDelay] in
+      let cached = try? await store.queryStatus(queryKey: key)
+      guard !Task.isCancelled, let self, queryKey == key, localFilter != nil else { return }
+      if cached?.isComplete == true {
+        showCachedAnswer(for: key)
+        return
+      }
+      startLocalObservation(filter, for: key, limit: prefixLimit)
+      try? await Task.sleep(for: localPlaceholderDelay)
+      guard !Task.isCancelled, queryKey == key, isEvaluatingLocally else { return }
+      documents = []
+    }
+  }
+
+  /// Show the filter's result from the stored documents, unless the server
+  /// has answered (with documents or with an error), a complete answer of its
+  /// is cached, or the filter can't be evaluated on the device.
+  ///
+  /// - Parameter ifEmpty: Only while the list shows nothing. `false` once the
+  ///   fill has failed, where a truncated cached answer gives way too.
+  private func showLocalAnswer(for key: QueryKey, ifEmpty: Bool) async {
+    guard queryKey == key, localFilter == nil, !serverAnswered, let filter = source.filter,
+      fillError.map(Self.isUnreachable) ?? true
+    else { return }
+    let cached = try? await store.queryStatus(queryKey: key)
+    // The list moved on, or the server answered, while this ran.
+    guard queryKey == key, localFilter == nil, !serverAnswered, cached?.isComplete != true,
+      fillError.map(Self.isUnreachable) ?? true, !ifEmpty || documents.isEmpty
+    else { return }
+    Logger.shared.info("Showing the document list from the stored documents")
+    localFilter = filter
+    isEvaluatingLocally = true
+    startLocalObservation(filter, for: key, limit: prefixLimit)
+  }
+
+  /// The server answered `key`: go back to its rows if the local result is up.
+  private func showServerAnswer(for key: QueryKey) {
+    serverAnswered = true
+    isServerUnreachable = false
+    needsServer = false
+    localAnswerTask?.cancel()
+    showCachedAnswer(for: key)
+  }
+
+  /// Drive the list from `key`'s cached answer again if the local result is up.
+  private func showCachedAnswer(for key: QueryKey) {
+    guard localFilter != nil, queryKey == key else { return }
+    localFilter = nil
+    isEvaluatingLocally = false
+    startStatusObservation(key)
+    startDocumentObservation(key, limit: prefixLimit)
+  }
+
+  /// Drive the list from `filter` evaluated over the stored documents, in
+  /// place of `key`'s cached answer. A filter the device can't evaluate puts
+  /// the cached answer back.
+  private func startLocalObservation(_ filter: FilterState, for key: QueryKey, limit: Int) {
+    documentTask?.cancel()
+    documentTask = Task { @MainActor [weak self] in
+      guard let store = self?.store else { return }
+      do {
+        for try await result in store.observeLocalDocuments(matching: filter, limit: limit) {
+          guard let self else { break }
+          switch result {
+          case .answered(let local):
+            let docs = local.documents.map { DocumentEntry.loaded($0) }
+            documents = docs
+            isEvaluatingLocally = false
+            totalCount = UInt(local.totalCount)
+            settleInboxTagRemovals(in: docs)
+            prefetchThumbnails(for: docs)
+          case .unsupported:
+            guard queryKey == key, localFilter != nil else { return }
+            needsServer = true
+            showCachedAnswer(for: key)
+            return
+          }
+        }
+      } catch is CancellationError {
+      } catch {
+        Logger.shared.error("Local document observation terminated: \(error)")
+        // Without a local result the list is the cached answer and its failure.
+        self?.showCachedAnswer(for: key)
+      }
     }
   }
 
@@ -494,12 +664,16 @@ class DocumentListViewModel {
   // MARK: - Growing-prefix windowing (no network)
 
   func fetchMoreIfNeeded(currentIndex: Int) {
-    guard let key = queryKey else { return }
+    guard let queryKey else { return }
     // Only grow, and only when the prefix is actually full (more may exist).
     guard documents.count >= prefixLimit else { return }
     guard currentIndex + fetchMargin >= prefixLimit else { return }
     prefixLimit += widenStep
-    startDocumentObservation(key, limit: prefixLimit)
+    if let localFilter {
+      startLocalObservation(localFilter, for: queryKey, limit: prefixLimit)
+    } else {
+      startDocumentObservation(queryKey, limit: prefixLimit)
+    }
   }
 
   // MARK: - Observation
@@ -525,8 +699,23 @@ class DocumentListViewModel {
     lastOrderMark = nil
     staleResyncTask?.cancel()
     staleResyncTask = nil
+    let showedLocalAnswer = localFilter != nil
+    localFilter = nil
+    isEvaluatingLocally = false
+    needsServer = false
+    serverAnswered = false
+    if errorController.isOffline?() == true { isServerUnreachable = true }
     startStatusObservation(key)
+    // The server was slow or unreachable a moment ago: don't give it the delay
+    // again, which would take the banner down and bring it back.
+    if showedLocalAnswer, let filter = source.filter {
+      replaceLocalAnswer(with: filter, for: key)
+      return
+    }
     startDocumentObservation(key, limit: prefixLimit)
+    if !isLocalView {
+      scheduleLocalAnswer(for: key)
+    }
   }
 
   private func startDocumentObservation(_ key: QueryKey, limit: Int) {
@@ -572,7 +761,8 @@ class DocumentListViewModel {
       do {
         for try await status in store.observeQueryStatus(queryKey: key) {
           guard let self else { break }
-          totalCount = status.totalCount
+          // While the local result is up, the count on screen is its own.
+          if localFilter == nil { totalCount = status.totalCount }
           isCacheComplete = status.isComplete
           noteOrderStale(status, for: key)
         }
@@ -640,6 +830,13 @@ class DocumentListViewModel {
     statusTask = nil
     completionTask?.cancel()
     completionTask = nil
+    localAnswerTask?.cancel()
+    localAnswerTask = nil
+    localFilter = nil
+    isEvaluatingLocally = false
+    isServerUnreachable = false
+    needsServer = false
+    serverAnswered = false
     fill?.cancel()
     fill = nil
     queryKey = nil
