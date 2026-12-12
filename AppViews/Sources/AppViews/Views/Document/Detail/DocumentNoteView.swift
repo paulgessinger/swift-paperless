@@ -7,6 +7,7 @@
 
 import AppShared
 import DataModel
+import MarkdownUI
 import Networking
 import SwiftUI
 import os
@@ -130,69 +131,54 @@ private struct CreateNoteView: View {
   }
 }
 
-/// A note body laid out block by block from its Markdown.
+/// A note body rendered from its Markdown, as the web interface does.
 private struct MarkdownNoteText: View {
-  let blocks: [MarkdownBlock]
+  let markdown: String
 
   init(_ markdown: String) {
-    blocks = MarkdownBlock.parse(markdown)
+    self.markdown = markdown
+  }
+
+  /// Markdown that renders to nothing, such as a lone link reference
+  /// definition, shows as typed so the note doesn't look empty.
+  private var rendersEmpty: Bool {
+    MarkdownContent(markdown).renderPlainText()
+      .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(blocks.indices, id: \.self) { index in
-        blockView(blocks[index])
-      }
+    if rendersEmpty {
+      Text(markdown)
+    } else {
+      Markdown(markdown)
+        // The web interface keeps single line breaks.
+        .markdownSoftBreakMode(.lineBreak)
+        .markdownImageProvider(NoteImagePlaceholder())
+        .markdownInlineImageProvider(NoteInlineImageSkipper())
     }
   }
+}
 
-  @ViewBuilder
-  private func blockView(_ block: MarkdownBlock) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      if let marker = block.listMarker {
-        Group {
-          switch marker {
-          case .bullet: Text(verbatim: "•")
-          case .number(let number): Text(verbatim: "\(number).").monospacedDigit()
-          }
-        }
-        .foregroundStyle(.secondary)
-      }
-      content(block)
-        .frame(maxWidth: .infinity, alignment: .leading)
+/// Shows a block image's file name instead of loading the image, so opening
+/// a note never fetches remote URLs.
+private struct NoteImagePlaceholder: ImageProvider {
+  func makeImage(url: URL?) -> some View {
+    Label {
+      Text(verbatim: url?.lastPathComponent ?? "")
+    } icon: {
+      Image(systemName: "photo")
     }
-    // Paragraphs after the first in a list item line up with its text.
-    .padding(.leading, CGFloat(max(block.listDepth - 1, 0)) * 16)
-    .padding(.leading, block.listDepth > 0 && block.listMarker == nil ? 14 : 0)
-    .padding(.leading, block.isQuoted ? 12 : 0)
-    .overlay(alignment: .leading) {
-      if block.isQuoted {
-        RoundedRectangle(cornerRadius: 1.5)
-          .fill(.tertiary)
-          .frame(width: 3)
-      }
-    }
-    .foregroundStyle(block.isQuoted ? .secondary : .primary)
+    .font(.callout)
+    .foregroundStyle(.secondary)
   }
+}
 
-  @ViewBuilder
-  private func content(_ block: MarkdownBlock) -> some View {
-    switch block.kind {
-    case .paragraph:
-      Text(block.content)
-    case .heading(let level):
-      Text(block.content)
-        .font(level <= 1 ? .title2 : level == 2 ? .title3 : .headline)
-        .fontWeight(.semibold)
-    case .codeBlock:
-      Text(block.content)
-        .font(.callout.monospaced())
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6))
-    case .thematicBreak:
-      Divider()
-    }
+/// Leaves images inside a line of text out without loading them.
+private struct NoteInlineImageSkipper: InlineImageProvider {
+  struct NotLoaded: Error {}
+
+  func image(with url: URL, label: String) async throws -> Image {
+    throw NotLoaded()
   }
 }
 

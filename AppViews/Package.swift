@@ -24,6 +24,8 @@ let package = Package(
     .package(path: "../Networking"),
     .package(path: "../Persistence"),
     .package(url: "https://github.com/kean/Nuke", .upToNextMajor(from: "12.0.0")),
+    .package(
+      url: "https://github.com/gonzalezreal/swift-markdown-ui", .upToNextMajor(from: "2.3.1")),
     .package(url: "https://github.com/sunghyun-k/swiftui-toasts", .upToNextMajor(from: "1.1.0")),
     .package(
       url: "https://github.com/sunghyun-k/swiftui-window-overlay",
@@ -40,6 +42,7 @@ let package = Package(
         .product(name: "Persistence", package: "Persistence"),
         .product(name: "Nuke", package: "Nuke"),
         .product(name: "NukeUI", package: "Nuke"),
+        .product(name: "MarkdownUI", package: "swift-markdown-ui"),
         .product(name: "Toasts", package: "swiftui-toasts"),
         .product(name: "WindowOverlay", package: "swiftui-window-overlay"),
       ],
