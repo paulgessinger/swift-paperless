@@ -28,7 +28,7 @@ private struct CreateNoteView: View {
   private func saveNote() async {
     guard canSave else { return }
 
-    let note = ProtoDocument.Note(note: noteText, format: .markdown)
+    let note = ProtoDocument.Note(note: noteText, format: supportsMarkdown ? .markdown : .plain)
     saving = true
 
     do {
@@ -53,6 +53,12 @@ private struct CreateNoteView: View {
 
   @State private var mode = Mode.write
 
+  /// Older servers store every note as plain text, so the editor offers no
+  /// Markdown preview or hint there.
+  private var supportsMarkdown: Bool {
+    store.repository.supports(feature: .markdownNotes)
+  }
+
   private var canSave: Bool {
     !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving
   }
@@ -60,16 +66,18 @@ private struct CreateNoteView: View {
   public var body: some View {
     NavigationStack {
       Form {
-        Section {
-          Picker(selection: $mode) {
-            Text(.documentMetadata(.noteEditorWrite)).tag(Mode.write)
-            Text(.documentMetadata(.noteEditorPreview)).tag(Mode.preview)
-          } label: {
-            EmptyView()
+        if supportsMarkdown {
+          Section {
+            Picker(selection: $mode) {
+              Text(.documentMetadata(.noteEditorWrite)).tag(Mode.write)
+              Text(.documentMetadata(.noteEditorPreview)).tag(Mode.preview)
+            } label: {
+              EmptyView()
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
           }
-          .pickerStyle(.segmented)
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
         }
 
         Section {
@@ -98,7 +106,9 @@ private struct CreateNoteView: View {
             }
           }
         } footer: {
-          Text(.documentMetadata(.noteEditorMarkdownHint))
+          if supportsMarkdown {
+            Text(.documentMetadata(.noteEditorMarkdownHint))
+          }
         }
       }
 
@@ -172,7 +182,15 @@ private struct NoteImagePlaceholder: ImageProvider {
 /// Shows a photo symbol for an image inside a line of text, without loading it.
 private struct NoteInlineImagePlaceholder: InlineImageProvider {
   func image(with url: URL, label: String) async throws -> Image {
-    Image(systemName: "photo")
+    let symbol = Image(systemName: "photo")
+    guard !label.isEmpty else { return symbol }
+    // A symbol image takes no accessibility label, so VoiceOver would only
+    // say "photo". Drawing it into a labelled image keeps the alt text.
+    let size = CGSize(width: 20, height: 16)
+    return Image(size: size, label: Text(verbatim: label)) { context in
+      context.draw(symbol, in: CGRect(origin: .zero, size: size))
+    }
+    .renderingMode(.template)
   }
 }
 

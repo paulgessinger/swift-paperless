@@ -54,9 +54,11 @@ struct DocumentDetailCacheTests {
     #expect(try await database.notes(serverID: server, documentID: 42) == notes)
   }
 
-  @Test("notes cached without a format read as plain")
-  func notesWithoutFormat() throws {
-    let json = #"[{"id":1,"note":"Old","created":0}]"#
+  @Test(
+    "notes cached without a format, or with an unknown one, read as plain",
+    arguments: ["", #","format":"html""#])
+  func notesWithoutKnownFormat(field: String) throws {
+    let json = #"[{"id":1,"note":"Old","created":0"# + field + "}]"
     let payload = try ElementStorage.decoder.decode(
       [DocumentNoteRecord.NotePayload].self, from: Data(json.utf8))
     let notes = DocumentNoteRecord(serverId: UUID(), documentId: 1, notes: payload).domain
