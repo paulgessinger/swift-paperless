@@ -25,13 +25,12 @@ extension Database {
       try await writer.write { db in
         try CustomFieldRecord(serverId: serverID, domain: field).upsert(db)
         guard field.dataType == .select, !removed.isEmpty else { return }
-        try Self.rewriteCustomFields(db, field: field.id, serverID: serverID) { entries in
-          for index in entries.values.indices where entries.values[index].field == field.id {
-            if case .string(let option) = entries.values[index].value, removed.contains(option) {
-              entries.values[index].value = .none
-            }
-          }
-        }
+        try db.execute(
+          literal: """
+            UPDATE document_custom_field SET value = 'null'
+            WHERE server_id = \(serverID) AND field_id = \(field.id)
+              AND json_type(value) = 'text' AND value ->> '$' IN \(removed)
+            """)
       }
     }
   }
@@ -43,33 +42,9 @@ extension Database {
         try CustomFieldRecord
           .filter(Column("server_id") == serverID && Column("id") == id)
           .deleteAll(db)
-        try Self.rewriteCustomFields(db, field: id, serverID: serverID) { entries in
-          entries.values.removeAll { $0.field == id }
-        }
-      }
-    }
-  }
-
-  /// Rewrites the custom fields of the documents that have `field`, and nothing
-  /// else. `modified` stays the server's, so no list placement or watermark moves.
-  private static func rewriteCustomFields(
-    _ db: GRDB.Database, field: UInt, serverID: UUID,
-    _ change: (inout CustomFieldRawEntryList) -> Void
-  ) throws {
-    let records = try DocumentRecord.fetchAll(
-      db,
-      sql: """
-        SELECT * FROM document
-        WHERE server_id = ?1 AND EXISTS (
-          SELECT 1 FROM json_each(data, '$.customFields') e
-          WHERE json_extract(e.value, '$.field') = ?2)
-        """,
-      arguments: [serverID, field])
-    for record in records {
-      var changed = record
-      change(&changed.payload.customFields)
-      if changed != record {
-        try changed.update(db, columns: ["data"])
+        try db.execute(
+          sql: "DELETE FROM document_custom_field WHERE server_id = ? AND field_id = ?",
+          arguments: [serverID, id])
       }
     }
   }
