@@ -730,6 +730,15 @@ extension ApiRepository: Repository {
     return ApiPagedSource<ApiDocument, Document>(cursor: cursor, map: { $0.domain })
   }
 
+  public func documents(modifiedAfter instant: Date) throws
+    -> ApiPagedSource<ApiDocument, Document>
+  {
+    Logger.networking.notice("Getting document sequence modified after an instant")
+    let cursor = try PageCursor<ApiDocument>(
+      repository: self, initialURL: url(.documents(page: 1, modifiedAfter: instant)))
+    return ApiPagedSource<ApiDocument, Document>(cursor: cursor, map: { $0.domain })
+  }
+
   /// Cheap id-only projection (`fields=id`) in a few very large pages — the
   /// authoritative id set for the remote-delete reconcile.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {

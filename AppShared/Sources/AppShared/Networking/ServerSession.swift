@@ -613,8 +613,8 @@ public final class ServerSession {
     // Deletes first (correctness), then the changed-metadata delta (freshness),
     // then what is kept offline, then the saved-view membership
     // sweep (so newly-matched docs — now landed at detail by the delta — appear
-    // in every offline list). The delta and the membership sweep are no-ops
-    // unless *Entire library* is enabled.
+    // in every offline list). The membership sweep is a no-op unless *Entire
+    // library* is enabled; the others run in every mode.
     //
     // The query-key GC goes last, in both modes: it drops the lists nothing
     // reaches any more, after the membership sweep has rewritten the ones that
