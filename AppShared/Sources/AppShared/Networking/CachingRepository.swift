@@ -1535,7 +1535,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
 
     // The unfiltered list is the complete live id set for the server.
     let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
-    let removed = localIDs.subtracting(serverIDs)
+    let removed = try await confirmRemoved(localIDs.subtracting(serverIDs))
     if !removed.isEmpty {
       Logger.sync.info(
         "Reconcile: dropping \(removed.count, privacy: .public) remotely-deleted documents")
@@ -1578,6 +1578,25 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       start = end
     }
     return fetched
+  }
+
+  /// The `candidates` the server does not return when asked for them by id.
+  ///
+  /// The id list is paged by offset, so a document deleted on the server
+  /// between two pages shifts the later ones by one and leaves a live document
+  /// out of the list. Deleting on the list alone would take that document's
+  /// row and its keep-offline record. The answers are not written anywhere.
+  private func confirmRemoved(_ candidates: Set<UInt>) async throws -> Set<UInt> {
+    var removed = candidates
+    let ids = candidates.sorted()
+    var start = ids.startIndex
+    while start < ids.endIndex {
+      try Task.checkCancellation()
+      let end = min(start + 100, ids.endIndex)
+      removed.subtract(try await wrapped.documents(ids: Array(ids[start..<end])).map(\.id))
+      start = end
+    }
+    return removed
   }
 
   public func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws {

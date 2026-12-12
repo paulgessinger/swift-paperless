@@ -1,0 +1,1 @@
+- A document kept offline no longer loses that setting when another document is deleted on the server during a sync

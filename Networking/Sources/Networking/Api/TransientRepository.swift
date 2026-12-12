@@ -38,6 +38,11 @@ public class TransientRepository {
   /// request. Tests use it to stall or record the "network" traffic of a sync.
   public var onRequest: (@Sendable (String) async -> Void)?
 
+  /// When set, ``documentIDs(filter:)`` ignores the filter and pages the ids by
+  /// offset, one request per page against the documents of that moment, as the
+  /// API does.
+  public var documentIDPageSize: Int?
+
   /// Answers ``fetchContents(ids:)``; without it nothing is kept.
   public var onFetchContents: (@Sendable ([UInt]) async throws -> Set<UInt>)?
 
@@ -196,7 +201,17 @@ extension TransientRepository: Repository {
 
   // In-memory fixture: paging the full list is the cheap path here.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
-    try await pagedDocumentIDs(filter: filter)
+    guard let pageSize = documentIDPageSize else {
+      return try await pagedDocumentIDs(filter: filter)
+    }
+    var ids: [UInt] = []
+    while true {
+      await onRequest?("documentIDs")
+      let page = documents.keys.sorted().dropFirst(ids.count).prefix(pageSize)
+      ids.append(contentsOf: page)
+      if page.count < pageSize { break }
+    }
+    return ids
   }
 
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
