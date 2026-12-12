@@ -9,6 +9,11 @@ import Testing
 @MainActor
 @Suite
 struct DocumentIDReconcileTests {
+  private actor RequestLog {
+    private(set) var names: [String] = []
+    func record(_ name: String) { names.append(name) }
+  }
+
   private static let watermark = Date(timeIntervalSince1970: 1000)
 
   /// A document the delta leaves alone: its `modified` is below the watermark.
@@ -61,6 +66,36 @@ struct DocumentIDReconcileTests {
 
     #expect(result.isClean)
     #expect(try await Self.cachedIDs(harness) == [1])
+  }
+
+  @Test("An empty cache is swept once the seed has completed")
+  func sweepsEmptyCacheAfterSeed() async throws {
+    let harness = try await Self.harness(ids: [1], seeded: true)
+    try await harness.transient.delete(document: Self.old(1))
+    #expect(await harness.session.reconcileDocuments(force: true).isClean)
+    #expect(try await Self.cachedIDs(harness).isEmpty)
+    // Restored from the trash: listed again, `modified` unchanged.
+    try await harness.transient.restoreTrash(documents: [1])
+
+    let result = await harness.session.reconcileDocuments(force: true)
+
+    #expect(result.isClean)
+    #expect(try await Self.cachedIDs(harness) == [1])
+  }
+
+  @Test("An empty cache is not swept while the seed is incomplete")
+  func skipsEmptyCacheBeforeSeed() async throws {
+    let harness = try await Self.harness(ids: [], seeded: false)
+    _ = try await harness.transient.update(document: Self.old(1))
+    let requests = RequestLog()
+    harness.transient.onRequest = { name in await requests.record(name) }
+
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+    try await backend.reconcileDocumentIDs()
+
+    #expect(await requests.names.isEmpty)
+    #expect(try await Self.cachedIDs(harness).isEmpty)
   }
 
   @Test("A cached document the server no longer lists is dropped", arguments: [true, false])

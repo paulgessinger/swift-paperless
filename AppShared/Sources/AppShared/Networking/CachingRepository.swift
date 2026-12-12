@@ -1520,8 +1520,15 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // The kept documents too: one may have no row yet, and a kept document
     // deleted on the server must leave the membership by the same rule.
     let localIDs = rowIDs.union(try await database.keptOfflineIDs(serverID: serverID))
-    // Nothing cached yet → nothing to reconcile (skip the id fetch entirely).
-    guard !localIDs.isEmpty else { return }
+    // Until the seed has paged the default list to its end, a listed document
+    // without a row is one the seed has yet to fetch.
+    let seedKey = QueryKey(serverID: serverID, filter: .default)
+    let seeded =
+      try await database.queryFillCompletedAt(queryKey: seedKey, serverID: serverID) != nil
+    // Nothing cached and the seed still to run: nothing to reconcile. An empty
+    // cache after the seed is swept, since neither the seed nor the delta
+    // fetches a document listed from then on.
+    guard seeded || !localIDs.isEmpty else { return }
 
     // The unfiltered list is the complete live id set for the server.
     let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
@@ -1532,11 +1539,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       try await database.deleteDocuments(serverID: serverID, removedIDs: Array(removed))
     }
 
-    // Until the seed has paged the default list to its end, a listed document
-    // without a row is one the seed has yet to fetch.
-    let seedKey = QueryKey(serverID: serverID, filter: .default)
-    guard try await database.queryFillCompletedAt(queryKey: seedKey, serverID: serverID) != nil
-    else { return }
+    guard seeded else { return }
 
     // Against the rows, not `localIDs`: a kept document without a row is
     // fetched here too.
