@@ -1,0 +1,1 @@
+- When the server is slow or can't be reached, the document list shows filtered and sorted results from the documents stored on the device, marked as such, until the server answers

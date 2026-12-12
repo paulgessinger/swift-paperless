@@ -243,6 +243,7 @@ struct DocumentObservationTests {
     let partial = try await firstValue(
       from: database.observeQueryStatus(queryKey: key, serverID: server))
     #expect(partial.isComplete == false)
+    #expect(partial.isComplete(since: .distantPast) == false)
 
     // The stamp only counts once the order reaches the server's total.
     try await database.appendQueryPage(
@@ -255,6 +256,9 @@ struct DocumentObservationTests {
       try await database.markQueryFillComplete(queryKey: key, serverID: server)
     }
     #expect(complete.isComplete == true)
+    let filledAt = try #require(complete.filledAt)
+    #expect(complete.isComplete(since: filledAt))
+    #expect(complete.isComplete(since: filledAt.addingTimeInterval(1)) == false)
 
     // A new fill's page 1 truncates the order again, so the key must read as
     // incomplete until that fill also reaches the end.
