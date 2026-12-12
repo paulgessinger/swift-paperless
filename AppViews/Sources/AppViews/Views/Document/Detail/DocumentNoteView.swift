@@ -25,7 +25,7 @@ private struct CreateNoteView: View {
   @EnvironmentObject private var errorController: ErrorController
 
   private func saveNote() async {
-    guard !noteText.isEmpty else { return }
+    guard canSave else { return }
 
     let note = ProtoDocument.Note(note: noteText)
     saving = true
@@ -45,19 +45,67 @@ private struct CreateNoteView: View {
     }
   }
 
+  private enum Mode: Hashable {
+    case write
+    case preview
+  }
+
+  @State private var mode = Mode.write
+
+  private var canSave: Bool {
+    !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving
+  }
+
   public var body: some View {
     NavigationStack {
       Form {
-        TextField(
-          .documentMetadata(.notePlaceholder),
-          text: $noteText,
-          axis: .vertical
-        )
-        .focused($focused)
-
-        .onSubmit {
-          Task { await saveNote() }
+        Section {
+          Picker(selection: $mode) {
+            Text(.documentMetadata(.noteEditorWrite)).tag(Mode.write)
+            Text(.documentMetadata(.noteEditorPreview)).tag(Mode.preview)
+          } label: {
+            EmptyView()
+          }
+          .pickerStyle(.segmented)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
         }
+
+        Section {
+          // The field stays in the layout during preview so the box keeps
+          // its height when switching modes.
+          ZStack(alignment: .topLeading) {
+            // Return inserts a line break; the Save button saves.
+            TextField(
+              .documentMetadata(.notePlaceholder),
+              text: $noteText,
+              axis: .vertical
+            )
+            .lineLimit(8...)
+            .focused($focused)
+            .opacity(mode == .write ? 1 : 0)
+            .allowsHitTesting(mode == .write)
+            .accessibilityHidden(mode != .write)
+
+            if mode == .preview {
+              if noteText.isEmpty {
+                Text(.documentMetadata(.notePlaceholder))
+                  .foregroundStyle(.tertiary)
+              } else {
+                MarkdownNoteText(noteText)
+              }
+            }
+          }
+        } footer: {
+          Text(.documentMetadata(.noteEditorMarkdownHint))
+        }
+      }
+
+      .listSectionSpacing(.compact)
+      .contentMargins(.top, 8, for: .scrollContent)
+
+      .onChange(of: mode) {
+        focused = mode == .write
       }
 
       .toolbar {
@@ -69,7 +117,7 @@ private struct CreateNoteView: View {
           SaveButton(action: {
             Task { await saveNote() }
           })
-          .disabled(noteText.isEmpty || saving)
+          .disabled(!canSave)
         }
       }
 
@@ -78,6 +126,72 @@ private struct CreateNoteView: View {
     }
     .task {
       focused = true
+    }
+  }
+}
+
+/// A note body laid out block by block from its Markdown.
+private struct MarkdownNoteText: View {
+  let blocks: [MarkdownBlock]
+
+  init(_ markdown: String) {
+    blocks = MarkdownBlock.parse(markdown)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ForEach(blocks.indices, id: \.self) { index in
+        blockView(blocks[index])
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func blockView(_ block: MarkdownBlock) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      if let marker = block.listMarker {
+        Group {
+          switch marker {
+          case .bullet: Text(verbatim: "•")
+          case .number(let number): Text(verbatim: "\(number).").monospacedDigit()
+          }
+        }
+        .foregroundStyle(.secondary)
+      }
+      content(block)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    // Paragraphs after the first in a list item line up with its text.
+    .padding(.leading, CGFloat(max(block.listDepth - 1, 0)) * 16)
+    .padding(.leading, block.listDepth > 0 && block.listMarker == nil ? 14 : 0)
+    .padding(.leading, block.isQuoted ? 12 : 0)
+    .overlay(alignment: .leading) {
+      if block.isQuoted {
+        RoundedRectangle(cornerRadius: 1.5)
+          .fill(.tertiary)
+          .frame(width: 3)
+      }
+    }
+    .foregroundStyle(block.isQuoted ? .secondary : .primary)
+  }
+
+  @ViewBuilder
+  private func content(_ block: MarkdownBlock) -> some View {
+    switch block.kind {
+    case .paragraph:
+      Text(block.content)
+    case .heading(let level):
+      Text(block.content)
+        .font(level <= 1 ? .title2 : level == 2 ? .title3 : .headline)
+        .fontWeight(.semibold)
+    case .codeBlock:
+      Text(block.content)
+        .font(.callout.monospaced())
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6))
+    case .thematicBreak:
+      Divider()
     }
   }
 }
@@ -98,6 +212,8 @@ public struct DocumentNoteView: View {
 
   @State private var adding = false
   @State private var noteToDelete: Document.Note?
+
+  @Bindable private var appSettings = AppSettings.shared
 
   private func delete(_ note: Document.Note) {
     Task {
@@ -167,7 +283,12 @@ public struct DocumentNoteView: View {
                     }
                   }
                   .font(.caption)
-                  Text(note.note)
+                  if appSettings.showNotesRawText {
+                    Text(note.note)
+                      .font(.callout.monospaced())
+                  } else {
+                    MarkdownNoteText(note.note)
+                  }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -196,6 +317,15 @@ public struct DocumentNoteView: View {
         }
 
         if canViewNotes {
+          ToolbarItem(placement: .topBarTrailing) {
+            Toggle(isOn: $appSettings.showNotesRawText) {
+              Label(
+                .documentMetadata(.notesShowRawText),
+                systemImage: "chevron.left.forwardslash.chevron.right")
+            }
+            .toggleStyle(.button)
+          }
+
           ToolbarItem(placement: .topBarTrailing) {
             Button {
               adding = true

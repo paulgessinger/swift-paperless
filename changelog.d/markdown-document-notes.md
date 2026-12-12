@@ -1,0 +1,2 @@
+- Document notes show Markdown formatting such as headings, lists, links and bold text, as in the web interface; a toolbar button on the notes screen switches to the text as typed
+- Adding a note gives you a larger text field where Return starts a new line, and a preview of the formatted note
