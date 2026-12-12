@@ -5172,6 +5172,7 @@
       }
     },
     "documentDetailCustomizeFields" : {
+      "comment" : "VoiceOver label of the sliders button above the fields of the document detail view. It opens the settings for which fields are shown.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -5225,6 +5226,7 @@
       }
     },
     "documentDetailFieldsHeader" : {
+      "comment" : "Header above the fields (correspondent, date, custom fields and so on) of the document detail view.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {

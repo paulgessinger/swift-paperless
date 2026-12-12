@@ -1597,6 +1597,7 @@
       }
     },
     "detailFields" : {
+      "comment" : "Title of the settings screen, and of its row in Preferences, for choosing which fields the document detail view shows and in which order.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -1650,6 +1651,7 @@
       }
     },
     "detailFieldsDescription" : {
+      "comment" : "Footer of the document detail fields settings. %@ is the name or address of the current server.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2233,6 +2235,7 @@
       }
     },
     "fieldSelectionHidden" : {
+      "comment" : "Header of the list of fields that are not shown, in the field selection settings.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2286,6 +2289,7 @@
       }
     },
     "fieldSelectionHide" : {
+      "comment" : "VoiceOver label of the button that hides a field in the field selection settings. %@ is the field name.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2339,6 +2343,7 @@
       }
     },
     "fieldSelectionReset" : {
+      "comment" : "Button in the field selection settings that goes back to the default fields and order.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2392,6 +2397,7 @@
       }
     },
     "fieldSelectionShow" : {
+      "comment" : "VoiceOver label of the button that shows a hidden field in the field selection settings. %@ is the field name.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2445,6 +2451,7 @@
       }
     },
     "fieldSelectionShown" : {
+      "comment" : "Header of the list of fields that are shown, in the field selection settings.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {

@@ -1871,6 +1871,7 @@
       }
     },
     "invalidValue" : {
+      "comment" : "Shown in the document detail view in place of a custom field value the app cannot read.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -1924,6 +1925,7 @@
       }
     },
     "linkedDocuments" : {
+      "comment" : "Shown in the document detail view for a document link custom field when none of the linked documents' titles is known. %lld is the number of linked documents.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
@@ -2085,6 +2087,7 @@
       }
     },
     "linkedDocumentsMore" : {
+      "comment" : "Last line under the titles of a document link custom field in the document detail view. %lld is the number of further linked documents whose titles are not known. Keep it short.",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
