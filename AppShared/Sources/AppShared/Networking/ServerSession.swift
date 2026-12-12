@@ -546,8 +546,9 @@ public final class ServerSession {
     public var isClean: Bool { !failed && !cancelled }
   }
 
-  /// Throttled remote-delete reconcile: drop cached documents that no longer
-  /// exist on the server, fold in the changed-metadata delta, rebuild
+  /// Throttled document reconcile: drop cached documents that no longer
+  /// exist on the server, refetch those whose attributes differ from the
+  /// server's, fold in the changed-metadata delta, rebuild
   /// saved-view membership, then collect query keys nothing can reach any more.
   /// Soft-fail throughout. `force` bypasses the 300 s sub-throttle.
   @discardableResult
@@ -573,13 +574,14 @@ public final class ServerSession {
     var firstFailure: String?
 
     // Each sweep carries its own catch. The delete sweep is the most
-    // failure-prone of the three — it fetches the server's entire live id set —
+    // failure-prone of the three — it lists every document of the server —
     // and under one shared `do` its failure took the freshness delta *and* the
     // membership rebuild down with it, so a single flaky request cost the whole
     // reconcile. Cancellation is the exception: it means the pass as a whole is
     // unwanted, so it stops the remaining sweeps instead of being stepped over.
     var result = ReconcileResult()
     var keptChanges = 0
+    var differingRows = 0
     func sweep(_ site: SyncFailureSite, _ body: () async throws -> Void) async {
       guard !result.cancelled else { return }
       do {
@@ -610,7 +612,8 @@ public final class ServerSession {
       }
     }
 
-    // The id-set sweep first (deletes: correctness), then the changed-metadata
+    // The document sweep first (deletes and attributes changed without a new
+    // `modified`: correctness), then the changed-metadata
     // delta (freshness),
     // then what is kept offline, then the saved-view membership
     // sweep (so newly-matched docs — now landed at detail by the delta — appear
@@ -622,7 +625,7 @@ public final class ServerSession {
     // stay.
     await NetworkTransfer.$category.withValue(.reconcile) {
       await sweep(.deletions) {
-        try await backend.reconcileDocumentIDs { [weak self] in
+        differingRows = try await backend.reconcileDocumentIDs { [weak self] in
           self?.report($0 ?? SyncActivity(stage: .reconcile), for: .reconcile)
         }
       }
@@ -685,9 +688,14 @@ public final class ServerSession {
         try await backend.database.setLastRefreshedAt(Date(), serverID: backend.serverID)
       }
     }
+    // The run's record carries how many rows the document sweep refetched for
+    // differing attributes, beside the first failure.
+    let notes = [firstFailure, differingRows > 0 ? "\(differingRows) rows differed" : nil]
+      .compactMap { $0 }
     await recorder.end(
       row, result.cancelled ? .cancelled : result.failed ? .failed : .ok,
-      message: firstFailure, succeeded: result.succeeded, failed: failedSweeps)
+      message: notes.isEmpty ? nil : notes.joined(separator: "; "),
+      succeeded: result.succeeded, failed: failedSweeps)
     return result
   }
 

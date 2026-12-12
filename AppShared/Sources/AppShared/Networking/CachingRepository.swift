@@ -258,23 +258,32 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// modes — an ad-hoc filter leaves a key behind either way.
   func collectUnreachableQueries() async throws
 
-  /// Id-set reconcile (R2): fetch the server's authoritative live id set and
-  /// make the cached rows match it, in both directions. No-op when nothing is
-  /// cached.
+  /// Document sweep (R2): fetch the ``DocumentAttributes`` of every document
+  /// the server lists and make the cached rows match the list. No-op when
+  /// nothing is cached.
   ///
-  /// Every cached document absent from the set is dropped — `deleteDocuments`
+  /// Every cached document absent from the list is dropped — `deleteDocuments`
   /// explicitly prunes it from every cached `query_order` too (there is no FK
   /// from `document` to `query_order`, dropped in migration V6 so a row can
   /// dangle as a skeleton). Paperless has no deletion feed, so this periodic
   /// sweep is how deletes (and trashings) disappear locally.
   ///
-  /// Every listed document without a row is fetched, uncapped and stopped only
-  /// by cancellation. These are the documents that became visible without a
-  /// newer `modified`, which the delta cannot see: restored from the trash, or
-  /// newly permitted to this user. Skipped until the one-time seed
-  /// (``seedLibrary(progress:)``) has finished, because until then a missing
-  /// row is one the seed has not reached.
-  func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws
+  /// Every cached document whose row differs from its listed attributes is
+  /// fetched again (`Database.documentIDsDiffering`). These are the changes
+  /// that leave `modified` alone, which the delta cannot see: a tag,
+  /// correspondent, document type or custom field deleted on the server.
+  ///
+  /// Every listed document without a row is fetched: one that became visible
+  /// without a newer `modified`, restored from the trash or newly permitted to
+  /// this user. Skipped until the one-time seed (``seedLibrary(progress:)``)
+  /// has finished, because until then a missing row is one the seed has not
+  /// reached.
+  ///
+  /// Both fetches are uncapped and stopped only by cancellation.
+  ///
+  /// - Returns: how many cached rows differed.
+  @discardableResult
+  func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int
 
   /// Changed-metadata delta (R3δ): page forward from the per-server watermark
   /// and write every document that changed or is new, in both offline modes, so
@@ -363,7 +372,8 @@ extension CachingBackend {
     try await fillContents(scope: scope, progress: nil, hasRoom: { true })
   }
 
-  public func reconcileDocumentIDs() async throws {
+  @discardableResult
+  public func reconcileDocumentIDs() async throws -> Int {
     try await reconcileDocumentIDs(progress: nil)
   }
 
@@ -1509,16 +1519,22 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.orderedDocumentIDs(filter: filter)
   }
 
-  public func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws {
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await wrapped.documentAttributes(filter: filter)
+  }
+
+  @discardableResult
+  public func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int {
     let rowIDs = try await database.allDocumentIDs(serverID: serverID)
     // The kept documents too: one may have no row yet, and a kept document
     // deleted on the server must leave the membership by the same rule.
     let localIDs = rowIDs.union(try await database.keptOfflineIDs(serverID: serverID))
-    // Nothing cached yet → nothing to reconcile (skip the id fetch entirely).
-    guard !localIDs.isEmpty else { return }
+    // Nothing cached yet → nothing to reconcile (skip the request entirely).
+    guard !localIDs.isEmpty else { return 0 }
 
-    // The unfiltered list is the complete live id set for the server.
-    let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
+    // The unfiltered list is every live document of the server.
+    let listed = try await wrapped.documentAttributes(filter: .empty)
+    let serverIDs = Set(listed.map(\.id))
     let removed = localIDs.subtracting(serverIDs)
     if !removed.isEmpty {
       Logger.sync.info(
@@ -1526,29 +1542,44 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       try await database.deleteDocuments(serverID: serverID, removedIDs: Array(removed))
     }
 
+    // A row written since the list was fetched may show as different; fetching
+    // it again is harmless.
+    let differing = try await database.documentIDsDiffering(from: listed, serverID: serverID)
+    // Logged every pass, zero included: a count that stays above zero on an
+    // idle server means the comparison reports a difference a fetch cannot
+    // remove.
+    Logger.sync.info(
+      "Reconcile: \(differing.count, privacy: .public) of \(rowIDs.count, privacy: .public) cached documents differ from the server's attributes"
+    )
+
     // Until the seed has paged the default list to its end, a listed document
     // without a row is one the seed has yet to fetch.
     let seedKey = QueryKey(serverID: serverID, filter: .default)
-    guard try await database.queryFillCompletedAt(queryKey: seedKey, serverID: serverID) != nil
-    else { return }
+    var unknown: [UInt] = []
+    if try await database.queryFillCompletedAt(queryKey: seedKey, serverID: serverID) != nil {
+      // Against the rows, not `localIDs`: a kept document without a row is
+      // fetched here too.
+      unknown = serverIDs.subtracting(rowIDs).sorted()
+    }
+    if !unknown.isEmpty {
+      Logger.sync.info(
+        "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
+    }
 
-    // Against the rows, not `localIDs`: a kept document without a row is
-    // fetched here too.
-    let unknown = serverIDs.subtracting(rowIDs).sorted()
-    guard !unknown.isEmpty else { return }
-    Logger.sync.info(
-      "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
+    let stale = differing.sorted() + unknown
+    guard !stale.isEmpty else { return 0 }
     defer { progress?(nil) }
-    var start = unknown.startIndex
-    while start < unknown.endIndex {
+    var start = stale.startIndex
+    while start < stale.endIndex {
       try Task.checkCancellation()
-      progress?(SyncActivity(stage: .reconcile, completed: start, total: unknown.count))
-      let end = min(start + 100, unknown.endIndex)
-      // Writes the rows through. A document deleted since the id list was
+      progress?(SyncActivity(stage: .reconcile, completed: start, total: stale.count))
+      let end = min(start + 100, stale.endIndex)
+      // Writes the rows through. A document deleted since the list was
       // fetched is absent from the answer, not an error.
-      _ = try await documents(ids: Array(unknown[start..<end]))
+      _ = try await documents(ids: Array(stale[start..<end]))
       start = end
     }
+    return differing.count
   }
 
   public func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws {

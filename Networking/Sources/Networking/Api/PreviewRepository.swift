@@ -432,6 +432,10 @@ public class PreviewRepository: Repository {
     try await pagedOrderedDocumentIDs(filter: filter)
   }
 
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await pagedDocumentAttributes(filter: filter)
+  }
+
   public func trash() async -> [Document] {
     []
   }

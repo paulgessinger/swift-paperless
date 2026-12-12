@@ -169,6 +169,11 @@ extension TransientRepository: Repository {
     documents.first(where: { $0.value.asn == asn })?.value
   }
 
+  public func documents(ids: [UInt]) async throws -> [Document] {
+    await onRequest?("documents(ids:)")
+    return try await documentsOneByOne(ids: ids)
+  }
+
   public func documents(filter: FilterState) throws -> TransientDocumentSource {
     let filteredDocs = documents.values.filter { doc in
       if !filter.searchText.isEmpty {
@@ -193,6 +198,10 @@ extension TransientRepository: Repository {
 
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedOrderedDocumentIDs(filter: filter)
+  }
+
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await pagedDocumentAttributes(filter: filter)
   }
 
   public func trash() async throws -> [Document] {

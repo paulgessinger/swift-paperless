@@ -1072,9 +1072,10 @@ extension DocumentStore {
     await backend.waitForQueryWriters(queryKey)
   }
 
-  /// Throttled remote-delete reconcile on the active server, run by its session:
+  /// Throttled document reconcile on the active server, run by its session:
   /// drop cached documents that no longer exist on the server (so they disappear
-  /// from every offline list), fold in the changed-metadata delta, rebuild
+  /// from every offline list), refetch those whose attributes differ from the
+  /// server's, fold in the changed-metadata delta, rebuild
   /// saved-view membership, then collect query keys nothing can reach any more.
   /// Soft-fail (background); kicked from `sync()`.
   /// `userInitiated` bypasses the throttle.

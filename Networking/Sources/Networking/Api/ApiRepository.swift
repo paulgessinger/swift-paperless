@@ -739,8 +739,8 @@ extension ApiRepository: Repository {
     return ApiPagedSource<ApiDocument, Document>(cursor: cursor, map: { $0.domain })
   }
 
-  /// Cheap id-only projection (`fields=id`) in a few very large pages — the
-  /// authoritative id set for the remote-delete reconcile.
+  /// Cheap id-only projection (`fields=id`) in a few very large pages: the
+  /// authoritative id set of a query.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     Logger.networking.notice("Getting document id set for filter")
     // Page over a *unique* ordering: the result is consumed as a set, and paging
@@ -761,6 +761,16 @@ extension ApiRepository: Repository {
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     Logger.networking.notice("Getting ordered document id list for filter")
     return try await pageDocumentIDs(filter: filter, stableOrdering: true)
+  }
+
+  /// The attribute projection in a few very large pages, like the id
+  /// projection it extends.
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    Logger.networking.notice("Getting document attributes for filter")
+    let cursor = try PageCursor<ApiDocumentAttributes>(
+      repository: self,
+      initialURL: url(.documentAttributes(filter: filter, searchApi: searchApi)))
+    return try await cursor.collectAll().map(\.domain)
   }
 
   private func pageDocumentIDs(

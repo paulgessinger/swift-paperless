@@ -84,8 +84,8 @@ public protocol Repository<Documents, Tasks>: Sendable {
   /// No default, so a wrapper cannot inherit one that bypasses what it wraps.
   func documents(modifiedAfter instant: Date) throws -> Documents
 
-  /// The complete set of document IDs matching a query, in *id* order — backs
-  /// the remote-delete reconcile, which consumes it as a set.
+  /// The complete set of document IDs matching a query, in *id* order, for a
+  /// caller that consumes it as a set.
   ///
   /// The ordering is not the query's own: see ``pagedDocumentIDs(filter:)``.
   /// A caller that keeps the order wants ``orderedDocumentIDs(filter:)``.
@@ -104,6 +104,13 @@ public protocol Repository<Documents, Tasks>: Sendable {
   /// conformers that can't project server-side call
   /// ``pagedOrderedDocumentIDs(filter:)``.
   func orderedDocumentIDs(filter: FilterState) async throws -> [UInt]
+
+  /// The ``DocumentAttributes`` of every document matching a query, in id
+  /// order: what the document sweep compares against the cached rows.
+  ///
+  /// No default, for the reason ``documentIDs(filter:)`` has none; conformers
+  /// that can't project server-side call ``pagedDocumentAttributes(filter:)``.
+  func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes]
 
   func nextAsn() async throws -> UInt
 
@@ -310,16 +317,29 @@ extension Repository {
     try await pageIDs(filter: filter)
   }
 
+  /// Fallback for `documentAttributes(filter:)`: the attributes of the full
+  /// documents, paged in id order like ``pagedDocumentIDs(filter:)``.
+  public func pagedDocumentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    var filter = filter
+    filter.sortField = .other("id")
+    filter.sortOrder = .ascending
+    return try await pageDocuments(filter: filter).map(DocumentAttributes.init)
+  }
+
   private func pageIDs(filter: FilterState) async throws -> [UInt] {
+    try await pageDocuments(filter: filter).map(\.id)
+  }
+
+  private func pageDocuments(filter: FilterState) async throws -> [Document] {
     let source = try documents(filter: filter)
-    var ids: [UInt] = []
+    var documents: [Document] = []
     while true {
       let batch = try await source.fetch(limit: 1000)
       if batch.isEmpty { break }
-      ids.append(contentsOf: batch.map(\.id))
+      documents.append(contentsOf: batch)
       if await source.isExhausted { break }
     }
-    return ids
+    return documents
   }
 }
 
