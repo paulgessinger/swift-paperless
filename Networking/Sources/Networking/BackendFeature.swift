@@ -61,6 +61,11 @@ public enum BackendFeature {
   // document as if filtered.
   case hasDuplicatesFilter
 
+  // https://github.com/paperless-ngx/paperless-ngx/pull/14549 / 3.4.0
+  // Relative date expressions ("30 days ago") as custom field query values.
+  // Older backends reject them as invalid dates.
+  case customFieldRelativeDates
+
   // https://github.com/paperless-ngx/paperless-ngx/pull/14709 / 3.5.0
   // Reading `/api/config/` requires `view_applicationconfiguration`; before,
   // any authenticated user could.
@@ -89,6 +94,8 @@ public enum BackendFeature {
       apiVersion >= 10 || backendVersion >= Version(3, 0, 0)
     case .hasDuplicatesFilter:
       backendVersion >= Version(3, 2, 0)
+    case .customFieldRelativeDates:
+      backendVersion >= Version(3, 4, 0)
     case .appConfigViewPermission, .markdownNotes:
       backendVersion >= Version(3, 5, 0)
     }

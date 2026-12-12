@@ -87,6 +87,15 @@ private struct ExprView: View {
       )
   }
 
+  @ViewBuilder
+  private var argView: some View {
+    if getCustomFieldById(fieldId)?.dataType == .date, let relativeDate = arg.relativeDate {
+      Text(relativeDate.localizedDescription())
+    } else {
+      Text("`\(arg.display)`")
+    }
+  }
+
   var body: some View {
     HStack {
       Group {
@@ -101,7 +110,7 @@ private struct ExprView: View {
       Text(op.shortDisplay)
         .padding(.horizontal, 5)
         .background(background)
-      Text("`\(arg.display)`")
+      argView
     }
   }
 }
