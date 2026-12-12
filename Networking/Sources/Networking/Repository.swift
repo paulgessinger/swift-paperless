@@ -76,6 +76,14 @@ public protocol Repository<Documents, Tasks>: Sendable {
 
   func documents(filter: FilterState) throws -> Documents
 
+  /// The documents whose `modified` is later than `instant`, oldest change
+  /// first. May also return documents modified up to two days earlier: the
+  /// bound is a lower limit for the server, not an exact cut, so the caller
+  /// compares `modified` itself.
+  ///
+  /// No default, so a wrapper cannot inherit one that bypasses what it wraps.
+  func documents(modifiedAfter instant: Date) throws -> Documents
+
   /// The complete set of document IDs matching a query, in *id* order — backs
   /// the remote-delete reconcile, which consumes it as a set.
   ///

@@ -417,6 +417,12 @@ public class PreviewRepository: Repository {
       failAfter: failDocumentsAfter)
   }
 
+  /// Every document, in id order: the fixture applies neither the bound nor
+  /// the ordering.
+  public func documents(modifiedAfter _: Date) -> PreviewDocumentSource {
+    documents(filter: .empty)
+  }
+
   // In-memory fixture: paging the full list is the cheap path here.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedDocumentIDs(filter: filter)
