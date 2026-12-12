@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 
 /// The terms Paperless-ngx 3.x indexes a text under for its simple searches
 /// (`simple_title`, `simple_content`): NFC, split on Unicode whitespace, terms
@@ -93,5 +94,31 @@ extension Unicode.Scalar {
       return
     }
     self = scalar
+  }
+}
+
+extension SimpleSearchAnalyzer {
+  /// `swp_term_match(text, needle, bounded)`: whether a term of `text`
+  /// contains `needle`, itself a term; with `bounded`, only at the term's
+  /// start or after ASCII punctuation. The local document query searches
+  /// titles with it, which have no index.
+  ///
+  /// Registered on every connection, and used in queries only: nothing in the
+  /// schema refers to it.
+  static let termMatch = DatabaseFunction("swp_term_match", argumentCount: 3, pure: true) {
+    values in
+    guard let text = String.fromDatabaseValue(values[0]),
+      let needle = String.fromDatabaseValue(values[1])
+    else { return false }
+    let bounded = Bool.fromDatabaseValue(values[2]) ?? false
+    var found = false
+    forEachTerm(text) { term, _ in
+      guard !found else { return }
+      found =
+        bounded
+        ? Database.hasBoundedMatch(of: needle, in: term)
+        : term.range(of: needle, options: .literal) != nil
+    }
+    return found
   }
 }
