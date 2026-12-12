@@ -91,6 +91,9 @@ public final class AppSettings: Observable {
   @Setting(.filterBarConfiguration)
   public var filterBarConfiguration: FilterBarConfiguration
 
+  @Setting(.showNotesRawText)
+  public var showNotesRawText: Bool
+
   @Setting(.telemetryOptIn)
   public var telemetryOptIn: Bool?
 
