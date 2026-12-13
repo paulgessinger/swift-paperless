@@ -30,10 +30,8 @@ struct ApiDocumentNote: Decodable, Sendable {
     id = try container.decode(UInt.self, forKey: .id)
     note = try container.decode(String.self, forKey: .note)
     created = try container.decode(Date.self, forKey: .created)
-    // Missing before paperless-ngx 3.5; an unknown format shows as plain text.
-    format =
-      (try? container.decodeIfPresent(String.self, forKey: .format))
-      .flatMap(DocumentNote.Format.init(rawValue:)) ?? .plain
+    // Missing before paperless-ngx 3.5.
+    format = try container.decodeIfPresent(DocumentNote.Format.self, forKey: .format) ?? .plain
 
     if container.contains(.user) {
       if try container.decodeNil(forKey: .user) {

@@ -28,34 +28,6 @@ public struct DocumentNoteRecord:
     public var user: DocumentNote.User?
     /// Absent in rows cached before the format was stored.
     public var format: DocumentNote.Format?
-
-    public init(
-      id: UInt, note: String, created: Date, user: DocumentNote.User?,
-      format: DocumentNote.Format?
-    ) {
-      self.id = id
-      self.note = note
-      self.created = created
-      self.user = user
-      self.format = format
-    }
-
-    // A format this version doesn't know, written by a newer one before a
-    // downgrade, reads as plain instead of failing the document's whole list.
-    public init(from decoder: any Decoder) throws {
-      let container = try decoder.container(keyedBy: CodingKeys.self)
-      id = try container.decode(UInt.self, forKey: .id)
-      note = try container.decode(String.self, forKey: .note)
-      created = try container.decode(Date.self, forKey: .created)
-      user = try container.decodeIfPresent(DocumentNote.User.self, forKey: .user)
-      format =
-        (try? container.decodeIfPresent(String.self, forKey: .format))
-        .flatMap(DocumentNote.Format.init(rawValue:))
-    }
-
-    enum CodingKeys: String, CodingKey {
-      case id, note, created, user, format
-    }
   }
 
   enum CodingKeys: String, CodingKey {

@@ -57,6 +57,12 @@ public struct DocumentNote: Identifiable, Equatable, Sendable, Hashable {
   public enum Format: String, Codable, Sendable, Hashable {
     case plain
     case markdown
+
+    /// Decodes a value this version doesn't know, from a newer server or a
+    /// newer app's cache, as `plain`.
+    public init(from decoder: any Decoder) throws {
+      self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .plain
+    }
   }
 
   // Wire-symmetric leaf value type — round-tripped by ApiDocumentNote and
