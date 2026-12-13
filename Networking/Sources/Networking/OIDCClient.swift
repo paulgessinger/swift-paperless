@@ -53,9 +53,9 @@ public final class OIDCClient {
     if let session {
       self.session = session
     } else {
-      let config = URLSessionConfiguration.default
-      config.httpCookieStorage = .shared
-      config.httpShouldSetCookies = true
+      // Own cookie storage: a Django session left in the app's shared storage
+      // can make the provider redirect fail (400 when the server cannot save it).
+      let config = URLSessionConfiguration.ephemeral
       // Answers client-certificate challenges, e.g. from an mTLS reverse proxy.
       self.session = URLSession(
         configuration: config,
@@ -236,7 +236,7 @@ public final class OIDCClient {
     logger.info("Fetching CSRF cookie")
     _ = try await session.data(
       for: makeRequest(url: baseURL.appendingPathComponent("accounts/login")))
-    let cookies = HTTPCookieStorage.shared.cookies(for: baseURL) ?? []
+    let cookies = session.configuration.httpCookieStorage?.cookies(for: baseURL) ?? []
     guard let csrf = cookies.first(where: { $0.name == "csrftoken" })?.value else {
       logger.error("Response to login request did not contain a CSRF token")
       throw OIDCError.missingCSRF

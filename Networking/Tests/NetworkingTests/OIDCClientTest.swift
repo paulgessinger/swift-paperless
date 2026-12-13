@@ -313,6 +313,17 @@ struct OIDCClientTest {
     #expect(client.session.delegate is PaperlessURLSessionDelegate)
   }
 
+  @Test
+  func defaultSession_usesItsOwnCookieStorage() throws {
+    let first = try OIDCClient(baseURL: Self.baseURL, redirectURI: Self.redirectURI)
+    let second = try OIDCClient(baseURL: Self.baseURL, redirectURI: Self.redirectURI)
+    let storage = try #require(first.session.configuration.httpCookieStorage)
+    #expect(storage !== HTTPCookieStorage.shared)
+    // `fetchCSRF` reads the cookie back through `session.configuration`.
+    #expect(storage === first.session.configuration.httpCookieStorage)
+    #expect(storage !== second.session.configuration.httpCookieStorage)
+  }
+
   // MARK: - exchangeIdTokenWithPaperless
 
   @Test func exchangeIdTokenWithPaperless_returnsTokenOnSuccess() async throws {
