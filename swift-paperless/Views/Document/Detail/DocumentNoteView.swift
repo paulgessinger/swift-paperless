@@ -6,6 +6,7 @@
 //
 
 import AppShared
+import AppViews
 import DataModel
 import MarkdownUI
 import Networking
@@ -13,8 +14,8 @@ import SwiftUI
 import os
 
 private struct CreateNoteView: View {
-  @Binding public var document: Document
-  @Binding public var notes: [Document.Note]
+  @Binding var document: Document
+  @Binding var notes: [Document.Note]
 
   @State private var noteText: String = ""
   @State private var saving = false
@@ -63,7 +64,7 @@ private struct CreateNoteView: View {
     !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving
   }
 
-  public var body: some View {
+  var body: some View {
     NavigationStack {
       Form {
         if supportsMarkdown {
@@ -194,10 +195,10 @@ private struct NoteInlineImagePlaceholder: InlineImageProvider {
   }
 }
 
-public struct DocumentNoteView: View {
-  @Binding public var document: Document
+struct DocumentNoteView: View {
+  @Binding var document: Document
 
-  public init(document: Binding<Document>) {
+  init(document: Binding<Document>) {
     self._document = document
   }
 
@@ -250,7 +251,7 @@ public struct DocumentNoteView: View {
     store.permissions.test(.view, for: .note)
   }
 
-  public var body: some View {
+  var body: some View {
     NavigationStack {
       VStack {
         if !canViewNotes {
@@ -360,13 +361,13 @@ public struct DocumentNoteView: View {
 // - MARK: Preview
 
 private struct PreviewHelper: View {
-  @State public var store = DocumentStore.preview(PreviewRepository(downloadDelay: 3.0))
-  @StateObject public var errorController = ErrorController()
+  @State var store = DocumentStore.preview(PreviewRepository(downloadDelay: 3.0))
+  @StateObject var errorController = ErrorController()
 
-  @State public var document: Document?
-  @State public var metadata: Metadata?
+  @State var document: Document?
+  @State var metadata: Metadata?
 
-  public var body: some View {
+  var body: some View {
     NavigationStack {
       VStack {
         if document != nil {
