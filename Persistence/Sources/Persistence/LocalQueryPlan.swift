@@ -7,8 +7,10 @@ public enum LocalQueryUnsupportedReason: String, Hashable, Sendable, CaseIterabl
   /// A search over texts while not every document's text is stored and
   /// indexed.
   case textSearch
-  /// A search over texts with a term of one character. It is part of so many
-  /// of the index's terms that looking them up takes seconds.
+  /// A search over texts with a term of one character, or any search with a
+  /// term of one or two where the caller asked to leave those out. A short
+  /// term is part of so many of the index's terms that looking them up is
+  /// slow.
   case shortSearch
   /// A `query` in the server's search syntax, other than the relative date
   /// ranges the app writes itself.
@@ -50,12 +52,17 @@ struct LocalQueryPlan {
   private(set) var textSearch: TextSearch?
   let order: SQL
 
+  /// The filters the plan covers, for logs. Names only, no values.
+  private(set) var filters: [String] = []
+
   /// A search for documents where each of `needles` is part of a term of the
   /// title or of the text, whichever of the two is searched.
   struct TextSearch: Equatable {
     let needles: [String]
     let inTitle: Bool
     let inContent: Bool
+
+    var isShort: Bool { needles.contains { $0.count < 3 } }
   }
 
   private let serverID: UUID
@@ -85,15 +92,15 @@ struct LocalQueryPlan {
     self.selectOptions = selectOptions
     order = Self.order(field: filter.sortField, descending: filter.sortOrder.reverse)
 
-    add(filter.correspondent, column: Self.correspondent)
-    add(filter.documentType, column: Self.documentType)
-    add(filter.storagePath, column: Self.storagePath)
-    add(filter.owner, column: Self.owner)
+    add(filter.correspondent, column: Self.correspondent, name: "correspondent")
+    add(filter.documentType, column: Self.documentType, name: "documentType")
+    add(filter.storagePath, column: Self.storagePath, name: "storagePath")
+    add(filter.owner, column: Self.owner, name: "owner")
     add(filter.tags)
     add(filter.asn)
-    add(filter.date.created, column: Self.created, isDay: true)
-    add(filter.date.added, column: Self.added)
-    add(filter.date.modified, column: Self.modified)
+    add(filter.date.created, column: Self.created, name: "created", isDay: true)
+    add(filter.date.added, column: Self.added, name: "added")
+    add(filter.date.modified, column: Self.modified, name: "modified")
     add(filter.customField)
     // Only parses the search into `textSearch`; its conditions need the text
     // index and come later, through `addSearchConditions(contentMatches:)`.
@@ -106,7 +113,7 @@ struct LocalQueryPlan {
       })
 
     if filter.duplicates != .any {
-      markUnsupported(.otherRules)
+      recordFilter("duplicates", unsupported: .otherRules)
     }
     // Rules the filter state has no field for. A typed search supersedes
     // "more like this", as it does in the request.
@@ -114,8 +121,17 @@ struct LocalQueryPlan {
       filter.searchText.isEmpty || $0.ruleType != .fulltextMorelike
     }
     if !passedThrough.isEmpty {
-      markUnsupported(.otherRules)
+      recordFilter("remaining", unsupported: .otherRules)
     }
+  }
+
+  /// Record that the filter called `name` is active, and with `reason` that
+  /// it has no translation.
+  private mutating func recordFilter(
+    _ name: String, unsupported reason: LocalQueryUnsupportedReason? = nil
+  ) {
+    filters.append(name)
+    if let reason { markUnsupported(reason) }
   }
 
   mutating func markUnsupported(_ reason: LocalQueryUnsupportedReason) {
@@ -160,7 +176,7 @@ struct LocalQueryPlan {
 
   // MARK: - Elements, tags, ASN
 
-  private mutating func add(_ filter: FilterState.Filter, column: SQL) {
+  private mutating func add(_ filter: FilterState.Filter, column: SQL, name: String) {
     switch filter {
     case .any:
       return
@@ -174,6 +190,7 @@ struct LocalQueryPlan {
       // The server's `exclude()` keeps documents without a value.
       conditions.append("(\(column) IS NULL OR \(column) NOT IN \(ids))")
     }
+    recordFilter(name)
   }
 
   private mutating func add(_ filter: FilterState.TagFilter) {
@@ -205,6 +222,7 @@ struct LocalQueryPlan {
       guard !ids.isEmpty else { return }
       conditions.append(tagged(ids))
     }
+    recordFilter("tags")
   }
 
   private mutating func add(_ filter: FilterState.AsnFilter) {
@@ -216,6 +234,7 @@ struct LocalQueryPlan {
     case .lessThan(let value): conditions.append("d.asn < \(value)")
     case .greaterThan(let value): conditions.append("d.asn > \(value)")
     }
+    recordFilter("asn")
   }
 
   // MARK: - Dates
@@ -223,7 +242,7 @@ struct LocalQueryPlan {
   /// - Parameter isDay: The column holds the calendar day (`document.created`)
   ///   instead of an instant.
   private mutating func add(
-    _ argument: FilterState.DateFilter.Argument, column: SQL, isDay: Bool = false
+    _ argument: FilterState.DateFilter.Argument, column: SQL, name: String, isDay: Bool = false
   ) {
     switch argument {
     case .any:
@@ -237,10 +256,11 @@ struct LocalQueryPlan {
         isDay: isDay)
     case .range(let range):
       guard let interval = interval(of: range, isDay: isDay) else {
-        return markUnsupported(.otherRules)
+        return recordFilter(name, unsupported: .otherRules)
       }
       addRange(column: column, from: interval.start, to: interval.end, isDay: isDay)
     }
+    recordFilter(name)
   }
 
   /// The start of the calendar day `date` names, `offset` days on. A filter's
@@ -325,9 +345,10 @@ struct LocalQueryPlan {
     case .title: fields = (true, false)
     case .content: fields = (false, true)
     case .titleContent: fields = (true, true)
-    case .advanced: return markUnsupported(.advancedSearch)
+    case .advanced: return recordFilter("advancedSearch", unsupported: .advancedSearch)
     }
-    guard !sentAsQuery else { return markUnsupported(.advancedSearch) }
+    guard !sentAsQuery else { return recordFilter("searchAsQuery", unsupported: .advancedSearch) }
+    recordFilter("search")
     let needles = SimpleSearchAnalyzer.terms(text)
     // Without a term the server matches every document.
     guard !needles.isEmpty else { return }
@@ -343,8 +364,9 @@ struct LocalQueryPlan {
     guard query != .any else { return }
     if let sql = condition(for: query) {
       conditions.append(sql)
+      recordFilter("customField")
     } else {
-      markUnsupported(.customFields)
+      recordFilter("customField", unsupported: .customFields)
     }
   }
 
@@ -519,6 +541,18 @@ struct LocalQueryPlan {
     var sql: SQL = "SELECT d.* \(matching) ORDER BY \(order)"
     if let limit { sql += " LIMIT \(limit)" }
     return SQLRequest(literal: sql)
+  }
+
+  /// Every cached document of the server: id, `modified`, and whether it
+  /// matches. Unordered.
+  var membership: SQLRequest<Row> {
+    let matches: SQL =
+      conditions.isEmpty ? "1" : conditions.map { "(\($0))" }.joined(separator: " AND ")
+    return SQLRequest(
+      literal: """
+        SELECT d.id, d.modified, COALESCE(\(matches), 0) FROM document d \
+        WHERE d.server_id = \(serverID)
+        """)
   }
 
   /// How many documents match.

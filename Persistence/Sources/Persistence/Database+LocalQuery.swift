@@ -11,6 +11,40 @@ public enum LocalQueryResult: Sendable, Equatable {
   case unsupported(Set<LocalQueryUnsupportedReason>)
 }
 
+/// One cached document, with what a later comparison against the server's
+/// answer needs to explain a difference.
+public struct LocalQueryMatch: Sendable, Equatable {
+  public let id: UInt
+  /// The `modified` column of the document's row in the local `document`
+  /// table when the answer was computed. It differs from the server's copy
+  /// when that row is out of date.
+  public let modified: Date?
+
+  public init(id: UInt, modified: Date?) {
+    self.id = id
+    self.modified = modified
+  }
+}
+
+/// Which of a server's cached documents a filter matches. Together `matches`
+/// and `others` are every document cached for the server, from one read.
+public struct LocalQueryAnswer: Sendable, Equatable {
+  /// The cached documents the filter matches.
+  public let matches: [LocalQueryMatch]
+  /// The cached documents it does not match. They tell a document that was
+  /// cached and not matched from one that was not cached at all: a document
+  /// in neither list had no row when the answer was computed.
+  public let others: [LocalQueryMatch]
+  /// The filters that were evaluated, names only.
+  public let filters: [String]
+
+  public init(matches: [LocalQueryMatch], others: [LocalQueryMatch] = [], filters: [String]) {
+    self.matches = matches
+    self.others = others
+    self.filters = filters
+  }
+}
+
 /// The first documents of a filter's result from the cached rows, and how
 /// many the result has in all.
 public struct LocalDocuments: Sendable, Equatable {
@@ -25,6 +59,37 @@ public struct LocalDocuments: Sendable, Equatable {
 /// meaning of each filter without guaranteeing its result (see
 /// ``LocalQueryPlan``).
 extension Database {
+  /// Which of the server's cached documents match `filter`: ids and
+  /// `modified` only, in no order, for comparing with the server's answer.
+  /// The list reads ``observeLocalDocuments(matching:searchApi:serverID:limit:)``
+  /// instead. `nil` if the filter can't be evaluated on the device, which
+  /// with `skippingShortSearches` includes a search term of one or two
+  /// characters.
+  public func localMembership(
+    matching filter: FilterState, searchApi: FilterState.SearchApi, serverID: UUID,
+    skippingShortSearches: Bool = false
+  ) async throws -> LocalQueryAnswer? {
+    try await wrappingAsync("localMembership(matching:)") {
+      try await writer.read { db in
+        let plan = try self.localQueryPlan(
+          db, filter: filter, searchApi: searchApi, serverID: serverID,
+          skippingShortSearches: skippingShortSearches)
+        guard plan.isSupported else { return nil }
+        var matches: [LocalQueryMatch] = []
+        var others: [LocalQueryMatch] = []
+        let rows = try Row.fetchCursor(db, plan.membership)
+        while let row = try rows.next() {
+          let match = LocalQueryMatch(
+            id: row[0],
+            // Read as the stored REAL: the column holds reference-date seconds.
+            modified: (row[1] as Double?).map(Date.init(timeIntervalSinceReferenceDate:)))
+          if row[2] { matches.append(match) } else { others.append(match) }
+        }
+        return LocalQueryAnswer(matches: matches, others: others, filters: plan.filters)
+      }
+    }
+  }
+
   /// The first `limit` documents matching `filter` in its sort order and the
   /// number of all matches, live: evaluated again whenever a table the filter
   /// reads changes. Nothing is stored.
@@ -54,7 +119,8 @@ extension Database {
   /// translates everything it can without the database; this adds what needs
   /// a read.
   private func localQueryPlan(
-    _ db: GRDB.Database, filter: FilterState, searchApi: FilterState.SearchApi, serverID: UUID
+    _ db: GRDB.Database, filter: FilterState, searchApi: FilterState.SearchApi, serverID: UUID,
+    skippingShortSearches: Bool = false
   ) throws -> LocalQueryPlan {
     // Custom field conditions depend on the field's type and, for a select
     // field, on its option ids.
@@ -69,6 +135,9 @@ extension Database {
     // The plan has parsed the search text into needles but has no condition
     // for it yet.
     guard let search = plan.textSearch else { return plan }
+    if skippingShortSearches, search.isShort {
+      plan.markUnsupported(.shortSearch)
+    }
     // A document without an indexed text can't be found by its text, so the
     // result would silently lack it.
     if search.inContent, try !Self.allTextsIndexed(db, serverID: serverID) {
