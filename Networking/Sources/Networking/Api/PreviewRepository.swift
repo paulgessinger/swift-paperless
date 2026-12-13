@@ -389,7 +389,7 @@ public class PreviewRepository: Repository {
 
     let values = notesByDocument.flatMap { $0.value.map(\.id) }
     let nextId = values.max() ?? 0 + 1
-    let newNote = Document.Note(id: nextId, note: note.note, created: .now)
+    let newNote = Document.Note(id: nextId, note: note.note, created: .now, format: note.format)
     notesByDocument[documentId, default: []].append(newNote)
     documents[documentId] = document
     return notesByDocument[documentId, default: []]

@@ -66,6 +66,11 @@ public enum BackendFeature {
   // any authenticated user could.
   case appConfigViewPermission
 
+  // https://github.com/paperless-ngx/paperless-ngx/pull/14626 / 3.5.0
+  // Notes carry a format; the web interface renders "markdown" ones. Older
+  // backends ignore the field and store every note as plain text.
+  case markdownNotes
+
   func isSupported(on backendVersion: Version, api apiVersion: UInt) -> Bool {
     switch self {
     case .nextAsnEndpoint, .documentIDFilter:
@@ -84,7 +89,7 @@ public enum BackendFeature {
       apiVersion >= 10 || backendVersion >= Version(3, 0, 0)
     case .hasDuplicatesFilter:
       backendVersion >= Version(3, 2, 0)
-    case .appConfigViewPermission:
+    case .appConfigViewPermission, .markdownNotes:
       backendVersion >= Version(3, 5, 0)
     }
   }
