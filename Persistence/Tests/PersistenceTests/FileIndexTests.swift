@@ -55,7 +55,7 @@ struct FileIndexTests {
       try await database.freshFile(self.key(server, 1, .original), modified: date(5000)) == nil)
   }
 
-  @Test("Recording the same key again replaces the row and reports the evictable total")
+  @Test("Recording the same key again replaces the row and reports the evictable bytes added")
   func upsert() async throws {
     let server = UUID()
     let database = try Database.seeded(serverID: server, documents: [doc(1)])
@@ -68,8 +68,7 @@ struct FileIndexTests {
     let second = try await database.recordFile(
       key, documentID: 1, size: 250, modified: date(2), checksum: nil, storedAt: date(2),
       lastAccessedAt: date(2))
-    #expect(second == 250)
-    // A thumbnail reports its own pool's total, not the documents'.
+    #expect(second == 150)
     let third = try await database.recordFile(
       self.key(server, 1, .thumbnail), documentID: 1, size: 9_999, modified: nil, checksum: nil,
       storedAt: date(3), lastAccessedAt: nil)
