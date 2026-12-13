@@ -25,7 +25,7 @@ private enum CredentialField: Hashable {
 struct CredentialsStageView<Preamble: View>: View {
   @Environment(LoginViewModel.self) private var viewModel
 
-  var onSuccess: (StoredConnection) -> Void
+  var onSuccess: (ValidatedLogin) -> Void
   @ViewBuilder var preamble: () -> Preamble
   /// Show the server being signed in to; off when the preamble names it already.
   private var showsServer: Bool
@@ -37,7 +37,7 @@ struct CredentialsStageView<Preamble: View>: View {
   @ScaledMetric(relativeTo: .body) private var credentialRowHeight = 40.0
 
   init(
-    onSuccess: @escaping (StoredConnection) -> Void,
+    onSuccess: @escaping (ValidatedLogin) -> Void,
     @ViewBuilder preamble: @escaping () -> Preamble
   ) {
     self.onSuccess = onSuccess
@@ -46,7 +46,7 @@ struct CredentialsStageView<Preamble: View>: View {
   }
 
   fileprivate init(
-    onSuccess: @escaping (StoredConnection) -> Void,
+    onSuccess: @escaping (ValidatedLogin) -> Void,
     showsServer: Bool,
     @ViewBuilder preamble: @escaping () -> Preamble
   ) {
@@ -87,8 +87,8 @@ struct CredentialsStageView<Preamble: View>: View {
     Logger.shared.info("Attempting to validate the credentials")
     Task {
       // Getting nil here means we got an error, but the view model handles this internally
-      if let stored = await viewModel.validateCredentials() {
-        onSuccess(stored)
+      if let login = await viewModel.validateCredentials() {
+        onSuccess(login)
       } else {
         Logger.shared.error("Got error validating credentials")
       }
@@ -353,7 +353,7 @@ struct CredentialsStageView<Preamble: View>: View {
 }
 
 extension CredentialsStageView where Preamble == EmptyView {
-  init(onSuccess: @escaping (StoredConnection) -> Void) {
+  init(onSuccess: @escaping (ValidatedLogin) -> Void) {
     self.init(onSuccess: onSuccess, showsServer: true, preamble: { EmptyView() })
   }
 }
@@ -409,7 +409,7 @@ private struct OIDCView: View {
   @Environment(\.webAuthenticationSession) private var auth
 
   var prominent: Bool
-  var onSuccess: (StoredConnection) -> Void
+  var onSuccess: (ValidatedLogin) -> Void
 
   private func validate(provider: OIDCProvider) {
     Logger.shared.info("Attempting to validate the credentials")
@@ -418,8 +418,8 @@ private struct OIDCView: View {
     let previousMode = viewModel.credentialMode
     viewModel.credentialMode = .oidc
     Task {
-      if let stored = await viewModel.validateCredentials(auth: auth, provider: provider) {
-        onSuccess(stored)
+      if let login = await viewModel.validateCredentials(auth: auth, provider: provider) {
+        onSuccess(login)
       } else {
         Logger.shared.info("Did not receive credentials (may be error)")
         if viewModel.credentialState == .none, !viewModel.otpEnabled {

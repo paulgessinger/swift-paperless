@@ -9,7 +9,11 @@ import GRDB
 /// `Persistence` never depends on `Networking` or sees wire shapes.
 ///
 /// Two columns carry nested data as JSON: `user` (`StoredUser`) and
-/// `extra_headers` (`[StoredHeader]`). They are encoded with the record's own
+/// `extra_headers` (`[StoredHeader]`), plus `pending_extra_headers`. The
+/// headers' source of truth is the server's keychain item. `extra_headers`
+/// only holds headers from builds before that, until the keychain copy is
+/// verified; `pending_extra_headers` holds an edit until it is. Neither is
+/// written by ``Database/saveConnection(_:)``. They are encoded with the record's own
 /// `storageEncoder` / `storageDecoder`, not the wire encoder — storage shape
 /// is independent of API shape on purpose.
 public struct ConnectionRecord: Equatable, Sendable, Codable {
@@ -19,6 +23,8 @@ public struct ConnectionRecord: Equatable, Sendable, Codable {
   public var identity: String?
   public var user: StoredUser
   public var extraHeaders: [StoredHeader]
+  /// A header edit not yet verified in the keychain; `nil` when none is.
+  public var pendingExtraHeaders: [StoredHeader]?
   public var needsAuth: Bool
   /// Raw value of AppShared's `OfflineBrowsingMode` (per-server config). Stored
   /// as a string so `Persistence` stays free of the AppShared enum.
@@ -41,6 +47,7 @@ public struct ConnectionRecord: Equatable, Sendable, Codable {
     identity: String? = nil,
     user: StoredUser,
     extraHeaders: [StoredHeader] = [],
+    pendingExtraHeaders: [StoredHeader]? = nil,
     needsAuth: Bool = false,
     offlineBrowsingMode: String = "recentlyBrowsed",
     syncOverCellular: Bool = false,
@@ -54,6 +61,7 @@ public struct ConnectionRecord: Equatable, Sendable, Codable {
     self.identity = identity
     self.user = user
     self.extraHeaders = extraHeaders
+    self.pendingExtraHeaders = pendingExtraHeaders
     self.needsAuth = needsAuth
     self.offlineBrowsingMode = offlineBrowsingMode
     self.syncOverCellular = syncOverCellular
@@ -95,6 +103,7 @@ public struct ConnectionRecord: Equatable, Sendable, Codable {
     case identity
     case user
     case extraHeaders = "extra_headers"
+    case pendingExtraHeaders = "pending_extra_headers"
     case needsAuth = "needs_auth"
     case offlineBrowsingMode = "offline_browsing_mode"
     case syncOverCellular = "sync_over_cellular"
@@ -116,6 +125,7 @@ extension ConnectionRecord: FetchableRecord, PersistableRecord, TableRecord {
     public static let identity = Column(CodingKeys.identity)
     public static let user = Column(CodingKeys.user)
     public static let extraHeaders = Column(CodingKeys.extraHeaders)
+    public static let pendingExtraHeaders = Column(CodingKeys.pendingExtraHeaders)
     public static let needsAuth = Column(CodingKeys.needsAuth)
     public static let offlineBrowsingMode = Column(CodingKeys.offlineBrowsingMode)
     public static let syncOverCellular = Column(CodingKeys.syncOverCellular)

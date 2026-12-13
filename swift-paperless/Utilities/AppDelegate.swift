@@ -74,6 +74,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     // Before anything asks for the stack: this process owns the library's
     // background download session.
     AppStackHolder.buildsFileDownloader = true
+    AppStackHolder.reconcilesKeychain = true
     let suspension = AppStackHolder.suspension
     suspension.attach(
       isInBackground: application.applicationState == .background,

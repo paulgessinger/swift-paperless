@@ -45,6 +45,12 @@ struct MainView: View {
   /// notes after it. Installs that already have a server skip it.
   @State private var showOnboarding: Bool
 
+  /// The user chose to add a server by hand over the ones keychain sync found.
+  @State private var addingServerManually = false
+  /// A conflict choice is being applied; keeps its alert from coming back
+  /// meanwhile.
+  @State private var resolvingKeychainConflict = false
+
   @StateObject private var biometricLockManager: BiometricLockManager
 
   // Per-scene routing state. Owning this here (instead of a global
@@ -59,14 +65,35 @@ struct MainView: View {
     TransferStatistics.install()
     ReviewPrompt.current.recordActiveDay()
     self.stack = stack
+    // A new install, or a restore whose servers came back through iCloud
+    // Keychain (they are found, but none is active yet).
+    let manager = stack.connectionManager
     _showOnboarding = State(
-      initialValue: AppSettings.shared.lastAppVersion == nil
-        && stack.connectionManager.connection == nil)
+      initialValue: manager.connection == nil
+        && (AppSettings.shared.lastAppVersion == nil || !manager.connections.isEmpty))
     let errorController = ErrorController()
     errorController.installConnectivityPolicy(networkMonitor: stack.networkMonitor)
     _errorController = StateObject(wrappedValue: errorController)
     _biometricLockManager = StateObject(
       wrappedValue: BiometricLockManager(errorController: errorController))
+  }
+
+  /// Servers found in iCloud Keychain and none active yet: offer them before
+  /// the login screen.
+  private var showDiscoveredServers: Bool {
+    !addingServerManually && manager.activeConnectionId == nil && !manager.connections.isEmpty
+  }
+
+  private func resolve(_ conflict: KeychainConflict, useICloud: Bool) {
+    resolvingKeychainConflict = true
+    Task {
+      defer { resolvingKeychainConflict = false }
+      do {
+        try await manager.resolve(conflict, useICloud: useICloud)
+      } catch {
+        errorController.push(error: error)
+      }
+    }
   }
 
   private func handleUrlOpen(_ url: URL) {
@@ -361,12 +388,31 @@ struct MainView: View {
             withAnimation { showOnboarding = false }
           }
           .transition(.opacity)
+        } else if showDiscoveredServers {
+          DiscoveredServersView(
+            servers: manager.connections.values.sorted { $0.label < $1.label },
+            onContinue: {
+              if let first = manager.connections.values.min(by: { $0.label < $1.label }) {
+                manager.setActiveConnection(id: first.id)
+              }
+            },
+            onAddAnother: { withAnimation { addingServerManually = true } }
+          )
+          .transition(.opacity)
         } else {
           LoginView(connectionManager: manager)
             .environmentObject(errorController)
         }
       }
       .interactiveDismissDisabled()
+      // Items from other devices can arrive while the user is still here, and
+      // keychain sync posts no notification.
+      .task {
+        while !Task.isCancelled {
+          await manager.syncWithKeychain().value
+          try? await Task.sleep(for: .seconds(5))
+        }
+      }
     }
 
     // Only one sheet can be presented from a given view at a time. When the
@@ -472,6 +518,12 @@ struct MainView: View {
 
         Logger.shared.notice("App becomes active")
 
+        // Picks up servers added or removed on the user's other devices; the
+        // launch pass ran when the stack was built.
+        if !initialDisplay {
+          manager.syncWithKeychain()
+        }
+
         // Cache-first: foreground refresh syncs the element cache silently, then
         // (when "Entire library" is on) tops up the proactive fill — a no-op once
         // the coverage marker is fresh. The initial launch sync is handled by
@@ -515,6 +567,28 @@ struct MainView: View {
       if let active = manager.activeConnectionId, new.contains(active), !old.contains(active) {
         TelemetryService.record(.auth)
       }
+    }
+
+    .alert(
+      String(localized: .settings(.keychainConflictTitle)),
+      isPresented: Binding(
+        get: {
+          !manager.keychainConflicts.isEmpty && !resolvingKeychainConflict && !showLoginScreen
+        },
+        set: { _ in }),
+      presenting: manager.keychainConflicts.first
+    ) { conflict in
+      Button(String(localized: .settings(.keychainConflictUseICloud))) {
+        resolve(conflict, useICloud: true)
+      }
+      Button(String(localized: .settings(.keychainConflictUseThisDevice))) {
+        resolve(conflict, useICloud: false)
+      }
+    } message: { conflict in
+      Text(
+        .settings(
+          .keychainConflictMessage(
+            "\(conflict.username)@\(conflict.url.host() ?? conflict.url.absoluteString)")))
     }
 
     .onOpenURL(perform: handleUrlOpen)

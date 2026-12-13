@@ -16,7 +16,7 @@ struct DatabaseSchemaTests {
         names == [
           "id", "url", "friendly_name", "identity", "user", "extra_headers", "needs_auth",
           "offline_browsing_mode", "sync_over_cellular", "api_version", "backend_version",
-          "auth_method",
+          "auth_method", "pending_extra_headers",
         ])
 
       // Added by V8 on an existing table, so it needs a default for every row
@@ -477,6 +477,32 @@ struct DatabaseSchemaTests {
       record.authMethod = "sso"
       try record.update(db)
       #expect(try ConnectionRecord.fetchOne(db, key: server)?.authMethod == "sso")
+    }
+  }
+
+  @Test("v23 and v24 add the dismissal table and a nullable pending-headers column")
+  func v23v24() throws {
+    let server = UUID()
+    let queue = try DatabaseQueue()
+    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    try migrator.migrate(queue, upTo: "v22_add_server_auth_method")
+    try queue.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO server (id, url, user, extra_headers, needs_auth, offline_browsing_mode)
+          VALUES (?, 'https://example.com/api/', '{"id":1,"isSuperUser":true,"username":"a","groups":[]}', '[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","key":"X","value":"y"}]', 0, 'recentlyBrowsed')
+          """, arguments: [server])
+    }
+    migrator.eraseDatabaseOnSchemaChange = false
+    try migrator.migrate(queue)
+
+    try queue.read { db in
+      #expect(try db.tableExists("dismissed_server"))
+      let pk = try #require(try db.primaryKey("dismissed_server"))
+      #expect(pk.columns == ["url", "username"])
+      let record = try #require(try ConnectionRecord.fetchOne(db, key: server))
+      #expect(record.pendingExtraHeaders == nil)
+      #expect(record.extraHeaders.map(\.key) == ["X"])
     }
   }
 

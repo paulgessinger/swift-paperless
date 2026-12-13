@@ -434,7 +434,7 @@ struct DocumentView: View {
           logoutRequested = true
         } label: {
           Label(
-            String(localized: .app(.logout)),
+            String(localized: .settings(.removeFromThisDevice)),
             systemImage: "rectangle.portrait.and.arrow.right"
           )
           .foregroundStyle(.red)
@@ -450,9 +450,15 @@ struct DocumentView: View {
         String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
         titleVisibility: .visible
       ) {
-        Button(String(localized: .app(.logout)), role: .destructive) {
-          connectionManager.logout(animated: true)
+        Button(String(localized: .settings(.removeFromThisDevice)), role: .destructive) {
+          do {
+            try connectionManager.removeFromThisDevice(animated: true)
+          } catch {
+            errorController.push(error: error)
+          }
         }
+      } message: {
+        Text(.settings(.removeFromThisDeviceConfirmation))
       }
 
       if isDataScannerAvailable, horizontalSizeClass != .regular {

@@ -96,7 +96,7 @@ struct LoginView: View {
     _stage = State(initialValue: stage)
   }
 
-  private func loginSucceeded(stored: StoredConnection) {
+  private func loginSucceeded(login: ValidatedLogin) {
     Haptics.shared.notification(.success)
 
     showSuccessOverlay = true
@@ -107,7 +107,7 @@ struct LoginView: View {
         try? await Task.sleep(for: .seconds(0.2))
       }
       do {
-        try connectionManager.login(stored)
+        try connectionManager.login(login)
       } catch {
         // The credentials were valid but the row didn't reach the DB. Say so
         // rather than dropping the user back to a login screen that looks

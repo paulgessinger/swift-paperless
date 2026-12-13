@@ -56,6 +56,27 @@ extension Database {
     }
   }
 
+  /// Insert a row, or update every column of an existing one except the two
+  /// header columns, which only the header accessors write. A whole-row write
+  /// from a stale in-memory copy can't undo a header move or a pending edit.
+  public func saveConnection(_ record: ConnectionRecord) throws(DatabaseError) {
+    try wrapping("saveConnection") {
+      try writer.write { db in
+        if try ConnectionRecord.exists(db, key: record.id) {
+          let headerColumns: Set<String> = [
+            ConnectionRecord.CodingKeys.extraHeaders.rawValue,
+            ConnectionRecord.CodingKeys.pendingExtraHeaders.rawValue,
+          ]
+          let columns = try db.columns(in: ConnectionRecord.databaseTableName)
+            .map(\.name).filter { !headerColumns.contains($0) }
+          try record.update(db, columns: columns)
+        } else {
+          try record.insert(db)
+        }
+      }
+    }
+  }
+
   /// Delete a connection row by id.
   /// - Returns: `true` if a row was deleted, `false` if no such row existed.
   @discardableResult
@@ -84,6 +105,84 @@ extension Database {
             sql: "UPDATE server SET needs_auth = ? WHERE id = ?",
             arguments: [flag, id])
         }
+      }
+    }
+  }
+
+  // MARK: Extra headers
+
+  /// Records a header edit as pending until the keychain copy is verified.
+  /// An empty list is an edit too.
+  ///
+  /// No-op if the id doesn't match a row.
+  public func setPendingExtraHeaders(
+    _ headers: [ConnectionRecord.StoredHeader], forConnection id: UUID
+  ) throws(DatabaseError) {
+    try wrapping("setPendingExtraHeaders") {
+      try writer.write { db in
+        let json = String(
+          decoding: try ConnectionRecord.storageEncoder.encode(headers), as: UTF8.self)
+        _ = try ConnectionRecord.filter(key: id).updateAll(
+          db, ConnectionRecord.Columns.pendingExtraHeaders.set(to: json))
+      }
+    }
+  }
+
+  /// Drops the pending edit, and with it any pre-keychain headers it
+  /// superseded, if the pending edit is still `expected`: a newer edit
+  /// written meanwhile stays.
+  ///
+  /// - Returns: whether the row was cleared.
+  @discardableResult
+  public func clearPendingExtraHeaders(
+    forConnection id: UUID, ifEqualTo expected: [ConnectionRecord.StoredHeader]
+  ) throws(DatabaseError) -> Bool {
+    try wrapping("clearPendingExtraHeaders") {
+      try writer.write { db in
+        guard var record = try ConnectionRecord.fetchOne(db, key: id),
+          record.pendingExtraHeaders == expected
+        else { return false }
+        record.pendingExtraHeaders = nil
+        record.extraHeaders = []
+        try record.update(
+          db,
+          columns: [
+            ConnectionRecord.Columns.pendingExtraHeaders, ConnectionRecord.Columns.extraHeaders,
+          ])
+        return true
+      }
+    }
+  }
+
+  /// Empties `extra_headers` once its headers are verified in the keychain,
+  /// if it still holds `expected`: another process may have changed it.
+  ///
+  /// - Returns: whether the row was cleared.
+  @discardableResult
+  public func clearExtraHeaders(
+    forConnection id: UUID, ifEqualTo expected: [ConnectionRecord.StoredHeader]
+  ) throws(DatabaseError) -> Bool {
+    try wrapping("clearExtraHeaders") {
+      try writer.write { db in
+        guard var record = try ConnectionRecord.fetchOne(db, key: id),
+          record.extraHeaders == expected
+        else { return false }
+        record.extraHeaders = []
+        try record.update(db, columns: [ConnectionRecord.Columns.extraHeaders])
+        return true
+      }
+    }
+  }
+
+  /// Empties both header columns, when a sign-in has just written the
+  /// headers to the keychain.
+  public func clearExtraHeaderColumns(forConnection id: UUID) throws(DatabaseError) {
+    try wrapping("clearExtraHeaderColumns") {
+      try writer.write { db in
+        _ = try ConnectionRecord.filter(key: id).updateAll(
+          db,
+          ConnectionRecord.Columns.extraHeaders.set(to: "[]"),
+          ConnectionRecord.Columns.pendingExtraHeaders.set(to: nil))
       }
     }
   }
@@ -145,8 +244,8 @@ extension Database {
   /// Exporting first turns the wipe into a round trip: export → wipe →
   /// relaunch → the v2 migration re-imports what was exported.
   ///
-  /// Tokens are unaffected either way — they live in the keychain keyed by
-  /// URL + username, not in the database or in this payload.
+  /// Tokens and extra headers are unaffected either way — they live in the
+  /// keychain keyed by URL + username, not in the database or in this payload.
   ///
   /// Overwrites any payload already under the key, and does nothing to the
   /// `needs_auth` flag, which the legacy shape can't express.

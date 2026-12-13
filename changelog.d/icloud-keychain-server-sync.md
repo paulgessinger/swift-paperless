@@ -1,0 +1,3 @@
+- Your servers' logins now sync through iCloud Keychain, end-to-end encrypted. On a new device, or after restoring a backup, onboarding offers the servers from your other devices, already signed in. Server names, downloaded documents and client certificates stay on each device. Turn it off in Settings → Preferences
+- Removing a server now removes it from this device only; other devices keep it. A separate "Remove Saved Login from iCloud Keychain" signs all your devices out of it
+- Extra headers are now stored in the keychain instead of the app's database
