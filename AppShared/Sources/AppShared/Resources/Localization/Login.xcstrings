@@ -2611,6 +2611,18 @@
         }
       }
     },
+    "oidcErrorProviderRedirectFailed" : {
+      "comment" : "OIDC login error, shown when Paperless answers the request to start a provider login with an error instead of a redirect. The argument is the HTTP status code returned by Paperless.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless could not start the login with this provider (HTTP %@)."
+          }
+        }
+      }
+    },
     "oidcErrorTokenExchangeFailed" : {
       "comment" : "OIDC login error. The argument is the OAuth2 error returned by the identity provider.",
       "extractionState" : "manual",
