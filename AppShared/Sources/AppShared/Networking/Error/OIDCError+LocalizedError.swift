@@ -18,6 +18,8 @@ extension OIDCError: @retroactive LocalizedError {
       String(localized: .login(.oidcErrorMissingCsrf))
     case .missingScope:
       String(localized: .login(.oidcErrorMissingScope))
+    case .providerRedirectFailed(let statusCode):
+      String(localized: .login(.oidcErrorProviderRedirectFailed("\(statusCode)")))
     case .missingCode:
       String(localized: .login(.oidcErrorMissingCode))
     case .missingConfigurationURL:

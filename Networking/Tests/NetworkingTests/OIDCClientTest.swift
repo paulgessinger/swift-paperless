@@ -177,6 +177,23 @@ struct OIDCClientTest {
     #expect(scope == "openid")
   }
 
+  @Test
+  func fetchScope_reportsStatusWhenServerDoesNotRedirect() async throws {
+    MockURLProtocol.responder = { request in
+      (
+        HTTPURLResponse(
+          url: request.url!, statusCode: 400, httpVersion: "HTTP/1.1", headerFields: nil)!,
+        Data("<h1>Bad Request (400)</h1>".utf8)
+      )
+    }
+    defer { MockURLProtocol.reset() }
+
+    let client = try makeClient()
+    await #expect(throws: OIDCError.providerRedirectFailed(statusCode: 400)) {
+      _ = try await client.fetchScope(providerId: "pocketid", csrf: "csrf-value")
+    }
+  }
+
   // MARK: - extra headers
 
   @Test(.bug("https://github.com/paulgessinger/swift-paperless/issues/845", id: 845))
@@ -294,6 +311,17 @@ struct OIDCClientTest {
   func defaultSession_answersClientCertificateChallenges() throws {
     let client = try OIDCClient(baseURL: Self.baseURL, redirectURI: Self.redirectURI)
     #expect(client.session.delegate is PaperlessURLSessionDelegate)
+  }
+
+  @Test
+  func defaultSession_usesItsOwnCookieStorage() throws {
+    let first = try OIDCClient(baseURL: Self.baseURL, redirectURI: Self.redirectURI)
+    let second = try OIDCClient(baseURL: Self.baseURL, redirectURI: Self.redirectURI)
+    let storage = try #require(first.session.configuration.httpCookieStorage)
+    #expect(storage !== HTTPCookieStorage.shared)
+    // `fetchCSRF` reads the cookie back through `session.configuration`.
+    #expect(storage === first.session.configuration.httpCookieStorage)
+    #expect(storage !== second.session.configuration.httpCookieStorage)
   }
 
   // MARK: - exchangeIdTokenWithPaperless
