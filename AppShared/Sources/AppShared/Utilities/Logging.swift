@@ -19,6 +19,9 @@ extension Logger {
   /// `log stream --predicate 'category == "Sync"'` to watch the whole
   /// multi-server sync in isolation.
   public static let sync = Logger(subsystem: subsystem, category: "Sync")
+  /// Differences between a filter's answer from the cached rows and the
+  /// server's (`category == "LocalQuery"`).
+  public static let localQuery = Logger(subsystem: subsystem, category: "LocalQuery")
   public static let migration = Logger(
     subsystem: subsystem, category: "Migration")
   public static let biometric = Logger(

@@ -555,6 +555,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let pageSize = Endpoint.defaultDocumentPageSize
     let database = database
     let serverID = serverID
+    let searchApi = wrapped.searchApi
 
     // Page 1 is still awaited by the caller (first window on screen + the exact
     // total for the count pill) but is written from inside the fill's own task,
@@ -593,6 +594,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
         try await NetworkTransfer.$category.withValue(category) {
           var position = 0
           let deletions: DocumentDeletionMark
+          // Diagnostics only: compares the filter evaluated over the cached
+          // rows with the server's answer and logs how they differ. Nothing
+          // in the fill depends on it.
+          var comparison: LocalAnswerComparison?
           do {
             // Captured before the request: a mark landing while it is in flight
             // keeps the order stale, and a document deleted meanwhile stays out
@@ -601,7 +606,15 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
             let basis = try await database.queryWriteBasis(
               queryKey: key, serverID: serverID)
             deletions = basis.deletions
+            // Computed alongside the request and awaited before
+            // `replaceQueryPage` writes the page's documents to the `document`
+            // table: the local answer is read from that table, as it was
+            // before this fill.
+            async let localAnswer = Self.localAnswer(
+              to: filter, searchApi: searchApi, database: database, serverID: serverID)
             let batch = try await source.fetch(limit: pageSize)
+            comparison = await localAnswer.map(LocalAnswerComparison.init)
+            comparison?.compare(serverPage: batch)
             let total = await source.totalCount
             // Rejected only if a newer rewrite already landed; appending to its
             // order would garble it.
@@ -637,6 +650,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
             // may already have landed — writing here would graft our stale
             // positions onto its rows.
             try Task.checkCancellation()
+            comparison?.compare(serverPage: batch)
             let total = await source.totalCount
             try await database.appendQueryPage(
               queryKey: key, serverID: serverID, documents: batch,
@@ -656,6 +670,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
           // whole run: another fill drains us first, and the membership sweep
           // steps over an owned key.
           try await database.markQueryFillComplete(queryKey: key, serverID: serverID)
+          comparison?.summary.log()
         }
       }
     }
@@ -691,6 +706,15 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     }
     try Task.checkCancellation()
     return QueryFillHandle(queryKey: key, totalCount: total, fillTask: task)
+  }
+
+  /// The local answer a fill compares the server's with, or `nil` if the filter
+  /// can't be answered locally. A failure only costs the comparison.
+  private nonisolated static func localAnswer(
+    to filter: FilterState, searchApi: FilterState.SearchApi, database: Database, serverID: UUID
+  ) async -> LocalQueryAnswer? {
+    try? await database.localMembership(
+      matching: filter, searchApi: searchApi, serverID: serverID, skippingShortSearches: true)
   }
 
   /// Whether a fill (or the membership sweep's own rewrite) currently owns this

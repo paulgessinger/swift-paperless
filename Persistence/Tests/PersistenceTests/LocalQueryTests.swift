@@ -145,6 +145,25 @@ struct LocalQueryTests {
     #expect(try await ids(database, filter()) == [1, 2, 3])
   }
 
+  @Test("The membership splits this server's cached documents into matched and not")
+  func membership() async throws {
+    let other = UUID()
+    let database = try Database.seeded(
+      serverID: server,
+      documents: [doc(1, correspondent: 5), doc(2, modified: day(2024, 3, 1)), doc(3)])
+    try FileFixtures.addServer(other, to: database)
+    try await database.upsertDocuments([doc(9)], serverID: other)
+
+    let answer = try #require(
+      try await database.localMembership(
+        matching: filter { $0.correspondent = .anyOf(ids: [5]) }, searchApi: .tantivy,
+        serverID: server))
+    #expect(answer.matches.map(\.id) == [1])
+    #expect(
+      Set(answer.others.map(\.id)) == [2, 3]
+        && answer.others.first { $0.id == 2 }?.modified == day(2024, 3, 1))
+  }
+
   // MARK: - Dates
 
   @Test("A date range includes both of its days")
@@ -397,6 +416,22 @@ struct LocalQueryTests {
     #expect(try await unsupported(database, filter) == [.advancedSearch])
     // Before 3.0 the search stays its own parameter.
     #expect(try await ids(database, filter, searchApi: .legacy) != nil)
+  }
+
+  @Test("The membership leaves out a search term of one or two characters on request")
+  func shortSearch() async throws {
+    let database = try Database.seeded(serverID: server, documents: [doc(1, title: "Brief")])
+
+    #expect(try await ids(database, search("br", .title)) == [1])
+    for (text, answered) in [("br", false), ("bri", true), ("brief e", false)] {
+      let answer = try await database.localMembership(
+        matching: search(text, .title), searchApi: .tantivy, serverID: server,
+        skippingShortSearches: true)
+      #expect((answer != nil) == answered)
+    }
+    #expect(
+      try await database.localMembership(
+        matching: search("br", .title), searchApi: .tantivy, serverID: server) != nil)
   }
 
   // MARK: - Unsupported
