@@ -1,0 +1,1 @@
+- URL and document link custom fields shown in the document detail view have a button to open the link or linked document, also on documents you can't edit

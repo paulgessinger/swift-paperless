@@ -146,6 +146,27 @@ extension Database {
     return stream(observation)
   }
 
+  /// Live titles of the documents among `ids` that are cached.
+  public func observeDocumentTitles(
+    serverID: UUID, ids: [UInt]
+  ) -> AsyncThrowingStream<[UInt: String], Error> {
+    let observation =
+      ValueObservation
+      .tracking { db in
+        let rows =
+          try DocumentRecord
+          .select(Column("id"), Column("title"))
+          .filter(Column("server_id") == serverID && ids.contains(Column("id")))
+          .asRequest(of: Row.self)
+          .fetchAll(db)
+        return Dictionary(
+          rows.map { (UInt(clamping: $0["id"] as Int64), $0["title"] as String) },
+          uniquingKeysWith: { first, _ in first })
+      }
+      .removeDuplicates()
+    return stream(observation)
+  }
+
   /// Live count of `document` rows cached for a server — a diagnostic surface
   /// (the Offline & Sync screen) so the proactive fill and the downgrade GC's
   /// effect are visible without a debugger.

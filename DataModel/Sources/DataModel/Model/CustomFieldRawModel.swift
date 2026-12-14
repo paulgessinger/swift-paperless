@@ -131,6 +131,20 @@ public struct CustomFieldRawEntryList: Codable, Sendable, Equatable, Hashable,
     values.endIndex
   }
 
+  /// Gives `field` the entry it has in `other`, or removes it if `other` has
+  /// none. The other entries stay as they are, and a new entry goes last.
+  public mutating func copyEntry(for field: UInt, from other: CustomFieldRawEntryList) {
+    guard let entry = other.values.first(where: { $0.field == field }) else {
+      values.removeAll { $0.field == field }
+      return
+    }
+    if let index = values.firstIndex(where: { $0.field == field }) {
+      values[index] = entry
+    } else {
+      values.append(entry)
+    }
+  }
+
   /// Encodes the custom field entries as a JSON object (dictionary) with field IDs as keys.
   /// - Parameter encoder: The encoder to use for encoding.
   /// - Returns: The encoded data.

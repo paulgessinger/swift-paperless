@@ -469,6 +469,32 @@ struct CustomFieldRawModelTests {
     }
   }
 
+  @Test("Copying one entry replaces, adds or removes only that one")
+  func copyEntry() {
+    let latest = CustomFieldRawEntryList([
+      CustomFieldRawEntry(field: 1, value: .string("a")),
+      CustomFieldRawEntry(field: 2, value: .string("newer")),
+    ])
+    let edited = CustomFieldRawEntryList([
+      CustomFieldRawEntry(field: 1, value: .string("b")),
+      CustomFieldRawEntry(field: 2, value: .string("older")),
+      CustomFieldRawEntry(field: 3, value: .integer(3)),
+    ])
+
+    var replaced = latest
+    replaced.copyEntry(for: 1, from: edited)
+    #expect(replaced.values.map(\.value) == [.string("b"), .string("newer")])
+
+    var added = latest
+    added.copyEntry(for: 3, from: edited)
+    #expect(added.values.map(\.field) == [1, 2, 3])
+    #expect(added.values[1].value == .string("newer"))
+
+    var removed = latest
+    removed.copyEntry(for: 1, from: CustomFieldRawEntryList())
+    #expect(removed.values == [CustomFieldRawEntry(field: 2, value: .string("newer"))])
+  }
+
   @Test("Test encoding to dictionary with duplicate field IDs throws error")
   func testEncodingToDictionaryWithDuplicateFieldIdsThrows() throws {
     let entryList = CustomFieldRawEntryList([

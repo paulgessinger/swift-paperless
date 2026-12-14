@@ -51,8 +51,7 @@ struct AsnEditSheet: View {
     Task {
       do {
         saving = true
-        viewModel.document.asn = parsedAsn
-        try await viewModel.updateDocument()
+        try await viewModel.updateDocument { $0.asn = parsedAsn }
         Haptics.shared.notification(.success)
         saving = false
         dismiss()

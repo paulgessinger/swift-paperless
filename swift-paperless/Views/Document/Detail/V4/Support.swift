@@ -36,17 +36,24 @@ enum TransitionID: Hashable {
   case duplicates
   case title
   case customFields
+  case customField(UInt)
+  case detailFields
 }
 
 enum AspectLabel {
   case text(String)
+  /// Each on its own line.
+  case lines([String])
   case notAssigned
   case `private`
+  case invalid
 
   var displayText: String? {
     switch self {
     case .text(let value): value
+    case .lines(let lines): lines.joined(separator: "\n")
     case .private: String(localized: .permissions(.private))
+    case .invalid: String(localized: .customFields(.invalidValue))
     case .notAssigned: nil
     }
   }
@@ -58,13 +65,50 @@ enum AspectLabel {
 }
 
 struct EditableAspect: View {
-  let title: LocalizedStringResource?
+  /// What tapping does, shown by the symbol at the trailing edge.
+  enum Accessory {
+    case edit
+    case locked
+    /// Opens something other than an editor.
+    case disclosure
+    /// The value is only shown.
+    case none
+
+    var systemImage: String? {
+      switch self {
+      case .edit: "pencil"
+      case .locked: "lock.fill"
+      case .disclosure: "chevron.right"
+      case .none: nil
+      }
+    }
+
+    var isTappable: Bool {
+      switch self {
+      case .edit, .disclosure: true
+      case .locked, .none: false
+      }
+    }
+  }
+
+  /// Something the value refers to, which can be opened without editing it.
+  struct OpenItem: Identifiable {
+    let id: String
+    let title: String
+    let open: () -> Void
+  }
+
+  let title: String?
   let label: AspectLabel
   let systemImage: String
   let transitionID: TransitionID?
   let namespace: Namespace.ID?
   let action: (() -> Void)?
-  let enabled: Bool
+  let accessory: Accessory
+  /// Has a full row, so the label may take several lines.
+  let wide: Bool
+  /// Opened by a button of their own, which works on a locked field too.
+  let openItems: [OpenItem]
 
   @ScaledMetric(relativeTo: .body)
   private var fontSizeRaw = 15
@@ -94,13 +138,15 @@ struct EditableAspect: View {
   private var editButtonColor
 
   init(
-    title: LocalizedStringResource? = nil,
+    title: String? = nil,
     label: AspectLabel,
     systemImage: String,
     action: (() -> Void)? = nil,
     transitionID: TransitionID? = nil,
     namespace: Namespace.ID? = nil,
-    enabled: Bool = true
+    accessory: Accessory = .edit,
+    wide: Bool = false,
+    openItems: [OpenItem] = []
   ) {
     self.title = title
     self.label = label
@@ -108,14 +154,42 @@ struct EditableAspect: View {
     self.action = action
     self.transitionID = transitionID
     self.namespace = namespace
-    self.enabled = enabled
+    self.accessory = accessory
+    self.wide = wide
+    self.openItems = openItems
+  }
+
+  /// Half the height of a pill with one line, which makes that a capsule.
+  private var cornerRadius: CGFloat {
+    iconDiameter / 2 + pillPadding
   }
 
   private var accessibilityText: Text {
     if let title {
-      Text(title) + Text(verbatim: ": ") + Text(label.displayText ?? "")
+      Text(verbatim: "\(title): \(label.displayText ?? "")")
     } else {
       Text(label.displayText ?? "")
+    }
+  }
+
+  @ViewBuilder
+  private var labelText: some View {
+    switch label {
+    case .lines(let lines):
+      VStack(alignment: .leading, spacing: 1) {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+          Text(line).lineLimit(1)
+        }
+      }
+    case .invalid:
+      Label(label.displayText ?? "", systemImage: "exclamationmark.triangle.fill")
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(.red)
+        .lineLimit(1)
+    default:
+      Text(label.displayText ?? "—")
+        .lineLimit(wide ? 3 : 1)
+        .multilineTextAlignment(.leading)
     }
   }
 
@@ -137,7 +211,7 @@ struct EditableAspect: View {
 
         VStack(alignment: .leading, spacing: 1) {
           if let title {
-            Text(title)
+            Text(verbatim: title)
               .font(.caption2)
               .fontWeight(.semibold)
               .textCase(.uppercase)
@@ -145,24 +219,25 @@ struct EditableAspect: View {
               .lineLimit(1)
               .truncationMode(.tail)
           }
-          Text(label.displayText ?? "—")
+          labelText
             .italic(label.isPrivate)
-            .lineLimit(1)
             .truncationMode(.tail)
         }
         .padding(.leading, 8)
-        .padding(.vertical, 2)
+        .padding(.vertical, wide ? 4 : 2)
 
         Spacer(minLength: 8)
 
-        Image(systemName: enabled ? "pencil" : "lock.fill")
-          .foregroundStyle(editButtonColor)
-          .padding(.trailing, 2 + fontSize / 2)
+        if !openItems.isEmpty {
+          Color.clear.frame(width: openButtonWidth, height: 1)
+        }
+
+        accessoryImage
       }
       .font(.system(size: fontSize))
       .frame(maxWidth: .infinity)
       .background {
-        Capsule()
+        RoundedRectangle(cornerRadius: cornerRadius)
           .fill(backgroundColor)
       }
       .dynamicTypeSize(...DynamicTypeSize.large)
@@ -176,7 +251,54 @@ struct EditableAspect: View {
     }
     .accessibilityLabel(accessibilityText)
     .buttonStyle(.plain)
-    .allowsHitTesting(enabled)
+    .allowsHitTesting(accessory.isTappable)
+    .overlay(alignment: .trailing) {
+      if !openItems.isEmpty {
+        HStack(spacing: 0) {
+          openButton
+          // Puts the button where the label leaves room for it.
+          accessoryImage.hidden()
+        }
+        .font(.system(size: fontSize))
+        .dynamicTypeSize(...DynamicTypeSize.large)
+      }
+    }
+  }
+
+  private var openButtonWidth: CGFloat { 40 }
+
+  @ViewBuilder
+  private var accessoryImage: some View {
+    if let image = accessory.systemImage {
+      Image(systemName: image)
+        .foregroundStyle(editButtonColor)
+        .padding(.trailing, 2 + fontSize / 2)
+    }
+  }
+
+  @ViewBuilder
+  private var openButton: some View {
+    let image = Image(systemName: "arrow.up.right.circle.fill")
+      .imageScale(.large)
+      .foregroundStyle(.tint)
+      .frame(width: openButtonWidth)
+      .frame(maxHeight: .infinity)
+      .contentShape(.rect)
+    Group {
+      if openItems.count == 1, let item = openItems.first {
+        Button(action: item.open) { image }
+      } else {
+        Menu {
+          ForEach(openItems) { item in
+            Button(item.title, action: item.open)
+          }
+        } label: {
+          image
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title.map { Text(.app(.documentDetailOpenField($0))) } ?? Text(.app(.open)))
   }
 }
 
