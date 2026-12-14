@@ -1,0 +1,1 @@
+- The app now requires iOS 17.2 or later

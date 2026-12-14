@@ -6,7 +6,7 @@ SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
 
 // Project-level deployment target. Targets override as needed (app/extension use 17.0).
-IPHONEOS_DEPLOYMENT_TARGET = 16.4
+IPHONEOS_DEPLOYMENT_TARGET = 17.2
 
 DEVELOPMENT_TEAM = ZHKJ4NHK6F
 

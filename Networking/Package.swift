@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "Networking",
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [

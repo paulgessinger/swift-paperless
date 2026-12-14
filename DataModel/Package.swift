@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "DataModel",
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [

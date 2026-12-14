@@ -9,7 +9,7 @@ let package = Package(
   // Builds for macOS so the package can be tested on the host via
   // `swift test`; views and UIKit-dependent code live in AppViews.
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [

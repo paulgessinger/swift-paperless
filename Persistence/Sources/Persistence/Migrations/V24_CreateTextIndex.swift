@@ -9,7 +9,7 @@ import GRDB
 /// indexed, which tells a replaced text from an indexed one.
 ///
 /// Contentless: the text stays in the `ContentStore` only. `contentless_delete`
-/// removes an entry without its text and needs SQLite 3.43. `detail=none`
+/// removes an entry without its text and needs SQLite 3.43 (iOS 17.2). `detail=none`
 /// records which texts hold a term, not where. The terms are the server's
 /// (`swp_simple`, see ``SimpleSearchTokenizer``), and `text_fts_vocab` lists
 /// them, so a search for a part of a term finds the terms that contain it.

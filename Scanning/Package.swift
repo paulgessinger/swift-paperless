@@ -9,7 +9,7 @@ let package = Package(
   // translation are host-runnable on macOS via `swift test --package-path
   // Scanning`. Production consumer is the iOS app target.
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
