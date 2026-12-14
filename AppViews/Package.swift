@@ -9,7 +9,7 @@ let package = Package(
   // iOS-only: SwiftUI/UIKit/VisionKit views with no macOS equivalent. Logic that
   // needs tests belongs in AppShared, which builds on the host.
   platforms: [
-    .iOS(.v17)
+    .iOS("17.2")
   ],
   products: [
     .library(

@@ -13,7 +13,7 @@ import GRDB
 /// columns the same queries are ~1.6 ms and ~6.5 ms.
 ///
 /// `JSONB` would have made the blob itself cheap to query, but it needs SQLite
-/// 3.45 and iOS 17 ships 3.43.
+/// 3.45 and iOS 17.2 ships 3.43.
 ///
 /// The two columns differ in kind, which matters for keeping them honest:
 ///

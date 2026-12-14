@@ -65,7 +65,7 @@ are unavailable in app extensions, such as `UIApplication.shared`. Symbols used
 across a package boundary are `public`.
 
 All packages use the Swift 6 language mode with strict concurrency and support
-iOS 17+. All but `AppViews` also build for macOS 14+, which is what makes them
+iOS 17.2+. All but `AppViews` also build for macOS 14+, which is what makes them
 testable on the host.
 
 ### Views

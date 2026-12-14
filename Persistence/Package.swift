@@ -9,7 +9,7 @@ let package = Package(
   // on macOS via `swift test --package-path Persistence`. Production consumer
   // is iOS-only (AppShared).
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
