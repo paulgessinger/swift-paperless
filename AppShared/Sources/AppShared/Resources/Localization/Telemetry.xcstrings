@@ -5,10 +5,52 @@
       "comment" : "Short description of usage sharing on the card above a beta build's release notes. Shown to beta testers only.",
       "extractionState" : "manual",
       "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kører en beta. Anonyme brugsdata viser mig, hvilke funktioner og serverversioner der kræver opmærksomhed før en udgivelse. Intet identificerer dig eller dine dokumenter."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du verwendest eine Beta. Anonyme Nutzungsdaten zeigen mir, welche Funktionen und Serverversionen vor einer Veröffentlichung Aufmerksamkeit brauchen. Nichts davon identifiziert dich oder deine Dokumente."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "You're running a beta. Anonymous usage tells me which features and server versions need attention before a release. Nothing identifies you or your documents."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous utilisez une bêta. Les données d'utilisation anonymes m'indiquent quelles fonctionnalités et versions de serveur nécessitent de l'attention avant une version publique. Rien ne permet de vous identifier, ni vous ni vos documents."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stai usando una beta. I dati di utilizzo anonimi mi indicano quali funzionalità e versioni del server richiedono attenzione prima di un rilascio. Niente identifica te o i tuoi documenti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je gebruikt een bèta. Anonieme gebruiksgegevens laten me zien welke functies en serverversies aandacht nodig hebben vóór een release. Niets identificeert jou of je documenten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używasz wersji beta. Anonimowe dane o użytkowaniu pokazują mi, które funkcje i wersje serwera wymagają uwagi przed wydaniem. Nic nie identyfikuje Ciebie ani Twoich dokumentów."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir beta sürümü kullanıyorsunuz. Anonim kullanım verileri, bir sürümden önce hangi özelliklerin ve sunucu sürümlerinin ilgi gerektirdiğini bana gösterir. Hiçbir şey sizi veya dokümanlarınızı tanımlamaz."
           }
         }
       }
