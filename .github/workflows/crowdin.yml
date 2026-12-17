@@ -37,7 +37,7 @@ jobs:
           install-only: true
 
       - name: Crowdin push
-        uses: crowdin/github-action@d651c77756acbe11a31d77a6fb79d8a239e1e05a # v3.6.0
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           command: push
 
@@ -66,7 +66,7 @@ jobs:
 
       - name: Crowdin push translations
         if: steps.gate.outputs.upload == 'true'
-        uses: crowdin/github-action@d651c77756acbe11a31d77a6fb79d8a239e1e05a # v3.6.0
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           command: push translations
           # Keep values equal to the source ("Scan"), and let repo edits
@@ -74,7 +74,7 @@ jobs:
           command_args: --import-eq-suggestions --auto-approve-imported
 
       - name: Crowdin pull
-        uses: crowdin/github-action@d651c77756acbe11a31d77a6fb79d8a239e1e05a # v3.6.0
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           command: pull
 
