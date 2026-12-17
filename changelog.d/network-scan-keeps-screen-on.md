@@ -1,0 +1,1 @@
+- The screen no longer locks during a network scan, so a long scan is not interrupted
