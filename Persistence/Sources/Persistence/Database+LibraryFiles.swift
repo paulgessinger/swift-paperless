@@ -79,7 +79,8 @@ extension Database {
         .filter { !excluding.contains($0.record.id) }
         .prefix(limit)
         .map { record, kinds in
-          let document = record.domain
+          // Only the version is read; tags and custom fields play no part.
+          let document = record.domain(tags: [], customFields: .init())
           return LibraryFileCandidate(
             documentID: record.id, versionID: document.currentVersionID,
             versionQueryID: document.versionQueryID, modified: record.modified ?? Date(),
@@ -110,7 +111,8 @@ extension Database {
             """,
           arguments: [serverID, below.map(Int64.init) ?? .max, limit]
         ).map { record in
-          let document = record.domain
+          // Only the version is read; tags and custom fields play no part.
+          let document = record.domain(tags: [], customFields: .init())
           return LibraryFileCandidate(
             documentID: record.id, versionID: document.currentVersionID,
             versionQueryID: document.versionQueryID, modified: record.modified ?? Date(),
