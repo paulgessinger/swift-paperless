@@ -75,14 +75,20 @@ enum LibraryCoverage {
 /// `CachingRepository`), same as ``LibraryCoverage`` above.
 enum QueryRetentionPolicy {
   /// How many *ad-hoc* query keys — a filter/sort combination that is neither
-  /// the default list nor a saved view — survive the sweep, most recently filled
-  /// first.
+  /// the default list nor a saved view — survive the sweep: the ones requested
+  /// last, then the most recently completed. Best effort, since the requests
+  /// are remembered only up to ``requestedCap`` and not across launches.
   ///
-  /// Twenty rather than a handful or a hundred: what the retention buys is "go
-  /// back to what I was just looking at and it's still there offline", which is
-  /// a session's worth of browsing, not a history. Each retained key costs one
-  /// `query_order` row per member document.
-  static let recentAdHocCap = 20
+  /// Few, because each pause while typing a search makes one, and each costs a
+  /// `query_order` row per matching document — most of the library for the
+  /// first letters. They only make going back to a recent search immediate;
+  /// without the server, the device evaluates most filters itself.
+  static let adHocCap = 6
+
+  /// How many requested keys of any kind a repository remembers. Larger than
+  /// ``adHocCap``, since a library fill requests every saved view and would
+  /// otherwise push out the ad-hoc list on screen.
+  static let requestedCap = 20
 }
 
 /// How a detail-fill or content-fill pass that ran to the end left things.
@@ -392,9 +398,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   private let activeFills = KeyOwnership<QueryKey>()
 
   /// Keys `fillQuery` has been asked for during this repository's lifetime, most
-  /// recent last, capped at ``QueryRetentionPolicy/recentAdHocCap``.
+  /// recent last, capped at ``QueryRetentionPolicy/requestedCap``.
   ///
-  /// This is what pins *the list on screen*. The persistent LRU cannot: it ranks
+  /// This is what keeps *the list on screen*. The persistent LRU cannot: it ranks
   /// on `query_meta.filled_at`, which is only stamped when a fill pages a query
   /// to the *end*, so a list the user is looking at right now over a flaky
   /// connection — the case where losing its cached rows is most visible — has no
@@ -406,9 +412,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   private func noteRequested(_ key: QueryKey) {
     recentlyRequestedKeys.removeAll { $0 == key }
     recentlyRequestedKeys.append(key)
-    if recentlyRequestedKeys.count > QueryRetentionPolicy.recentAdHocCap {
+    if recentlyRequestedKeys.count > QueryRetentionPolicy.requestedCap {
       recentlyRequestedKeys.removeFirst(
-        recentlyRequestedKeys.count - QueryRetentionPolicy.recentAdHocCap)
+        recentlyRequestedKeys.count - QueryRetentionPolicy.requestedCap)
     }
   }
 
@@ -1831,16 +1837,15 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       reachable.insert(QueryKey(serverID: serverID, filter: FilterState(savedView: view)))
     }
     reachable.formUnion(activeFills.ownedKeys)
-    reachable.formUnion(recentlyRequestedKeys)
-    // The LRU ranks *last*, over what is not already pinned. Ranking the whole
+    // Ranked *last*, over what is not already reachable. Ranking the whole
     // cached set would let the default list and the saved views — reachable for
     // their own reasons, whatever their fill stamps say — spend the slots the
-    // cap exists to reserve for ad-hoc filters: twenty recently filled saved
-    // views would otherwise leave ad-hoc retention at zero.
+    // cap exists to reserve for ad-hoc filters.
     let adHocCandidates = cached.filter { !reachable.contains($0.key) }
     reachable.formUnion(
-      QueryRetention.mostRecentlyFilled(
-        adHocCandidates, limit: QueryRetentionPolicy.recentAdHocCap))
+      QueryRetention.retained(
+        adHocCandidates, requested: recentlyRequestedKeys,
+        limit: QueryRetentionPolicy.adHocCap))
 
     let collected = Set(cached.map(\.key).filter { !reachable.contains($0) })
     guard !collected.isEmpty else { return }
