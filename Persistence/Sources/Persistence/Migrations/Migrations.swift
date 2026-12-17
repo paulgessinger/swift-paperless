@@ -143,6 +143,10 @@ enum Migrations {
       try V23_CreateFieldSelection.run(db)
     }
 
+    migrator.registerMigration("v24_create_text_index") { db in
+      try V24_CreateTextIndex.run(db)
+    }
+
     return migrator
   }
 }

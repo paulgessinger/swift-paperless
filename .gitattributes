@@ -1,1 +1,2 @@
 app_store/** filter=lfs diff=lfs merge=lfs -text
+Persistence/Sources/Persistence/SimpleSearchAnalyzer+Folding.swift linguist-generated=true

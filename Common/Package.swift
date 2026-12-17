@@ -16,7 +16,7 @@ let macroTests = ProcessInfo.processInfo.environment["SWP_MACRO_TESTS"] == "1"
 let package = Package(
   name: "Common",
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
