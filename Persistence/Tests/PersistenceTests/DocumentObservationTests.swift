@@ -290,6 +290,31 @@ struct DocumentObservationTests {
     #expect(edited?.title == "A-edited")
   }
 
+  @Test("observeDocument re-emits when a custom field or tag row changes")
+  func singleDocumentJoinRows() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server)
+    let field = CustomField(id: 7, name: "Note", dataType: .string)
+    try await database.saveCustomField(field, previous: nil, serverID: server)
+    try await database.upsertDocument(
+      Document(
+        id: 1, title: "A", created: Date(timeIntervalSince1970: 0), tags: [4],
+        customFields: CustomFieldRawEntryList([.init(field: 7, value: .string("x"))])),
+      serverID: server)
+
+    let withoutField = try await value(from: database.observeDocument(serverID: server, id: 1)) {
+      try await database.deleteCustomField(id: 7, serverID: server)
+    }
+    #expect(withoutField?.customFields.values.isEmpty == true)
+
+    let withoutTag = try await value(from: database.observeDocument(serverID: server, id: 1)) {
+      try await database.writer.write { db in
+        try db.execute(sql: "DELETE FROM document_tag")
+      }
+    }
+    #expect(withoutTag?.tags.isEmpty == true)
+  }
+
   // MARK: - observeDocumentCount
 
   @Test("observeDocumentCount emits the current count, then re-emits on write")

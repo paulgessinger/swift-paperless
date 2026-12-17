@@ -17,7 +17,9 @@ struct DeletionLogTests {
 
   private func doc(_ id: UInt, _ title: String = "Doc") -> Document {
     Document(
-      id: id, title: title, asn: nil, created: Date(timeIntervalSince1970: 1000), tags: [],
+      id: id, title: title, asn: nil,
+      created: Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1000)),
+      tags: [],
       owner: .user(1))
   }
 

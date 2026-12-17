@@ -61,6 +61,20 @@ public struct DocumentRecord:
   /// parsing `data` (see `V12`). Lives only here, not in `payload`. Stored as
   /// reference-date seconds, the same value `query_order.placed_modified` holds.
   public var modified: Date?
+
+  /// What a filter or sort reads, as columns (see `V25`). They live only here,
+  /// not in `payload`. The tags and custom field values are rows of
+  /// `document_tag` and `document_custom_field`, which
+  /// ``Database/documents(_:from:)`` reads back.
+  public var correspondent: UInt?
+  public var documentType: UInt?
+  public var storagePath: UInt?
+  /// `nil` for a document without an owner.
+  public var owner: UInt?
+  public var created: DocumentDay
+  public var added: Date?
+  public var pageCount: Int?
+
   public var payload: Payload
 
   /// Storage-local copy of a `DocumentVersion` (decoupled from the domain type
@@ -74,19 +88,10 @@ public struct DocumentRecord:
   }
 
   public struct Payload: Codable, Sendable, Equatable {
-    public var documentType: UInt?
-    public var correspondent: UInt?
-    public var created: Date
-    public var tags: [UInt]
-    public var added: Date?
     public var originalFileName: String?
     public var archivedFileName: String?
     // Absent from rows cached before it was stored.
     public var mimeType: String?
-    public var storagePath: UInt?
-    public var owner: Owner
-    public var pageCount: Int?
-    public var customFields: CustomFieldRawEntryList
     public var versions: [VersionPayload]
     // Always populated — the list carries `full_perms`.
     public var permissions: Permissions?
@@ -100,6 +105,13 @@ public struct DocumentRecord:
     case notesCount = "notes_count"
     case currentVersionID = "current_version_id"
     case modified
+    case correspondent = "correspondent_id"
+    case documentType = "document_type_id"
+    case storagePath = "storage_path_id"
+    case owner = "owner_id"
+    case created
+    case added
+    case pageCount = "page_count"
     case payload = "data"
   }
 
@@ -135,19 +147,17 @@ extension DocumentRecord {
     notesCount = domain.notes.count
     currentVersionID = domain.currentVersionID
     modified = domain.modified
+    correspondent = domain.correspondent
+    documentType = domain.documentType
+    storagePath = domain.storagePath
+    owner = if case .user(let id) = domain.owner { id } else { nil }
+    created = DocumentDay(domain.created)
+    added = domain.added
+    pageCount = domain.pageCount
     payload = Payload(
-      documentType: domain.documentType,
-      correspondent: domain.correspondent,
-      created: domain.created,
-      tags: domain.tags,
-      added: domain.added,
       originalFileName: domain.originalFileName,
       archivedFileName: domain.archivedFileName,
       mimeType: domain.mimeType,
-      storagePath: domain.storagePath,
-      owner: domain.owner,
-      pageCount: domain.pageCount,
-      customFields: domain.customFields,
       versions: domain.versions.map {
         VersionPayload(
           id: $0.id, added: $0.added, label: $0.label,
@@ -156,25 +166,27 @@ extension DocumentRecord {
       permissions: domain.permissions)
   }
 
-  public var domain: Document {
+  /// The document this row stands for, with its `document_tag` and
+  /// `document_custom_field` rows.
+  public func domain(tags: [UInt], customFields: CustomFieldRawEntryList) -> Document {
     var document = Document(
       id: id,
       title: title,
       asn: asn,
-      documentType: payload.documentType,
-      correspondent: payload.correspondent,
-      created: payload.created,
-      tags: payload.tags,
-      added: payload.added,
+      documentType: documentType,
+      correspondent: correspondent,
+      created: created.date(),
+      tags: tags,
+      added: added,
       modified: modified,
       originalFileName: payload.originalFileName,
       archivedFileName: payload.archivedFileName,
       mimeType: payload.mimeType,
-      storagePath: payload.storagePath,
-      owner: payload.owner,
-      pageCount: payload.pageCount,
+      storagePath: storagePath,
+      owner: owner.map { .user($0) } ?? .none,
+      pageCount: pageCount,
       notes: NotesPayload(count: notesCount),
-      customFields: payload.customFields,
+      customFields: customFields,
       versions: payload.versions.map {
         DocumentVersion(
           id: $0.id, added: $0.added, label: $0.label,
@@ -182,5 +194,60 @@ extension DocumentRecord {
       })
     document.permissions = payload.permissions
     return document
+  }
+}
+
+/// The calendar day a document was created, stored as `YYYY-MM-DD`.
+///
+/// `Document.created` is the instant of the day's midnight in the device's time
+/// zone, as the API layer parses it. Stored as an instant, a row would name
+/// another day once the device changes time zone; stored as the day it does not.
+public struct DocumentDay: Codable, Sendable, Equatable {
+  public let year: Int
+  public let month: Int
+  public let day: Int
+
+  /// Gregorian, as the server's dates are, whatever calendar the device uses.
+  public static var calendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    return calendar
+  }
+
+  /// The day `date` falls on in `calendar`.
+  public init(_ date: Date, calendar: Calendar = DocumentDay.calendar) {
+    year = calendar.component(.year, from: date)
+    month = calendar.component(.month, from: date)
+    day = calendar.component(.day, from: date)
+  }
+
+  /// Reads `YYYY-MM-DD`; `nil` without three numbers.
+  public init?(_ string: String) {
+    let parts = string.split(separator: "-").map { Int($0) }
+    guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2] else {
+      return nil
+    }
+    self.year = year
+    self.month = month
+    self.day = day
+  }
+
+  /// The day's midnight in `calendar`.
+  public func date(calendar: Calendar = DocumentDay.calendar) -> Date {
+    // A Gregorian calendar resolves every year, month and day.
+    calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? .distantPast
+  }
+}
+
+extension DocumentDay: CustomStringConvertible {
+  /// `YYYY-MM-DD`.
+  public var description: String { String(format: "%04d-%02d-%02d", year, month, day) }
+}
+
+extension DocumentDay: DatabaseValueConvertible {
+  public var databaseValue: DatabaseValue { description.databaseValue }
+
+  public static func fromDatabaseValue(_ dbValue: DatabaseValue) -> DocumentDay? {
+    String.fromDatabaseValue(dbValue).flatMap { DocumentDay($0) }
   }
 }

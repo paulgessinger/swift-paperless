@@ -27,7 +27,8 @@ struct CustomFieldWriteTests {
 
   private func document(_ id: UInt, _ entries: [CustomFieldRawEntry]) -> Document {
     Document(
-      id: id, title: "Doc \(id)", asn: id, created: Date(timeIntervalSince1970: 1000),
+      id: id, title: "Doc \(id)", asn: id,
+      created: Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1000)),
       tags: [1, 2], modified: Date(timeIntervalSince1970: 3000.123456), owner: .user(1),
       notes: NotesPayload(count: 2), customFields: CustomFieldRawEntryList(entries))
   }
@@ -125,7 +126,9 @@ struct CustomFieldWriteTests {
     try await database.writer.write { db in
       try db.execute(
         sql: """
-          CREATE TRIGGER fail BEFORE UPDATE ON document
+          CREATE TRIGGER fail_update BEFORE UPDATE ON document_custom_field
+          BEGIN SELECT RAISE(ABORT, 'no'); END;
+          CREATE TRIGGER fail_delete BEFORE DELETE ON document_custom_field
           BEGIN SELECT RAISE(ABORT, 'no'); END
           """)
     }
