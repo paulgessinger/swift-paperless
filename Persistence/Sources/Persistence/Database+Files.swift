@@ -67,11 +67,10 @@ extension Database {
   }
 
   /// Insert or replace the row for `key`. A `nil` `lastAccessedAt` keeps the
-  /// replaced row's: refreshing a file is not an access. Returns the bytes the evictable
-  /// files of `key`'s pool take after the write, for the caller to hold
-  /// against that pool's budget; `nil` for a file that is pinned, which adds
-  /// nothing to them. The sum reads the whole pool, and a library fill stores
-  /// thousands of pinned files.
+  /// replaced row's: refreshing a file is not an access. Returns by how many
+  /// bytes the write changed what the evictable files of `key`'s pool take:
+  /// `size`, less the replaced row's; `nil` for a file that is pinned, which
+  /// adds nothing to them.
   @discardableResult
   public func recordFile(
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
@@ -82,18 +81,18 @@ extension Database {
         var record = FileRecord(
           key, documentID: documentID, size: size, modified: modified, checksum: checksum,
           storedAt: storedAt, lastAccessedAt: lastAccessedAt)
+        let replaced = try Self.file(for: key).fetchOne(db)
         if lastAccessedAt == nil {
-          record.lastAccessedAt = try Self.file(for: key).fetchOne(db)?.lastAccessedAt
+          record.lastAccessedAt = replaced?.lastAccessedAt
         }
         try record.save(db)
-        let pool = EvictionPool(kind: key.kind)
-        let isEvictable = try !FileRecord.evictable(pool)
+        let isEvictable = try !FileRecord.evictable(EvictionPool(kind: key.kind))
           .filter(
             Column("server_id") == key.serverID && Column("version_id") == key.versionID
               && Column("kind") == key.kind.rawValue
           )
           .isEmpty(db)
-        return isEvictable ? try Self.evictableBytes(db, pool: pool) : nil
+        return isEvictable ? size - (replaced?.size ?? 0) : nil
       }
     }
   }
