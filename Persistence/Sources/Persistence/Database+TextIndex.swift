@@ -36,14 +36,15 @@ extension Database {
       try await writer.read { db in
         try Row.fetchAll(
           db,
-          sql: """
-            SELECT f.rowid, f.server_id, f.version_id, f.stored_at, f.checksum
-            FROM file f \(Self.awaitingIndex)
-              AND (?1 IS NULL OR (f.stored_at, f.rowid) < (?1, ?2))
-            ORDER BY f.stored_at DESC, f.rowid DESC
-            LIMIT ?3
-            """,
-          arguments: [cursor?.storedAt, cursor?.fileRowID, limit]
+          SQLRequest(
+            literal: """
+              SELECT f.rowid, f.server_id, f.version_id, f.stored_at, f.checksum
+              FROM file f \(Self.awaitingIndex)
+                AND (\(cursor?.storedAt) IS NULL
+                  OR (f.stored_at, f.rowid) < (\(cursor?.storedAt), \(cursor?.fileRowID)))
+              ORDER BY f.stored_at DESC, f.rowid DESC
+              LIMIT \(limit)
+              """)
         ).map {
           TextIndexCandidate(
             key: ContentStore.Key(
@@ -58,7 +59,8 @@ extension Database {
   public func countTextsAwaitingIndex() async throws -> Int {
     try await wrappingAsync("countTextsAwaitingIndex") {
       try await writer.read { db in
-        try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM file f \(Self.awaitingIndex)") ?? 0
+        try Int.fetchOne(
+          db, SQLRequest(literal: "SELECT COUNT(*) FROM file f \(Self.awaitingIndex)")) ?? 0
       }
     }
   }
@@ -155,7 +157,8 @@ extension Database {
     }
   }
 
-  /// Merge the index's segments, after indexing many texts.
+  /// Merge the index's segments and drop removed entries, after many changes.
+  /// FTS5 takes commands as inserts into the column named after the table.
   public func optimizeTextIndex() async throws {
     try await wrappingAsync("optimizeTextIndex") {
       try await writer.write { db in
@@ -227,7 +230,7 @@ extension Database {
 
   /// `file f` narrowed to the texts the index doesn't hold as stored. An entry
   /// without a checksum stands for a row without one.
-  private static let awaitingIndex = """
+  private static let awaitingIndex: SQL = """
     LEFT JOIN text_index ti ON ti.server_id = f.server_id AND ti.version_id = f.version_id
     WHERE f.kind = 'content' AND (ti.id IS NULL OR ti.checksum IS NOT f.checksum)
     """
