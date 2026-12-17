@@ -180,12 +180,12 @@ extension Endpoint {
   /// A page of the documents modified after `instant`, oldest change first,
   /// full shape.
   ///
-  /// `modified__gt` carries the bound, one second early: the server compares
-  /// instants, and the overlap covers a `modified` whose fraction of a second
-  /// the formatted bound drops. `modified__date__gt` is a guard for a server
-  /// that ignores `modified__gt`. The server compares that one as a calendar
-  /// date in its own time zone, so it is the GMT date two days before the
-  /// instant, which is earlier than the instant's date in every time zone.
+  /// `modified__gt` carries the bound, one second early: the comparison is
+  /// strict, and documents modified exactly at `instant` must be returned too.
+  /// `modified__date__gt` is a guard for a server that ignores `modified__gt`.
+  /// The server compares that one as a calendar date in its own time zone, so
+  /// it is the GMT date two days before the instant, which is earlier than the
+  /// instant's date in every time zone.
   public static func documents(
     page: UInt, modifiedAfter instant: Date, pageSize: UInt = Self.defaultDocumentPageSize
   ) -> Endpoint {
@@ -202,8 +202,7 @@ extension Endpoint {
         .init(
           name: "modified__date__gt",
           value: day.string(from: instant.addingTimeInterval(-2 * 86400))),
-        // `id` breaks ties between equal timestamps, so paging neither drops
-        // nor repeats a row.
+        // `id` gives documents with equal timestamps a fixed order across pages.
         .init(name: "ordering", value: "modified,id"),
       ])
   }

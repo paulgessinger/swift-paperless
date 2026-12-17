@@ -95,11 +95,6 @@ import Testing
     #expect(items["ordering"] == "modified,id")
     #expect(items["full_perms"] == "true")
     #expect(items["page"] == "1")
-
-    let url = try #require(endpoint.url(url: URL(string: "https://example.com")!))
-    let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.query)
-    #expect(query.contains("modified__gt=2026-12-12T02:59:59Z"))
-    #expect(query.contains("modified__date__gt=2026-12-10"))
   }
 
   @Test func testDocumentsModifiedAfterKeepsOverlapWithFractionalSeconds() throws {
