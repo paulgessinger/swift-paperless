@@ -365,7 +365,9 @@ struct DocumentList: View {
           // the query matched no documents.
           DocumentsUnavailableView(
             title: failureTitle(incomplete: false),
-            message: viewModel.fillErrorDescription,
+            message: viewModel.needsServer
+              ? String(localized: .app(.documentListNeedsServer))
+              : viewModel.fillErrorDescription,
             retry: retry
           )
           .refreshable {
@@ -455,6 +457,16 @@ struct DocumentList: View {
         }
       }
     }
+    // Outside the switch over the content: the banner stays put while a refresh
+    // or a filter change swaps rows, placeholders and the empty state below it.
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if viewModel.ready, let localAnswer = viewModel.localAnswer {
+        LocalAnswerBanner(
+          status: localAnswer, isRetrying: viewModel.isRetrying, retry: retry
+        )
+        .transition(.move(edge: .top).combined(with: .opacity))
+      }
+    }
     // The filter bar follows the rows on screen, not the filter: see
     // `FilterModel.displayedLocalView`.
     .onChange(of: viewModel.documentsLocalView) { _, localView in
@@ -465,6 +477,7 @@ struct DocumentList: View {
     .animation(.default, value: viewModel.ready)
     .animation(.default, value: viewModel.noPermissions)
     .animation(.default, value: viewModel.state)
+    .animation(.default, value: viewModel.localAnswer)
 
     .onChange(of: filterModel.listSource) { _, source in
       Task {
@@ -615,6 +628,75 @@ private struct DocumentsUnavailableView: View {
 /// Above rows from a truncated cache whose fill failed: the documents shown are
 /// not the whole answer.
 ///
+/// Says the rows come from the documents stored on the device: while the
+/// server's answer is still loading, or because the server can't be reached.
+private struct LocalAnswerBanner: View {
+  var status: LocalAnswerStatus
+  var isRetrying: Bool
+  var retry: () -> Void
+
+  private var title: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdating)
+    case .offline: .app(.documentListLocalOffline)
+    }
+  }
+
+  private var detail: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdatingDetail)
+    case .offline: .app(.documentListLocalOfflineDetail)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ZStack {
+        switch status {
+        case .updating:
+          ProgressView()
+        case .offline:
+          Image(systemName: "wifi.slash")
+            .foregroundStyle(.secondary)
+        }
+      }
+      // One width for both, so the text doesn't move when the status changes.
+      .frame(width: 24)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.subheadline)
+          .fontWeight(.semibold)
+        Text(detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+      if status == .offline {
+        Button(action: retry) {
+          // Hidden rather than replaced, so the button keeps its size.
+          Text(.app(.documentListRetry))
+            .opacity(isRetrying ? 0 : 1)
+            .overlay {
+              if isRetrying { ProgressView().controlSize(.small) }
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .disabled(isRetrying)
+      }
+    }
+    .padding(12)
+    // Rows scroll under the inset.
+    .backport.glassEffect(
+      .regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+      orFill: .regularMaterial
+    )
+    .accessibilityElement(children: .contain)
+    .padding(.horizontal)
+    .padding(.vertical, 6)
+  }
+}
+
 /// Pinned over the list, so it keeps one height whatever the error says: only
 /// the error's headline shows, and tapping it opens the full text in the same
 /// alert an error toast's details open.

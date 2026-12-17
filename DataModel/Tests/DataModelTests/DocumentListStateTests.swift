@@ -30,6 +30,27 @@ struct DocumentListStateTests {
     #expect(state(totalCount: 40, isCacheComplete: true, fillFailed: true).content == .unavailable)
   }
 
+  @Test("An answer from the stored documents is whole, whatever the fill did")
+  func localAnswer() {
+    func local(
+      _ status: LocalAnswerStatus, hasRows: Bool, isFetching: Bool = false,
+      fillFailed: Bool = false
+    ) -> DocumentListState {
+      DocumentListState(
+        hasRows: hasRows, isFetching: isFetching, isFillTakenOver: false, totalCount: nil,
+        isCacheComplete: false, fillFailed: fillFailed, localAnswer: status)
+    }
+    // Rows under a failed fill aren't a truncated answer.
+    let offline = local(.offline, hasRows: true, fillFailed: true)
+    #expect(offline.content == .documents)
+    #expect(!offline.isIncomplete)
+    // With the server unreachable, no rows means no matches.
+    #expect(local(.offline, hasRows: false, fillFailed: true).content == .empty)
+    // While the server is still asked, no rows stays on placeholders.
+    #expect(local(.updating, hasRows: false, isFetching: true).content == .loading)
+    #expect(local(.updating, hasRows: true, isFetching: true).content == .documents)
+  }
+
   @Test("A successful query with no matches shows the normal empty state")
   func zeroMatchesIsEmpty() {
     #expect(state(totalCount: 0).content == .empty)

@@ -758,6 +758,7 @@ extension Database {
       orderStale: meta?.orderStale ?? false,
       isComplete: isOrderComplete(
         filledAt: meta?.filledAt, lastPosition: lastPosition, totalCount: meta?.totalCount),
+      filledAt: meta?.filledAt,
       orderGeneration: QueryOrderGeneration(meta?.orderGeneration ?? 0))
   }
 

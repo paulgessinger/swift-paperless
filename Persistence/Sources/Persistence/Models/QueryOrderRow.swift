@@ -102,18 +102,28 @@ public struct QueryStatus: Equatable, Sendable {
   /// total). The list uses this to tell a truncated cache from a complete one
   /// when its fill fails.
   public var isComplete: Bool
+  /// When a fill last paged this query to the end; `nil` if none has since the
+  /// last one started.
+  public var filledAt: Date?
   /// Advances on every mark, so an observer sees a new mark on an order that
   /// is already stale.
   public var orderGeneration: QueryOrderGeneration
 
   public init(
     totalCount: UInt?, localCount: Int, orderStale: Bool, isComplete: Bool = false,
-    orderGeneration: QueryOrderGeneration = .initial
+    filledAt: Date? = nil, orderGeneration: QueryOrderGeneration = .initial
   ) {
     self.totalCount = totalCount
     self.localCount = localCount
     self.orderStale = orderStale
     self.isComplete = isComplete
+    self.filledAt = filledAt
     self.orderGeneration = orderGeneration
+  }
+
+  /// Whether the order is the query's whole membership as of `date` or later.
+  public func isComplete(since date: Date) -> Bool {
+    guard isComplete, let filledAt else { return false }
+    return filledAt >= date
   }
 }
