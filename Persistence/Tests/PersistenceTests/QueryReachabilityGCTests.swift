@@ -391,6 +391,27 @@ struct QueryReachabilityGCTests {
     #expect(QueryRetention.mostRecentlyFilled(candidates, limit: 10).count == 3)
   }
 
+  @Test("Requested lists are kept first, complete or not, and share the cap")
+  func requestedShareTheCap() {
+    let candidates = [
+      CachedQuery(key: key("typed"), filledAt: nil),
+      CachedQuery(key: key("onScreen"), filledAt: nil),
+      CachedQuery(key: key("newer"), filledAt: date(3000)),
+      CachedQuery(key: key("older"), filledAt: date(1000)),
+    ]
+    // Most recent last; a saved view's key is not a candidate.
+    let requested = [key("typed"), key("onScreen"), key("savedView")]
+
+    #expect(
+      QueryRetention.retained(candidates, requested: requested, limit: 1) == [key("onScreen")])
+    #expect(
+      QueryRetention.retained(candidates, requested: requested, limit: 3)
+        == [key("onScreen"), key("typed"), key("newer")])
+    #expect(
+      QueryRetention.retained(candidates, requested: [], limit: 3)
+        == [key("newer"), key("older")])
+  }
+
   @Test("LRU ignores keys no fill ever completed")
   func lruIgnoresNeverFilled() {
     let candidates = [

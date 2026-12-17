@@ -151,6 +151,10 @@ enum Migrations {
       try V25_PromoteDocumentFilterColumns.run(db)
     }
 
+    migrator.registerMigration("v26_shorten_query_key") { db in
+      try V26_ShortenQueryKey.run(db)
+    }
+
     return migrator
   }
 }

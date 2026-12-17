@@ -18,10 +18,25 @@ public struct CachedQuery: Sendable, Equatable {
 /// LRU would keep. The *policy* — how many, and which keys are reachable for
 /// other reasons (the default list, the saved views, an in-flight fill) — lives
 /// with the caching repository, which is the only thing that knows them.
-///
-/// Pure and host-testable on purpose: it is the one part of the sweep with a
-/// non-obvious rule, and `AppShared` has no test target.
 public enum QueryRetention {
+  /// At most `limit` of `candidates`: the ones requested last, then the most
+  /// recently completed.
+  ///
+  /// Requested ones come first whether or not their fill completed, since the
+  /// list on screen is one of them.
+  ///
+  /// - Parameter requested: Most recent last. Keys that aren't candidates take
+  ///   no slot.
+  public static func retained(
+    _ candidates: [CachedQuery], requested: [QueryKey], limit: Int
+  ) -> Set<QueryKey> {
+    let cached = Set(candidates.map(\.key))
+    let recent = Set(requested.filter(cached.contains).suffix(max(limit, 0)))
+    return recent.union(
+      mostRecentlyFilled(
+        candidates.filter { !recent.contains($0.key) }, limit: limit - recent.count))
+  }
+
   /// The `limit` most recently *completed* queries.
   ///
   /// A candidate with no `filledAt` is not eligible. The stamp means "a fill
@@ -29,7 +44,7 @@ public enum QueryRetention {
   /// finished or one that was re-baselined and abandoned — in both cases the
   /// rows are a partial answer nothing is going to complete, which is exactly
   /// the garbage this sweep exists to collect. Keys that are still *in use*
-  /// (displayed, or mid-fill) are pinned by the caller, not by this stamp.
+  /// (displayed, or mid-fill) are kept for other reasons, not by this stamp.
   ///
   /// Ties break on the key itself so the choice is deterministic — two queries
   /// filled inside the same clock tick must not make the sweep's outcome depend
