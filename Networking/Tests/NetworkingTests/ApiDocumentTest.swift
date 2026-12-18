@@ -298,6 +298,32 @@ struct ApiDocumentTest {
     #expect(match != nil)
   }
 
+  @MainActor
+  @Test("An unknown custom field value leaves the key out of the update", arguments: [false, true])
+  func testUnknownCustomFieldOmitted(unknown: Bool) throws {
+    var document = Document(id: 123, title: "hallo", created: .now, tags: [])
+    document.customFields = CustomFieldRawEntryList([
+      CustomFieldRawEntry(field: 1, value: .string("kept")),
+      CustomFieldRawEntry(field: 2, value: unknown ? .unknown : .integer(5)),
+    ])
+    // The encoder `update(document:)` sends with.
+    let repository = ApiRepository(
+      connection: Connection(
+        url: URL(string: "https://example.com")!, token: "t", identityName: nil),
+      mode: .release, contentStore: nil, urlSession: URLSession(configuration: .ephemeral))
+
+    let json = try repository.encoder.encode(ApiDocumentUpdate(from: document))
+    let object = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+
+    #expect(object["title"] as? String == "hallo")
+    if unknown {
+      #expect(object.keys.contains("custom_fields") == false)
+    } else {
+      let fields = try #require(object["custom_fields"] as? [[String: Any]])
+      #expect(fields.count == 2)
+    }
+  }
+
   @Test("Test owner encoding none")
   func testOwnerEncoding() throws {
     let document = Document(id: 123, title: "hallo", created: .now, tags: [], owner: .none)
