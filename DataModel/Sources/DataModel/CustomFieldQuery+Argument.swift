@@ -127,9 +127,7 @@ extension CustomFieldQuery.Argument {
     case .integer:
       result.number = number.flatMap(Self.truncatedInteger) ?? 0
     case .date:
-      if relativeDate == nil {
-        result.date = date ?? Calendar.current.startOfDay(for: .now)
-      }
+      result.date = date ?? Calendar.current.startOfDay(for: .now)
     case .option:
       let id = strings.first { id in options.contains { $0.id == id } }
       result.text = id ?? options.first?.id ?? ""

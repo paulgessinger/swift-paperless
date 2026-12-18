@@ -285,11 +285,15 @@ private struct DateArgView: View {
   private static var today: Date { Calendar.current.startOfDay(for: .now) }
   private static let defaultAmount = 30
 
+  @FocusState private var amountFocused: Bool
+  // Changing it recreates the amount field, so its text shows the amount again.
+  @State private var amountFieldID = 0
+
   private var mode: Binding<Mode> {
     Binding(
       get: { value.relativeDate == nil ? .fixed : .relative },
       set: { mode in
-        guard mode != self.mode.wrappedValue else { return }
+        guard mode != (value.relativeDate == nil ? .fixed : .relative) else { return }
         switch mode {
         case .fixed: value.date = Self.today
         case .relative: value.relativeDate = RelativeDate(.daysAgo, amount: Self.defaultAmount)
@@ -328,12 +332,19 @@ private struct DateArgView: View {
                 get: { Decimal(relativeDate.amount) },
                 set: { amount in
                   // Without a number (the field was cleared), the amount stays,
-                  // so the field doesn't refill with 0 while typing.
+                  // so the field doesn't refill with 0 while typing. Leaving
+                  // the field shows the amount again.
                   if let amount = amount.flatMap({ Int("\($0)") }) {
                     value.relativeDate?.amount = amount
                   }
                 }),
-              fractionDigits: 0)
+              fractionDigits: 0
+            )
+            .focused($amountFocused)
+            .id(amountFieldID)
+            .onChange(of: amountFocused) {
+              if !amountFocused { amountFieldID += 1 }
+            }
           }
         }
         Picker(

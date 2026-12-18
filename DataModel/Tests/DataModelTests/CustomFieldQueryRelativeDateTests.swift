@@ -53,11 +53,6 @@ struct CustomFieldQueryRelativeDateTests {
     #expect(Argument.integer(3).relativeDate == nil)
   }
 
-  @Test("Fitting to a date keeps a relative date")
-  func fittingKeeps() {
-    #expect(Argument.string("30 days ago").fitted(to: .date) == .string("30 days ago"))
-  }
-
   @Test(
     "Queries with relative dates round-trip unchanged",
     arguments: [
@@ -85,9 +80,11 @@ struct CustomFieldQueryRelativeDateTests {
     #expect(expr.changing(fields: Self.fields) { $0.id = 4 }.arg == .string(expression))
   }
 
-  @Test("Changing to a date from another kind gives a fixed date")
-  func changingKind() throws {
-    let expr = ExprContent(id: 7, op: .exact, arg: .string("1 month ago"))
+  @Test(
+    "Changing to a date from another kind gives a fixed date",
+    arguments: ["today", "1 month ago"])
+  func changingKind(text: String) throws {
+    let expr = ExprContent(id: 7, op: .exact, arg: .string(text))
     let changed = expr.changing(fields: Self.fields) { $0.id = 3 }
     let date = try #require(changed.arg.date)
     #expect(Calendar.current.isDateInToday(date))

@@ -53,13 +53,17 @@ extension CustomFieldQuery.RelativeDate {
       return formatter.localizedString(from: DateComponents(day: 0))
     }
     formatter.dateTimeStyle = .numeric
-    let signed = [.daysAgo, .weeksAgo, .monthsAgo, .yearsAgo].contains(unit) ? -amount : amount
     let components =
       switch unit {
-      case .daysAgo, .inDays: DateComponents(day: signed)
-      case .weeksAgo, .inWeeks: DateComponents(weekOfMonth: signed)
-      case .monthsAgo, .inMonths: DateComponents(month: signed)
-      case .today, .yearsAgo, .inYears: DateComponents(year: signed)
+      case .today: DateComponents(day: 0)
+      case .daysAgo: DateComponents(day: -amount)
+      case .inDays: DateComponents(day: amount)
+      case .weeksAgo: DateComponents(weekOfMonth: -amount)
+      case .inWeeks: DateComponents(weekOfMonth: amount)
+      case .monthsAgo: DateComponents(month: -amount)
+      case .inMonths: DateComponents(month: amount)
+      case .yearsAgo: DateComponents(year: -amount)
+      case .inYears: DateComponents(year: amount)
       }
     return formatter.localizedString(from: components)
   }
