@@ -152,6 +152,13 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     return InterceptingDocumentSource(wrapping: source, onUnauthorized: sourceCallback)
   }
 
+  public func documents(modifiedAfter instant: Date) throws
+    -> InterceptingDocumentSource<Wrapped.Documents>
+  {
+    let source = try interceptSync { try wrapped.documents(modifiedAfter: instant) }
+    return InterceptingDocumentSource(wrapping: source, onUnauthorized: sourceCallback)
+  }
+
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await intercept { try await wrapped.documentIDs(filter: filter) }
   }

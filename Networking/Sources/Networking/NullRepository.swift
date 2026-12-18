@@ -81,6 +81,10 @@ public class NullRepository: Repository {
     NullDocumentSource()
   }
 
+  public nonisolated func documents(modifiedAfter _: Date) -> NullDocumentSource {
+    NullDocumentSource()
+  }
+
   // No server-side projection to reach for; the source is empty anyway.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedDocumentIDs(filter: filter)
