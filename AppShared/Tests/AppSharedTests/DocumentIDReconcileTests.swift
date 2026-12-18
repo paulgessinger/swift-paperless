@@ -108,11 +108,14 @@ struct DocumentIDReconcileTests {
     for id: UInt in 2...151 {
       _ = try await harness.transient.update(document: Self.old(id))
     }
+    let requests = RequestLog()
+    harness.transient.onRequest = { name in await requests.record(name) }
 
     let result = await harness.session.reconcileDocuments(force: true)
 
     #expect(result.isClean)
     #expect(try await Self.cachedIDs(harness) == Set(1...151))
+    #expect(await requests.names.count { $0 == "documentsByID" } == 2)
   }
 
   @Test("A fetched document does not move the first delta's baseline past an older edit")

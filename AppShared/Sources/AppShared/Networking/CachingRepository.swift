@@ -266,7 +266,7 @@ public protocol CachingBackend: AnyObject, Sendable {
 
   /// Id-set reconcile (R2): fetch the server's authoritative live id set and
   /// make the cached rows match it, in both directions. No-op when nothing is
-  /// cached.
+  /// cached and the seed has yet to run.
   ///
   /// Every cached document absent from the set is dropped — `deleteDocuments`
   /// explicitly prunes it from every cached `query_order` too (there is no FK
@@ -274,9 +274,8 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// dangle as a skeleton). Paperless has no deletion feed, so this periodic
   /// sweep is how deletes (and trashings) disappear locally.
   ///
-  /// Every listed document without a row is fetched, uncapped and stopped only
-  /// by cancellation, except a kept one, which ``reconcileKeptOffline(progress:)``
-  /// fetches. These are the documents that became visible without a
+  /// Every listed document without a row is fetched, except a kept one, which
+  /// ``reconcileKeptOffline(progress:)`` fetches. These are the documents that became visible without a
   /// newer `modified`, which the delta cannot see: restored from the trash, or
   /// newly permitted to this user. Skipped until the one-time seed
   /// (``seedLibrary(progress:)``) has finished, because until then a missing
@@ -1545,10 +1544,12 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
 
     guard seeded else { return }
 
+    let missing = serverIDs.subtracting(rowIDs)
+    guard !missing.isEmpty else { return }
     // A kept document without a row is left to `reconcileKeptOffline`, which
     // reports the fetch so the reconcile queues its files.
     let keptWithoutRow = try await database.keptOfflineIDsMissingRows(serverID: serverID)
-    let unknown = serverIDs.subtracting(rowIDs).subtracting(keptWithoutRow).sorted()
+    let unknown = missing.subtracting(keptWithoutRow).sorted()
     guard !unknown.isEmpty else { return }
     // The delta baselines from the newest cached `modified`. Baselined after
     // this fetch, a row fetched here could put the baseline above an edit to
@@ -1558,17 +1559,25 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     }
     Logger.sync.info(
       "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
+    _ = try await fetchRows(ids: unknown, progress: progress)
+  }
+
+  /// Fetch `ids` in requests of 100, writing the rows through. A document
+  /// deleted since `ids` was read is absent from the answer, not an error.
+  ///
+  /// - Returns: how many documents the server returned.
+  private func fetchRows(ids: [UInt], progress: SyncProgressReporter? = nil) async throws -> Int {
     defer { progress?(nil) }
-    var start = unknown.startIndex
-    while start < unknown.endIndex {
+    var fetched = 0
+    var start = ids.startIndex
+    while start < ids.endIndex {
       try Task.checkCancellation()
-      progress?(SyncActivity(stage: .reconcile, completed: start, total: unknown.count))
-      let end = min(start + 100, unknown.endIndex)
-      // Writes the rows through. A document deleted since the id list was
-      // fetched is absent from the answer, not an error.
-      _ = try await documents(ids: Array(unknown[start..<end]))
+      progress?(SyncActivity(stage: .reconcile, completed: start, total: ids.count))
+      let end = min(start + 100, ids.endIndex)
+      fetched += try await documents(ids: Array(ids[start..<end])).count
       start = end
     }
+    return fetched
   }
 
   public func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws {
@@ -1724,17 +1733,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     guard !missing.isEmpty else { return 0 }
     Logger.sync.info(
       "Reconcile: fetching \(missing.count, privacy: .public) kept documents without a row")
-    // `documents(ids:)` writes the rows through; in pages so a long list after
-    // a wipe is not one request.
-    var fetched = 0
-    var start = missing.startIndex
-    while start < missing.endIndex {
-      try Task.checkCancellation()
-      let end = min(start + 100, missing.endIndex)
-      fetched += try await documents(ids: Array(missing[start..<end])).count
-      start = end
-    }
-    return fetched
+    return try await fetchRows(ids: missing)
   }
 
   public func reconcileSavedViewMembership(progress: SyncProgressReporter?) async throws {
