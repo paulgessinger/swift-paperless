@@ -57,6 +57,15 @@ extension ApiUISettingsSettings {
 /// color, otherwise a `#rrggbb` string from the color picker.
 struct ApiUISettingsTheme: Codable, Sendable {
   var color: String?
+
+  private enum CodingKeys: String, CodingKey { case color }
+
+  /// A `color` that isn't a string reads as unset: the theme is cosmetic and
+  /// must not make the rest of the settings fail to decode.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    color = try? container.decode(String.self, forKey: .color)
+  }
 }
 
 struct ApiUISettingsDocumentEditing: Codable, Sendable {
