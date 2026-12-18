@@ -43,6 +43,12 @@ public class TransientRepository {
   /// API does.
   public var documentIDPageSize: Int?
 
+  /// When set, ``documentAttributes(filter:)`` throws it.
+  public var documentAttributesError: (any Error)?
+
+  /// When set, ``documents(modifiedAfter:)`` throws it.
+  public var modifiedAfterError: (any Error)?
+
   /// Answers ``fetchContents(ids:)``; without it nothing is kept.
   public var onFetchContents: (@Sendable ([UInt]) async throws -> Set<UInt>)?
 
@@ -196,7 +202,8 @@ extension TransientRepository: Repository {
   /// Every document, in id order: the fixture applies neither the bound nor
   /// the ordering.
   public func documents(modifiedAfter _: Date) throws -> TransientDocumentSource {
-    try documents(filter: .empty)
+    if let modifiedAfterError { throw modifiedAfterError }
+    return try documents(filter: .empty)
   }
 
   // In-memory fixture: paging the full list is the cheap path here.
@@ -216,6 +223,12 @@ extension TransientRepository: Repository {
 
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedOrderedDocumentIDs(filter: filter)
+  }
+
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    await onRequest?("documentAttributes")
+    if let documentAttributesError { throw documentAttributesError }
+    return try await pagedDocumentAttributes(filter: filter)
   }
 
   public func trash() async throws -> [Document] {

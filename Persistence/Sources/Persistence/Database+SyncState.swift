@@ -2,7 +2,8 @@ import Foundation
 import GRDB
 
 /// Per-server sync-cursor operations (`server_sync_state`). The delta watermark,
-/// the proactive-fill coverage timestamp and the freshness stamps are
+/// the proactive-fill coverage timestamp, the attribute-comparison timestamp
+/// and the freshness stamps are
 /// regenerable state, written by `CachingRepository` and `ServerSession` and
 /// reset by `clearCache`. Dates cross the boundary as
 /// `Date?`; the on-disk shape (REAL `timeIntervalSinceReferenceDate`) stays
@@ -82,6 +83,25 @@ extension Database {
           }
         }
         return result
+      }
+    }
+  }
+
+  /// When the document sweep last completed a comparison of the cached
+  /// documents with the server's attributes, or `nil` if never (or since the
+  /// cache was cleared).
+  public func attributesComparedAt(serverID: UUID) async throws -> Date? {
+    try await wrappingAsync("attributesComparedAt") {
+      try await writer.read { try Self.date(\.attributesComparedAt, serverID: serverID, $0) }
+    }
+  }
+
+  public func setAttributesComparedAt(_ date: Date?, serverID: UUID) async throws {
+    try await wrappingAsync("setAttributesComparedAt") {
+      try await writer.write {
+        try Self.updateSyncState($0, serverID: serverID) {
+          $0.attributesComparedAt = date?.timeIntervalSinceReferenceDate
+        }
       }
     }
   }

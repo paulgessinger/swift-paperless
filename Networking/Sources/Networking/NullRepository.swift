@@ -94,6 +94,10 @@ public class NullRepository: Repository {
     try await pagedOrderedDocumentIDs(filter: filter)
   }
 
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await pagedDocumentAttributes(filter: filter)
+  }
+
   public func trash() async -> [Document] { [] }
   public func restoreTrash(documents _: [UInt]) async throws {}
   public func emptyTrash(documents _: [UInt]) async throws {}
