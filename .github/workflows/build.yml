@@ -145,37 +145,43 @@ jobs:
 
       # Each test and build step runs after an earlier one failed, so a run
       # reports every failure at once.
-      - uses: ./.github/actions/swift-package-test
+      - name: Common tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Common') }}
         with:
           package: Common
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - uses: ./.github/actions/swift-package-test
+      - name: DataModel tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'DataModel') }}
         with:
           package: DataModel
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - uses: ./.github/actions/swift-package-test
+      - name: Networking tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Networking') }}
         with:
           package: Networking
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - uses: ./.github/actions/swift-package-test
+      - name: Persistence tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Persistence') }}
         with:
           package: Persistence
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - uses: ./.github/actions/swift-package-test
+      - name: Scanning tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Scanning') }}
         with:
           package: Scanning
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - uses: ./.github/actions/swift-package-test
+      - name: AppShared tests
+        uses: ./.github/actions/swift-package-test
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'AppShared') }}
         with:
           package: AppShared
