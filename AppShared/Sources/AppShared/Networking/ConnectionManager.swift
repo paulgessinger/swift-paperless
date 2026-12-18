@@ -431,6 +431,7 @@ public final class ConnectionManager {
     } catch {
       Logger.api.error("markNeedsAuth DB write failed: \(error)")
     }
+    needsAuthIds.insert(id)
   }
 
   public func clearNeedsAuth(for id: UUID) {
@@ -442,6 +443,10 @@ public final class ConnectionManager {
     } catch {
       Logger.api.error("clearNeedsAuth DB write failed: \(error)")
     }
+    // Eager, like the other mutators: they upsert the whole row with the flag
+    // read from this set, so a stale entry would write the flag straight back
+    // before the observer catches up (re-auth calls `setAuthMethod` next).
+    needsAuthIds.remove(id)
   }
 
   // Set by the connection-status banner when the user taps "re-authenticate";
