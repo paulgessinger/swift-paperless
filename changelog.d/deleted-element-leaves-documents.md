@@ -1,0 +1,1 @@
+- Deleting a tag, correspondent, document type or storage path in the app removes it from the documents right away instead of leaving "Private" behind

@@ -207,6 +207,21 @@ extension Endpoint {
       ])
   }
 
+  /// The first page of the attribute projection of the documents matching
+  /// `filter`, 25,000 to a page. Ordered by `id`, which is unique: the result
+  /// is consumed as a set, and paging a non-unique ordering drops rows across
+  /// page boundaries.
+  static func documentAttributes(
+    filter: FilterState, searchApi: FilterState.SearchApi = .legacy
+  ) -> Endpoint {
+    var filter = filter
+    filter.sortField = .other("id")
+    filter.sortOrder = .ascending
+    return documents(
+      page: 1, filter: filter, pageSize: 25000, searchApi: searchApi,
+      fields: ApiDocumentAttributes.fields)
+  }
+
   /// One page holding the documents with the given ids, full shape. Needs
   /// ``BackendFeature/documentIDFilter``.
   public static func documents(ids: [UInt]) -> Endpoint {

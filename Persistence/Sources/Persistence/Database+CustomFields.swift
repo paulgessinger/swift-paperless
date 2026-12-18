@@ -37,15 +37,6 @@ extension Database {
 
   /// Deletes the definition, and its entry in every cached document.
   public func deleteCustomField(id: UInt, serverID: UUID) async throws {
-    try await wrappingAsync("deleteCustomField") {
-      try await writer.write { db in
-        try CustomFieldRecord
-          .filter(Column("server_id") == serverID && Column("id") == id)
-          .deleteAll(db)
-        try db.execute(
-          sql: "DELETE FROM document_custom_field WHERE server_id = ? AND field_id = ?",
-          arguments: [serverID, id])
-      }
-    }
+    try await deleteElement(CustomFieldRecord.self, serverID: serverID, id: id)
   }
 }

@@ -155,6 +155,10 @@ enum Migrations {
       try V26_ShortenQueryKey.run(db)
     }
 
+    migrator.registerMigration("v27_add_attributes_compared_at") { db in
+      try V27_AddAttributesComparedAt.run(db)
+    }
+
     return migrator
   }
 }

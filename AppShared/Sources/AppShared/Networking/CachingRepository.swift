@@ -37,6 +37,12 @@ enum DetailFillPolicy {
   static let concurrency = 8
 }
 
+enum DocumentSweepPolicy {
+  /// How long the document sweep waits after a completed attribute comparison
+  /// before it compares again. Passes in between list ids only.
+  static let attributeComparisonInterval: TimeInterval = 3600
+}
+
 enum ContentFillPolicy {
   /// How many documents' texts one request of the content fill asks for. A
   /// long document's text runs to megabytes.
@@ -264,9 +270,9 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// modes — an ad-hoc filter leaves a key behind either way.
   func collectUnreachableQueries() async throws
 
-  /// Id-set reconcile (R2): fetch the server's live id set and make the cached
-  /// rows match it, in both directions. No-op when nothing is cached and the
-  /// seed has yet to run.
+  /// Document sweep (R2): list every document of the server and make the
+  /// cached rows match the list. No-op when nothing is cached and the seed has
+  /// yet to run.
   ///
   /// Every cached document absent from the set, and not returned when asked
   /// for by id, is dropped — `deleteDocuments`
@@ -281,7 +287,22 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// newly permitted to this user. Skipped until the one-time seed
   /// (``seedLibrary(progress:)``) has finished, because until then a missing
   /// row is one the seed has not reached.
-  func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws
+  ///
+  /// When a comparison is due (`Database.attributesComparedAt` is unset or
+  /// older than ``DocumentSweepPolicy/attributeComparisonInterval``) the pass
+  /// lists the documents' ``DocumentAttributes`` instead of their ids and
+  /// also fetches every cached document whose row differs from them
+  /// (`Database.documentIDsDiffering`). These are the changes that leave
+  /// `modified` alone: a tag, correspondent, document type, storage path or
+  /// custom field deleted on the server. The comparison is recorded once the
+  /// pass has fetched them all, so a pass that fails compares again. If the
+  /// attribute list fails, the pass works from the id list and then throws
+  /// that failure.
+  ///
+  /// - Returns: how many cached rows differed; `0` on a pass that did not
+  ///   compare.
+  @discardableResult
+  func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int
 
   /// Changed-metadata delta (R3δ): page forward from the per-server watermark
   /// and write every document that changed or is new, in both offline modes, so
@@ -370,7 +391,8 @@ extension CachingBackend {
     try await fillContents(scope: scope, progress: nil, hasRoom: { true })
   }
 
-  public func reconcileDocumentIDs() async throws {
+  @discardableResult
+  public func reconcileDocumentIDs() async throws -> Int {
     try await reconcileDocumentIDs(progress: nil)
   }
 
@@ -1519,7 +1541,12 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.orderedDocumentIDs(filter: filter)
   }
 
-  public func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws {
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await wrapped.documentAttributes(filter: filter)
+  }
+
+  @discardableResult
+  public func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int {
     let rowIDs = try await database.allDocumentIDs(serverID: serverID)
     // The kept documents too: one may have no row yet, and a kept document
     // deleted on the server must leave the membership by the same rule.
@@ -1532,10 +1559,33 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // Nothing cached and the seed still to run: nothing to reconcile. An empty
     // cache after the seed is swept, since neither the seed nor the delta
     // fetches a document listed from then on.
-    guard seeded || !localIDs.isEmpty else { return }
+    guard seeded || !localIDs.isEmpty else { return 0 }
 
-    // The unfiltered list covers every document of the server.
-    let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
+    // The unfiltered list is every live document of the server. A pass that
+    // compares takes the ids from the attributes it lists.
+    let comparedAt = Date()
+    let lastCompared = try await database.attributesComparedAt(serverID: serverID)
+    // A stamp from the future (the clock was set back) counts as due.
+    let compares =
+      lastCompared.map {
+        !(0..<DocumentSweepPolicy.attributeComparisonInterval).contains(
+          comparedAt.timeIntervalSince($0))
+      } ?? true
+    var listed: [DocumentAttributes]?
+    // A server that cannot answer the comparison's list still gets the id
+    // sweep. The failure is thrown once that is done.
+    var comparisonFailure: (any Error)?
+    if compares {
+      do {
+        listed = try await wrapped.documentAttributes(filter: .empty)
+      } catch let error where !error.isCancellationError {
+        comparisonFailure = error
+      }
+    }
+    let serverIDs =
+      if let listed { Set(listed.map(\.id)) } else {
+        Set(try await wrapped.documentIDs(filter: .empty))
+      }
     let removed = try await confirmRemoved(localIDs.subtracting(serverIDs))
     if !removed.isEmpty {
       Logger.sync.info(
@@ -1543,24 +1593,49 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       try await database.deleteDocuments(serverID: serverID, removedIDs: Array(removed))
     }
 
-    guard seeded else { return }
-
-    let missing = serverIDs.subtracting(rowIDs)
-    guard !missing.isEmpty else { return }
-    // A kept document without a row is left to `reconcileKeptOffline`, which
-    // reports the fetch so the reconcile queues its files.
-    let keptWithoutRow = try await database.keptOfflineIDsMissingRows(serverID: serverID)
-    let unknown = missing.subtracting(keptWithoutRow).sorted()
-    guard !unknown.isEmpty else { return }
-    // The delta baselines from the newest cached `modified`. Baselined after
-    // this fetch, a row fetched here could put the baseline above an edit to
-    // an older cached row, which the delta would then never apply.
-    if try await deltaWatermark() == nil {
-      _ = try await establishDeltaBaseline()
+    var differing: [UInt] = []
+    if let listed {
+      // A row written since the list was fetched may show as different, and
+      // is then fetched again.
+      differing = Set(try await database.documentIDsDiffering(from: listed, serverID: serverID))
+        .sorted()
+      // Zero included: a count that stays above zero on an idle server means
+      // the comparison reports a difference a fetch cannot remove.
+      Logger.sync.info(
+        "Reconcile: \(differing.count, privacy: .public) of \(rowIDs.count, privacy: .public) cached documents differ from the server's attributes"
+      )
     }
-    Logger.sync.info(
-      "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
-    _ = try await fetchRows(ids: unknown, progress: progress)
+
+    var unknown: [UInt] = []
+    let missing = serverIDs.subtracting(rowIDs)
+    if seeded, !missing.isEmpty {
+      // A kept document without a row is left to `reconcileKeptOffline`, which
+      // reports the fetch so the reconcile queues its files.
+      let keptWithoutRow = try await database.keptOfflineIDsMissingRows(serverID: serverID)
+      unknown = missing.subtracting(keptWithoutRow).sorted()
+    }
+    if !unknown.isEmpty {
+      Logger.sync.info(
+        "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
+    }
+
+    if !unknown.isEmpty || !differing.isEmpty {
+      // The delta baselines from the newest cached `modified`. Baselined after
+      // this fetch, a row fetched here could put the baseline above an edit to
+      // an older cached row, which the delta would then never apply.
+      if try await deltaWatermark() == nil {
+        _ = try await establishDeltaBaseline()
+      }
+      // Separately, the unknown ones first: a differing row that fails to
+      // write must not keep them out.
+      _ = try await fetchRows(ids: unknown, progress: progress)
+      _ = try await fetchRows(ids: differing, progress: progress)
+    }
+    if let comparisonFailure { throw comparisonFailure }
+    if compares {
+      try await database.setAttributesComparedAt(comparedAt, serverID: serverID)
+    }
+    return differing.count
   }
 
   /// Fetch `ids` in requests of 100, writing the rows through. A document

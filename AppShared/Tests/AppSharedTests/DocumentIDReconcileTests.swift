@@ -24,7 +24,8 @@ struct DocumentIDReconcileTests {
   }
 
   /// A harness whose server and cache both hold `ids`, with the watermark
-  /// above them unless `watermark` is `false`. `seeded` runs the one-time seed to its end.
+  /// above them unless `watermark` is `false`, and the attribute comparison not
+  /// due. `seeded` runs the one-time seed to its end.
   private static func harness(
     ids: [UInt], seeded: Bool, watermark: Bool = true
   ) async throws -> StoreHarness {
@@ -41,6 +42,8 @@ struct DocumentIDReconcileTests {
     if watermark {
       try await harness.database.setDeltaWatermark(Self.watermark, serverID: harness.serverID)
     }
+    // Compared just now, so these passes list ids.
+    try await harness.database.setAttributesComparedAt(Date(), serverID: harness.serverID)
     return harness
   }
 
