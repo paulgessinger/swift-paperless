@@ -41,11 +41,18 @@ enum DocumentElementReference {
     try db.execute(sql: sql, arguments: [serverID, id])
   }
 
-  /// Whether a cached document refers to element `id`.
-  func exists(_ db: GRDB.Database, id: UInt, serverID: UUID) throws -> Bool {
+  /// Whether a cached document refers to one of the elements `ids`.
+  func exists(_ db: GRDB.Database, ids: Set<UInt>, serverID: UUID) throws -> Bool {
+    guard !ids.isEmpty else { return false }
     let (table, column) = location
+    let list = "[" + ids.map { String($0) }.joined(separator: ",") + "]"
     return try Bool.fetchOne(
-      db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE server_id = ? AND \(column) = ?)",
-      arguments: [serverID, id]) ?? false
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM \(table)
+          WHERE server_id = ? AND \(column) IN (SELECT value FROM json_each(?)))
+        """,
+      arguments: [serverID, list]) ?? false
   }
 }

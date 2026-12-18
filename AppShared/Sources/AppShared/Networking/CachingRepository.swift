@@ -288,14 +288,16 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// (``seedLibrary(progress:)``) has finished, because until then a missing
   /// row is one the seed has not reached.
   ///
-  /// At most once per ``DocumentSweepPolicy/attributeComparisonInterval`` the
-  /// pass lists the documents' ``DocumentAttributes`` instead of their ids and
+  /// When a comparison is due (`Database.attributesComparedAt` is unset or
+  /// older than ``DocumentSweepPolicy/attributeComparisonInterval``) the pass
+  /// lists the documents' ``DocumentAttributes`` instead of their ids and
   /// also fetches every cached document whose row differs from them
   /// (`Database.documentIDsDiffering`). These are the changes that leave
   /// `modified` alone: a tag, correspondent, document type, storage path or
-  /// custom field deleted on the server. The time of the comparison is
-  /// recorded once the pass has fetched them all, so a pass that fails
-  /// compares again.
+  /// custom field deleted on the server. The comparison is recorded once the
+  /// pass has fetched them all, so a pass that fails compares again. If the
+  /// attribute list fails, the pass works from the id list and then throws
+  /// that failure.
   ///
   /// - Returns: how many cached rows differed; `0` on a pass that did not
   ///   compare.
@@ -1617,15 +1619,17 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
         "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
     }
 
-    let stale = differing + unknown
-    if !stale.isEmpty {
+    if !unknown.isEmpty || !differing.isEmpty {
       // The delta baselines from the newest cached `modified`. Baselined after
       // this fetch, a row fetched here could put the baseline above an edit to
       // an older cached row, which the delta would then never apply.
       if try await deltaWatermark() == nil {
         _ = try await establishDeltaBaseline()
       }
-      _ = try await fetchRows(ids: stale, progress: progress)
+      // Separately, the unknown ones first: a differing row that fails to
+      // write must not keep them out.
+      _ = try await fetchRows(ids: unknown, progress: progress)
+      _ = try await fetchRows(ids: differing, progress: progress)
     }
     if let comparisonFailure { throw comparisonFailure }
     if compares {

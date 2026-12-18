@@ -87,9 +87,10 @@ extension Database {
     }
   }
 
-  /// When the document sweep last completed a comparison of the cached
-  /// documents with the server's attributes, or `nil` if never (or since the
-  /// cache was cleared).
+  /// When the last completed comparison of the cached documents with the
+  /// server's attributes started. `nil` if there was none, or since the cache
+  /// was cleared or `replaceElements` found an element gone that a cached
+  /// document refers to.
   public func attributesComparedAt(serverID: UUID) async throws -> Date? {
     try await wrappingAsync("attributesComparedAt") {
       try await writer.read { try Self.date(\.attributesComparedAt, serverID: serverID, $0) }

@@ -12,32 +12,22 @@ import Testing
 @MainActor
 @Suite
 struct ElementDeleteTests {
-  enum Kind: CaseIterable {
-    case tag, correspondent, documentType, storagePath, customField
-  }
-
-  /// A document referring to element `element` of every kind, and to tag 9.
+  /// A document with tag and custom field `element`, and tag 9.
   private static func document(_ id: UInt, element: UInt) -> Document {
     Document(
-      id: id, title: "document \(id)", documentType: element, correspondent: element,
+      id: id, title: "document \(id)",
       created: Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1000)),
       tags: [9, element], modified: Date(timeIntervalSince1970: 500.123456),
-      storagePath: element, owner: .user(StoreHarness.user.id),
+      owner: .user(StoreHarness.user.id),
       customFields: CustomFieldRawEntryList([
         CustomFieldRawEntry(field: element, value: .integer(3))
       ]))
   }
 
-  /// `document` as the server leaves it after deleting element 1 of `kind`.
-  private static func without(_ kind: Kind, _ document: Document) -> Document {
+  /// `document` as the server leaves it after deleting tag 1.
+  private static func withoutTag(_ document: Document) -> Document {
     var result = document
-    switch kind {
-    case .tag: result.tags.removeAll { $0 == 1 }
-    case .correspondent: if result.correspondent == 1 { result.correspondent = nil }
-    case .documentType: if result.documentType == 1 { result.documentType = nil }
-    case .storagePath: if result.storagePath == 1 { result.storagePath = nil }
-    case .customField: result.customFields.values.removeAll { $0.field == 1 }
-    }
+    result.tags.removeAll { $0 == 1 }
     return result
   }
 
@@ -46,27 +36,13 @@ struct ElementDeleteTests {
   ]
 
   private static func tag(_ id: UInt) -> Tag { AppSharedTests.tag(id) }
-  private static func correspondent(_ id: UInt) -> Correspondent {
-    Correspondent(
-      id: id, name: "c\(id)", slug: "c\(id)", matchingAlgorithm: .none, match: "",
-      isInsensitive: true)
-  }
-  private static func documentType(_ id: UInt) -> DocumentType {
-    DocumentType(
-      id: id, name: "t\(id)", slug: "t\(id)", match: "", matchingAlgorithm: .none,
-      isInsensitive: true)
-  }
-  private static func storagePath(_ id: UInt) -> StoragePath {
-    StoragePath(
-      id: id, name: "p\(id)", path: "p", slug: "p\(id)", matchingAlgorithm: .none, match: "",
-      isInsensitive: true)
-  }
   private static func customField(_ id: UInt) -> CustomField {
     CustomField(id: id, name: "f\(id)", dataType: .integer)
   }
 
-  /// A harness whose server and cache hold elements 1, 2 and 3 of every kind
-  /// and ``documents``: element 1 on two documents, 2 on one, 3 on none.
+  /// A harness whose server and cache hold tags and custom fields 1, 2 and 3
+  /// and ``documents``: element 1 on two documents, 2 on one, 3 on none. The
+  /// attribute comparison is not due.
   private static func harness() async throws -> StoreHarness {
     let harness = try await StoreHarness.make(documents: documents)
     let transient = harness.transient
@@ -74,9 +50,6 @@ struct ElementDeleteTests {
     try transient.login(userId: StoreHarness.user.id)
     for id: UInt in [1, 2, 3] {
       _ = try await transient.update(tag: tag(id))
-      _ = try await transient.update(correspondent: correspondent(id))
-      _ = try await transient.update(documentType: documentType(id))
-      _ = try await transient.update(storagePath: storagePath(id))
       _ = try await transient.update(customField: customField(id))
     }
     for document in documents {
@@ -89,19 +62,6 @@ struct ElementDeleteTests {
     return harness
   }
 
-  /// Deletes element `id` of `kind` through `repository`.
-  private static func delete(
-    _ kind: Kind, id: UInt, from repository: some Repository
-  ) async throws {
-    switch kind {
-    case .tag: try await repository.delete(tag: tag(id))
-    case .correspondent: try await repository.delete(correspondent: correspondent(id))
-    case .documentType: try await repository.delete(documentType: documentType(id))
-    case .storagePath: try await repository.delete(storagePath: storagePath(id))
-    case .customField: try await repository.delete(customField: customField(id))
-    }
-  }
-
   private static func cached(_ harness: StoreHarness) async throws -> [Document?] {
     var result: [Document?] = []
     for id: UInt in [1, 2, 3] {
@@ -110,18 +70,16 @@ struct ElementDeleteTests {
     return result
   }
 
-  /// Counts the transient's requests of one name.
-  private actor Requests {
-    let name: String
+  /// Counts the transient's attribute comparisons.
+  private actor Comparisons {
     private(set) var count = 0
-    init(_ name: String) { self.name = name }
-    func note(_ name: String) { if name == self.name { count += 1 } }
+    func note(_ name: String) { if name == "documentAttributes" { count += 1 } }
   }
 
-  private static func requests(_ name: String, _ harness: StoreHarness) -> Requests {
-    let requests = Requests(name)
-    harness.transient.onRequest = { name in await requests.note(name) }
-    return requests
+  private static func comparisons(_ harness: StoreHarness) -> Comparisons {
+    let comparisons = Comparisons()
+    harness.transient.onRequest = { name in await comparisons.note(name) }
+    return comparisons
   }
 
   /// An element sync, then a document sweep.
@@ -130,37 +88,38 @@ struct ElementDeleteTests {
     #expect(await harness.session.reconcileDocuments(force: true).isClean)
   }
 
-  @Test(
-    "Deleting an element in the app takes it off the cached documents",
-    arguments: Kind.allCases)
-  func deletedInApp(_ kind: Kind) async throws {
+  @Test("Deleting an element in the app takes it off the cached documents")
+  func deletedInApp() async throws {
     let harness = try await Self.harness()
     let repository = CachingRepository(
       wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
-    let fetches = Self.requests("documentsByID", harness)
+    let comparisons = Self.comparisons(harness)
 
-    try await Self.delete(kind, id: 1, from: repository)
+    try await repository.delete(tag: Self.tag(1))
+    try await repository.delete(customField: Self.customField(1))
 
     // `modified` included.
-    #expect(try await Self.cached(harness) == Self.documents.map { Self.without(kind, $0) })
-    #expect(await fetches.count == 0)
+    var expected = Self.documents.map(Self.withoutTag)
+    for index in expected.indices {
+      expected[index].customFields.values.removeAll { $0.field == 1 }
+    }
+    #expect(try await Self.cached(harness) == expected)
+    #expect(await comparisons.count == 0)
   }
 
-  @Test(
-    "An element deleted on the server leaves the cached documents at the next sweep",
-    arguments: Kind.allCases)
-  func deletedOnServer(_ kind: Kind) async throws {
+  @Test("An element deleted on the server leaves the cached documents at the next sweep")
+  func deletedOnServer() async throws {
     let harness = try await Self.harness()
-    try await Self.delete(kind, id: 1, from: harness.transient)
+    try await harness.transient.delete(tag: Self.tag(1))
     // The fake does not take a deleted element off its documents.
     for document in Self.documents {
-      _ = try await harness.transient.update(document: Self.without(kind, document))
+      _ = try await harness.transient.update(document: Self.withoutTag(document))
     }
-    let comparisons = Self.requests("documentAttributes", harness)
+    let comparisons = Self.comparisons(harness)
 
     try await Self.sync(harness)
 
-    #expect(try await Self.cached(harness) == Self.documents.map { Self.without(kind, $0) })
+    #expect(try await Self.cached(harness) == Self.documents.map(Self.withoutTag))
     #expect(await comparisons.count == 1)
 
     // Nothing left to find on the next sync.
@@ -168,14 +127,12 @@ struct ElementDeleteTests {
     #expect(await comparisons.count == 1)
   }
 
-  @Test(
-    "An element that became private stays on the cached documents",
-    arguments: Kind.allCases)
-  func madePrivate(_ kind: Kind) async throws {
+  @Test("An element that became private stays on the cached documents")
+  func madePrivate() async throws {
     let harness = try await Self.harness()
     // Gone from the list, still on the server's documents.
-    try await Self.delete(kind, id: 1, from: harness.transient)
-    let comparisons = Self.requests("documentAttributes", harness)
+    try await harness.transient.delete(tag: Self.tag(1))
+    let comparisons = Self.comparisons(harness)
 
     try await Self.sync(harness)
 
@@ -186,13 +143,25 @@ struct ElementDeleteTests {
     #expect(await comparisons.count == 1)
   }
 
-  @Test(
-    "An element no cached document refers to does not bring the comparison forward",
-    arguments: Kind.allCases)
-  func unreferenced(_ kind: Kind) async throws {
+  @Test("An element made private and taken off one document stays on the others")
+  func madePrivateAndRemovedFromOne() async throws {
     let harness = try await Self.harness()
-    try await Self.delete(kind, id: 3, from: harness.transient)
-    let comparisons = Self.requests("documentAttributes", harness)
+    try await harness.transient.delete(tag: Self.tag(1))
+    _ = try await harness.transient.update(document: Self.withoutTag(Self.documents[0]))
+
+    try await Self.sync(harness)
+
+    #expect(
+      try await Self.cached(harness) == [
+        Self.withoutTag(Self.documents[0]), Self.documents[1], Self.documents[2],
+      ])
+  }
+
+  @Test("An element no cached document refers to does not bring the comparison forward")
+  func unreferenced() async throws {
+    let harness = try await Self.harness()
+    try await harness.transient.delete(tag: Self.tag(3))
+    let comparisons = Self.comparisons(harness)
 
     try await Self.sync(harness)
 

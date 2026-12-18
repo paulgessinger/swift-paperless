@@ -72,10 +72,8 @@ struct DocumentAttributeReconcileTests {
     return requests
   }
 
-  @Test(
-    "A reference removed on the server without a new modified leaves the cached row",
-    arguments: ["tag", "correspondent", "documentType", "storagePath", "customField"])
-  func removedReference(_ what: String) async throws {
+  @Test("References removed on the server without a new modified leave the cached row")
+  func removedReferences() async throws {
     let before = Self.old(1, fields: Self.everyValue)
     let harness = try await Self.harness([before, Self.old(2)])
     #expect(try await Self.cached(harness, 1)?.tags == [3, 1, 2])
@@ -83,14 +81,11 @@ struct DocumentAttributeReconcileTests {
     // As the server leaves the document after deleting the element; the fake
     // does not cascade.
     var after = before
-    switch what {
-    case "tag": after.tags = [3, 2]
-    case "correspondent": after.correspondent = nil
-    case "documentType": after.documentType = nil
-    case "storagePath": after.storagePath = nil
-    case "customField": after.customFields.values.removeAll { $0.field == 4 }
-    default: Issue.record("unknown case \(what)")
-    }
+    after.tags = [3, 2]
+    after.correspondent = nil
+    after.documentType = nil
+    after.storagePath = nil
+    after.customFields.values.removeAll { $0.field == 4 }
     _ = try await harness.transient.update(document: after)
 
     let result = await harness.session.reconcileDocuments(force: true)
@@ -231,8 +226,11 @@ struct DocumentAttributeReconcileTests {
     await #expect(throws: CancellationError.self) { try await task.value }
     #expect(try await Self.comparedAt(harness) == nil)
 
+    // The first request's documents were written.
+    #expect(try await Self.cached(harness, 1)?.correspondent == nil)
+
     harness.transient.onRequest = nil
-    #expect(try await backend.reconcileDocumentIDs() <= 150)
+    #expect(try await backend.reconcileDocumentIDs() <= 50)
     #expect(try await Self.comparedAt(harness) != nil)
     #expect(try await Self.cached(harness, 150)?.correspondent == nil)
   }

@@ -100,7 +100,7 @@ extension Database {
         let before = try Self.elementIDs(R.self, serverID: serverID, db)
         try Self.writeElements(domains, of: R.self, serverID: serverID, db)
         let gone = before.subtracting(try Self.elementIDs(R.self, serverID: serverID, db))
-        if try gone.contains(where: { try reference.exists(db, id: $0, serverID: serverID) }) {
+        if try reference.exists(db, ids: gone, serverID: serverID) {
           try Self.updateSyncState(db, serverID: serverID) { $0.attributesComparedAt = nil }
         }
       }
