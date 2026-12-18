@@ -1,0 +1,34 @@
+name: Swift package tests
+description: Restore a local package's build cache and run its tests with `swift test`.
+
+inputs:
+  package:
+    description: Directory of the local package, e.g. DataModel
+    required: true
+  xcode-version:
+    description: Xcode version in the cache key
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache ${{ inputs.package }} build
+      # Validation only, including release/**: no artifacts are published here.
+      # actions/cache v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ inputs.package }}/.build
+        key: spm-${{ runner.os }}-${{ inputs.xcode-version }}-${{ inputs.package }}-${{ hashFiles(format('{0}/Package.swift', inputs.package), format('{0}/Package.resolved', inputs.package)) }}
+        restore-keys: |
+          spm-${{ runner.os }}-${{ inputs.xcode-version }}-${{ inputs.package }}-
+
+    - name: Run ${{ inputs.package }} tests
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        # Only Common declares the macro tests; set for a package that depends
+        # on Common, it would make that build compile swift-syntax.
+        SWP_MACRO_TESTS: ${{ inputs.package == 'Common' && '1' || '' }}
+      run: |
+        swift package show-dependencies --package-path "$PACKAGE"
+        swift test --package-path "$PACKAGE" --jobs 4
