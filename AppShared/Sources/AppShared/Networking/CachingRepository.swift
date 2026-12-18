@@ -264,11 +264,12 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// modes — an ad-hoc filter leaves a key behind either way.
   func collectUnreachableQueries() async throws
 
-  /// Id-set reconcile (R2): fetch the server's authoritative live id set and
-  /// make the cached rows match it, in both directions. No-op when nothing is
-  /// cached and the seed has yet to run.
+  /// Id-set reconcile (R2): fetch the server's live id set and make the cached
+  /// rows match it, in both directions. No-op when nothing is cached and the
+  /// seed has yet to run.
   ///
-  /// Every cached document absent from the set is dropped — `deleteDocuments`
+  /// Every cached document absent from the set, and not returned when asked
+  /// for by id, is dropped — `deleteDocuments`
   /// explicitly prunes it from every cached `query_order` too (there is no FK
   /// from `document` to `query_order`, dropped in migration V6 so a row can
   /// dangle as a skeleton). Paperless has no deletion feed, so this periodic
@@ -1533,7 +1534,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // fetches a document listed from then on.
     guard seeded || !localIDs.isEmpty else { return }
 
-    // The unfiltered list is the complete live id set for the server.
+    // The unfiltered list covers every document of the server.
     let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
     let removed = try await confirmRemoved(localIDs.subtracting(serverIDs))
     if !removed.isEmpty {
@@ -1585,10 +1586,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   /// The id list is paged by offset, so a document deleted on the server
   /// between two pages shifts the later ones by one and leaves a live document
   /// out of the list. Deleting on the list alone would take that document's
-  /// row and its keep-offline record. The answers are not written anywhere.
+  /// row and its keep-offline record. The answers are not written to the rows.
   private func confirmRemoved(_ candidates: Set<UInt>) async throws -> Set<UInt> {
     var removed = candidates
-    let ids = candidates.sorted()
+    let ids = Array(candidates)
     var start = ids.startIndex
     while start < ids.endIndex {
       try Task.checkCancellation()
@@ -1596,6 +1597,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       removed.subtract(try await wrapped.documents(ids: Array(ids[start..<end])).map(\.id))
       start = end
     }
+    // The last request may have answered after the task was cancelled.
+    try Task.checkCancellation()
     return removed
   }
 
