@@ -21,9 +21,22 @@ extension Database {
   /// Upsert a batch of documents. Every stored row is the complete object (the
   /// list carries `full_perms`), so this is a straight replace — there is no
   /// projection level to preserve.
-  public func upsertDocuments(_ domains: [Document], serverID: UUID) async throws {
+  ///
+  /// With `deletions`, captured before the documents were requested, those
+  /// deleted since are skipped, as in
+  /// ``applyChangedDocuments(_:serverID:deletions:)``.
+  public func upsertDocuments(
+    _ domains: [Document], serverID: UUID, deletions: DocumentDeletionMark? = nil
+  ) async throws {
     try await wrappingAsync("upsertDocuments") {
-      try await writer.write { _ = try Self.writeDocumentRows($0, domains, serverID: serverID) }
+      try await writer.write { [deletionLog] db in
+        var domains = domains
+        if let deletions {
+          let deleted = deletionLog.deleted(since: deletions, serverID: serverID)
+          domains.removeAll { deleted.ids.contains($0.id) }
+        }
+        _ = try Self.writeDocumentRows(db, domains, serverID: serverID)
+      }
     }
   }
 
