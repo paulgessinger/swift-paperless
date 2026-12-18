@@ -1,0 +1,1 @@
+- A document with a custom field value the app cannot read no longer stops the documents loaded with it from being saved on the device

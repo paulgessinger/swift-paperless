@@ -85,7 +85,12 @@ extension Database {
         VALUES (?, ?, ?, ?, ?)
         """)
     for (position, entry) in entries.enumerated() {
-      let value = String(decoding: try ElementStorage.encoder.encode(entry.value), as: UTF8.self)
+      // An unknown value can't be encoded, so it can't be sent back to the
+      // server either. `{}` reads back as unknown, so the document reads back
+      // as the server sent it.
+      let value =
+        entry.value == .unknown
+        ? "{}" : String(decoding: try ElementStorage.encoder.encode(entry.value), as: UTF8.self)
       try insert.execute(arguments: [serverID, documentID, position, entry.field, value])
     }
   }

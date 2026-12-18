@@ -145,6 +145,39 @@ struct CustomFieldWriteTests {
     #expect(try await cached(1) == doc)
   }
 
+  @Test("A value the app can't read is cached and read back as unknown")
+  func unknownValue() async throws {
+    try await database.upsertElement(
+      CustomField(id: 2, name: "Text", dataType: .string), of: CustomFieldRecord.self,
+      serverID: server)
+    let unknown = document(1, [entry(1, .string("a")), entry(2, .unknown)])
+    let plain = document(2, [entry(2, .string("b"))])
+    try await database.upsertDocuments([unknown, plain], serverID: server)
+
+    #expect(try await cached(1) == unknown)
+    #expect(try await cached(2) == plain)
+    let stored = try await database.writer.read {
+      try String.fetchOne(
+        $0, sql: "SELECT value FROM document_custom_field WHERE document_id = 1 AND field_id = 2")
+    }
+    #expect(stored == "{}")
+
+    // The local filters read the value as SQL; `{}` is a value that matches no text.
+    func ids(_ query: CustomFieldQuery) async throws -> [UInt]? {
+      var filter = FilterState.empty
+      filter.customField = query
+      var iterator = database.observeLocalDocuments(
+        matching: filter, searchApi: .tantivy, serverID: server, limit: 10
+      ).makeAsyncIterator()
+      guard case .answered(let local) = try await iterator.next() else { return nil }
+      return local.documents.map(\.id).sorted()
+    }
+    #expect(try await ids(.expr(2, .exists, .string("true"))) == [1, 2])
+    #expect(try await ids(.expr(2, .isnull, .string("true"))) == [])
+    #expect(try await ids(.expr(2, .exact, .string("b"))) == [2])
+    #expect(try await ids(.expr(2, .icontains, .string("b"))) == [2])
+  }
+
   @Test("Lists aren't marked stale")
   func placement() async throws {
     let key = QueryKey(sentinel: "test")
