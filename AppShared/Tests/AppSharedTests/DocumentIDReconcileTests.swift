@@ -165,6 +165,59 @@ struct DocumentIDReconcileTests {
     #expect(try await Self.cachedIDs(harness) == [1])
   }
 
+  @Test("A document a page shift leaves out of the id list keeps its row and its keep-offline mark")
+  func survivesPageShift() async throws {
+    let harness = try await Self.harness(ids: [1, 2, 3, 4], seeded: true)
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 3, kept: true)
+    // Deleting 1 after the first page [1, 2] makes offset 2 of [2, 3, 4] the
+    // second page: the list is [1, 2, 4], without the live 3.
+    let transient = harness.transient
+    transient.documentIDPageSize = 2
+    let pages = RequestLog()
+    transient.onRequest = { name in
+      guard name == "documentIDs" else { return }
+      await pages.record(name)
+      if await pages.names.count == 2 { try? await transient.delete(document: Self.old(1)) }
+    }
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+
+    try await backend.reconcileDocumentIDs()
+
+    // 1 was still listed by the first page.
+    #expect(try await Self.cachedIDs(harness) == [1, 2, 3, 4])
+    #expect(try await harness.database.keptOfflineIDs(serverID: harness.serverID) == [3])
+
+    // The next pass lists [2, 3, 4].
+    try await backend.reconcileDocumentIDs()
+
+    #expect(try await Self.cachedIDs(harness) == [2, 3, 4])
+    #expect(try await harness.database.keptOfflineIDs(serverID: harness.serverID) == [3])
+  }
+
+  @Test("A kept document deleted on the server is dropped once the server confirms it")
+  func dropsConfirmedDeletion() async throws {
+    let harness = try await Self.harness(ids: [1, 2], seeded: true)
+    try await harness.database.setKeptOffline(
+      serverID: harness.serverID, documentID: 2, kept: true)
+    try await harness.transient.delete(document: Self.old(2))
+    let requests = RequestLog()
+    harness.transient.onRequest = { name in await requests.record(name) }
+
+    let backend = CachingRepository(
+      wrapping: harness.transient, database: harness.database, serverID: harness.serverID)
+    try await backend.reconcileDocumentIDs()
+
+    #expect(await requests.names.filter { $0 == "documentsByID" }.count == 1)
+    #expect(try await Self.cachedIDs(harness) == [1])
+    #expect(try await harness.database.keptOfflineIDs(serverID: harness.serverID).isEmpty)
+
+    // Nothing left to confirm: the id list is the only request.
+    try await backend.reconcileDocumentIDs()
+    #expect(await requests.names.filter { $0 == "documentsByID" }.count == 1)
+  }
+
   @Test("A document deleted in the app while its fetch is in flight stays deleted")
   func keepsLocalDeletionDuringFetch() async throws {
     let harness = try await Self.harness(ids: [1], seeded: true)
