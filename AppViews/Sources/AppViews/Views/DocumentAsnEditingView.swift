@@ -21,6 +21,7 @@ where DocumentType: DocumentProtocol & Equatable {
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.isEnabled) private var isEnabled: Bool
+  @Environment(\.onTint) private var onTint
 
   @State private var asn = ""
   @State private var changed = false
@@ -78,7 +79,7 @@ where DocumentType: DocumentProtocol & Equatable {
             RoundedRectangle(cornerRadius: 15, style: .continuous)
               .fill(Color.accentColor)
           )
-          .foregroundColor(.white)
+          .foregroundColor(onTint)
           .transition(.opacity)
       }
 

@@ -1,0 +1,1 @@
+- The app now uses the theme color set in the Paperless-ngx web interface, adjusted for readability in light and dark mode

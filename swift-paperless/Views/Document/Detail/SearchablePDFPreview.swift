@@ -344,6 +344,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
   }
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.onTint) private var onTint
   @FocusState private var isSearchFieldFocused: Bool
   @State private var pdfView: PDFKit.PDFView?
   @State private var query = ""
@@ -389,10 +390,10 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
               .font(.title2)
               .bold()
               .padding(13)
-              .foregroundStyle(.white)
+              .foregroundStyle(onTint)
           }
           .frame(maxHeight: .infinity)
-          .glassEffect(.regular.tint(.accent).interactive(), in: Circle())
+          .glassEffect(.regular.tint(.accentColor).interactive(), in: Circle())
 
           TextField(.app(.search), text: $query)
             .focused($isSearchFieldFocused)
@@ -587,7 +588,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
             } label: {
               Image(systemName: "magnifyingglass")
                 .font(.title2)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
             }
 
             Spacer()

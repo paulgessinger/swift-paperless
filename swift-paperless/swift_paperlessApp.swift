@@ -315,6 +315,7 @@ struct MainView: View {
           // server, which changes only once the repository has been swapped.
           DocumentView(showSettings: $showSettings)
             .id(store.activeServerID)
+            .serverThemeTint(store.settings.themeColor)
             .transition(.opacity)
             .environment(store)
             .environment(manager)
@@ -397,11 +398,13 @@ struct MainView: View {
         set: { releaseNotesModel.showReleaseNotes = $0 })
     ) {
       ReleaseNotesCoverView(releaseNotesModel: $releaseNotesModel)
+        .serverThemeTint(store?.settings.themeColor)
     }
 
     .sheet(isPresented: $showSettings) {
       if let store {
         SettingsView()
+          .serverThemeTint(store.settings.themeColor)
           .environment(manager)
           .environment(store)
           .environment(networkMonitor)
