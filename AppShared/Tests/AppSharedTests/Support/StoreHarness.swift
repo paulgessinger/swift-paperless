@@ -82,7 +82,8 @@ struct StoreHarness {
       contentReclaimer: contentStore.map { ContentReclaimer(database: database, store: $0) },
       fileDownloader: downloader)
     let store = DocumentStore(session: session)
-    try await waitUntil({ store.permissionsKnown }, "projection never hydrated")
+    await store.projection?.refreshUISettings()
+    try #require(store.permissionsKnown, "projection never hydrated")
     if !tags.isEmpty {
       try await waitUntil({ store.tags.count == tags.count }, "projection never saw the tags")
     }
