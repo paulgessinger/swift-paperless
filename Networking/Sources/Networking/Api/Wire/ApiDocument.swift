@@ -114,7 +114,9 @@ struct ApiDocumentUpdate: Codable, Sendable {
 
   @NullCodable var page_count: Int?
 
-  var custom_fields: CustomFieldRawEntryList
+  /// Left out when `nil`, which keeps the server's values; `null` or a partial
+  /// list would delete them.
+  var custom_fields: CustomFieldRawEntryList?
   var set_permissions: Permissions?
 }
 
@@ -131,7 +133,10 @@ extension ApiDocumentUpdate {
       storage_path: document.storagePath,
       owner: document.owner,
       page_count: document.pageCount,
-      custom_fields: document.customFields,
+      // A value the app could not read can't be sent back, so the fields are
+      // left out. That never drops an edit: the custom fields sheet blocks
+      // saving while any value is unknown.
+      custom_fields: document.customFields.hasUnknown ? nil : document.customFields,
       set_permissions: document.permissions
     )
   }
