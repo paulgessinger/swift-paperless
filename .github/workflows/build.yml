@@ -190,29 +190,93 @@ jobs:
         if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && needs.changes.outputs.app == 'true' }}
         run: xcodegen generate
 
-      - name: Cache SwiftPM sources
+      # Every branch restores the caches below; only main saves them, so pull
+      # requests do not fill the repository's cache quota with copies.
+      - name: Restore SwiftPM sources
+        id: restore-spm
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         # Validation only, including release/**: no artifacts are published here.
-        # actions/cache v6.1.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+        # actions/cache/restore v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
         with:
           path: SourcePackages
           key: spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ hashFiles('**/Package.swift', 'project.yml', 'swift-paperless.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: |
             spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
+      # Xcode's compilation cache is keyed by content, not file timestamps, so
+      # it also serves the app's own sources after a fresh checkout. Each main
+      # run saves a new entry under its commit; the prune-compilation-cache job
+      # deletes the older ones.
+      - name: Restore compilation cache
+        id: restore-cc
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        # Validation only, including release/**: no artifacts are published here.
+        # actions/cache/restore v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+        with:
+          path: DerivedData/CompilationCache.noindex
+          key: xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
+
+      # Past COMPILATION_CACHE_LIMIT_SIZE, Xcode starts a new cache generation
+      # and drops the old one at the next rotation, so the directory peaks at
+      # about twice the limit.
       - name: Build application
+        id: build
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: |
           set -o pipefail
           xcodebuild build \
             -scheme swift-paperless \
             -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=$IOS_VERSION" \
+            -derivedDataPath DerivedData \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGN_IDENTITY="" \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
             | xcbeautify
+
+      - name: Save SwiftPM sources
+        if: ${{ github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.restore-spm.outputs.cache-hit != 'true' }}
+        # actions/cache/save v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: SourcePackages
+          key: ${{ steps.restore-spm.outputs.cache-primary-key }}
+
+      # Also after a failed build: its entries are keyed by content and stay valid.
+      - name: Save compilation cache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome != 'skipped' && steps.restore-cc.outputs.cache-hit != 'true' }}
+        # actions/cache/save v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: DerivedData/CompilationCache.noindex
+          key: ${{ steps.restore-cc.outputs.cache-primary-key }}
+
+  # Each main build saves a compilation cache under its own commit. Keeping only
+  # the newest stops them from evicting the other caches from the repository's
+  # quota. A separate job, so the macOS job's token never gets actions: write.
+  prune-compilation-cache:
+    name: Prune compilation caches
+    needs: macos
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.macos.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete all but the newest compilation cache
+        run: |
+          gh cache list --ref refs/heads/main --key xcode-cc- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[1:][].id' \
+            | xargs -r -n1 gh cache delete
 
   lint:
     runs-on: ubuntu-latest
