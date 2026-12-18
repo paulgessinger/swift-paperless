@@ -398,6 +398,7 @@ struct MainView: View {
         set: { releaseNotesModel.showReleaseNotes = $0 })
     ) {
       ReleaseNotesCoverView(releaseNotesModel: $releaseNotesModel)
+        .serverThemeTint(store?.settings.themeColor)
     }
 
     .sheet(isPresented: $showSettings) {

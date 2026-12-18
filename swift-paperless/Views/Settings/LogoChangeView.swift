@@ -84,7 +84,7 @@ struct LogoChangeView: View {
                 Label(localized: .settings(.logoIsSelected), systemImage: "checkmark.circle.fill")
                   .labelStyle(.iconOnly)
                   .font(.title)
-                  .foregroundStyle(.accent)
+                  .foregroundStyle(Color.accentColor)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,7 +92,7 @@ struct LogoChangeView: View {
             .overlay {
               RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(
-                  icon == selectedIcon ? .accent : .gray, lineWidth: icon == selectedIcon ? 2 : 0.33
+                  icon == selectedIcon ? Color.accentColor : Color.gray, lineWidth: icon == selectedIcon ? 2 : 0.33
                 )
             }
           }

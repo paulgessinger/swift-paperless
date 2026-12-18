@@ -435,6 +435,7 @@ private struct HiddenBuildsBanner: View {
 }
 
 private struct ReleaseNotesBareView: View {
+  @Environment(\.onTint) private var onTint
   @Binding var model: ReleaseNotesViewModel
   var showDismissButton = false
   var asksForTelemetry = false
@@ -541,11 +542,11 @@ private struct ReleaseNotesBareView: View {
               }
               .padding(.vertical, 10)
 
-              .foregroundStyle(.white)
+              .foregroundStyle(onTint)
               .bold()
               .background {
                 Capsule()
-                  .fill(.accent)
+                  .fill(Color.accentColor)
               }
               .padding()
 
