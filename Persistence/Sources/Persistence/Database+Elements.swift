@@ -19,7 +19,8 @@ import GRDB
 /// `sync`). Writes are either a full per-server reconcile (`replaceElements`,
 /// used by sync, which also handles server-side deletes) or a single
 /// write-through (`upsertElement` / `deleteElement`, used by pessimistic
-/// mutations).
+/// mutations). What the cached documents hold of a deleted element is in
+/// `Database+ElementReferences`.
 ///
 /// Reads go through `writer` because `DatabaseWriter` refines `DatabaseReader`;
 /// on the production `DatabasePool` a `read` takes a reader connection and runs
@@ -81,12 +82,35 @@ extension Database {
   /// the same element twice, because deleting a row server-side mid-fetch
   /// shifts later elements back a page. The last write for an id wins, and the
   /// reconcile survives the duplicate.
+  ///
+  /// The cached documents are left alone: an element that is gone from the
+  /// list was deleted or became private to another user, and only the first
+  /// is gone from its documents. If a cached document refers to such an
+  /// element, the same transaction clears `attributes_compared_at`, so the
+  /// next document sweep compares the cached documents with the server's.
   public func replaceElements<R: ElementRecord>(
     _ domains: [R.Domain], of type: R.Type, serverID: UUID
   ) async throws {
     try await wrappingAsync("replaceElements(\(R.databaseTableName))") {
-      try await writer.write { try Self.writeElements(domains, of: R.self, serverID: serverID, $0) }
+      try await writer.write { db in
+        guard let reference = DocumentElementReference(R.self) else {
+          try Self.writeElements(domains, of: R.self, serverID: serverID, db)
+          return
+        }
+        let before = try Self.elementIDs(R.self, serverID: serverID, db)
+        try Self.writeElements(domains, of: R.self, serverID: serverID, db)
+        let gone = before.subtracting(try Self.elementIDs(R.self, serverID: serverID, db))
+        if try gone.contains(where: { try reference.exists(db, id: $0, serverID: serverID) }) {
+          try Self.updateSyncState(db, serverID: serverID) { $0.attributesComparedAt = nil }
+        }
+      }
     }
+  }
+
+  private static func elementIDs<R: ElementRecord>(
+    _ type: R.Type, serverID: UUID, _ db: GRDB.Database
+  ) throws -> Set<UInt> {
+    try R.select(Column("id"), as: UInt.self).filter(Column("server_id") == serverID).fetchSet(db)
   }
 
   static func writeElements<R: ElementRecord>(
@@ -107,12 +131,19 @@ extension Database {
     }
   }
 
-  /// Delete a single cached row by `(server, id)` (pessimistic delete).
+  /// Delete a single cached row by `(server, id)`, and in the same
+  /// transaction take the element off every cached document that refers to
+  /// it, leaving their `modified` alone, as the server does.
+  ///
+  /// Only for a delete the server accepted (pessimistic delete).
   public func deleteElement<R: ElementRecord>(
     _ type: R.Type, serverID: UUID, id: UInt
   ) async throws {
     try await wrappingAsync("deleteElement(\(R.databaseTableName))") {
-      try await writer.write { try Self.removeElement(R.self, serverID: serverID, id: id, $0) }
+      try await writer.write { db in
+        try Self.removeElement(R.self, serverID: serverID, id: id, db)
+        try DocumentElementReference(R.self)?.remove(db, id: id, serverID: serverID)
+      }
     }
   }
 
