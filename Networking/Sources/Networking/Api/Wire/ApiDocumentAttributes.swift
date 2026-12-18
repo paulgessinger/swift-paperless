@@ -11,11 +11,12 @@ import DataModel
 import Foundation
 
 struct ApiDocumentAttributes: Codable, Sendable {
+  enum CodingKeys: String, CodingKey, CaseIterable {
+    case id, modified, correspondent, document_type, storage_path, tags, owner, custom_fields
+  }
+
   /// The `fields` value that requests exactly this type's properties.
-  static let fields = [
-    "id", "modified", "correspondent", "document_type", "storage_path", "tags", "owner",
-    "custom_fields",
-  ]
+  static let fields = CodingKeys.allCases.map(\.stringValue)
 
   var id: UInt
   var modified: Date?
