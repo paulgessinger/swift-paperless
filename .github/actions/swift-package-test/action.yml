@@ -12,10 +12,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache ${{ inputs.package }} build
+    # Every branch restores; only main saves, so pull requests do not fill the
+    # repository's cache quota with copies of main's entries.
+    - name: Restore ${{ inputs.package }} build
+      id: restore
       # Validation only, including release/**: no artifacts are published here.
-      # actions/cache v6.1.0
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+      # actions/cache/restore v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
       with:
         path: ${{ inputs.package }}/.build
         key: spm-${{ runner.os }}-${{ inputs.xcode-version }}-${{ inputs.package }}-${{ hashFiles(format('{0}/Package.swift', inputs.package), format('{0}/Package.resolved', inputs.package)) }}
@@ -32,3 +35,11 @@ runs:
       run: |
         swift package show-dependencies --package-path "$PACKAGE"
         swift test --package-path "$PACKAGE" --jobs 4
+
+    - name: Save ${{ inputs.package }} build
+      if: ${{ github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
+      # actions/cache/save v6.1.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ inputs.package }}/.build
+        key: ${{ steps.restore.outputs.cache-primary-key }}
