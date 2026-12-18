@@ -375,8 +375,8 @@ struct SuggestionPill: View {
         .frame(maxWidth: 200, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(.accent.opacity(0.15)))
-        .foregroundStyle(.accent)
+        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+        .foregroundStyle(Color.accentColor)
     }
     .buttonStyle(.plain)
   }
