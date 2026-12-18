@@ -29,7 +29,7 @@ swpngx = "swpngx.cli:app"
 # All groups install by default; they only document which tool needs what.
 [dependency-groups]
 dev = ["pytest==9.0.3", "pytest-cov"]
-# bump.py, .ci/lint.py, .ci/unused_strings.py
+# bump.py, .ci/changes.py, .ci/lint.py, .ci/unused_strings.py
 ci = []
 # changelog.py, release_dispatch.py
 release = ["regex"]
