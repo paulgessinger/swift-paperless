@@ -176,6 +176,9 @@ private struct CircleCounter<Value: CustomStringConvertible>: View {
     case exclude
   }
 
+  @Environment(\.serverTint) private var serverTint
+  @Environment(\.onTint) private var onTint
+
   var value: Value
   var mode = Mode.include
 
@@ -191,7 +194,7 @@ private struct CircleCounter<Value: CustomStringConvertible>: View {
     switch mode {
     case .include:
       if #available(iOS 26.0, *) {
-        Color.accentColorLightened
+        serverTint ?? .accentColorLightened
       } else {
         Color.accentColor
       }
@@ -202,7 +205,7 @@ private struct CircleCounter<Value: CustomStringConvertible>: View {
   }
 
   private var fg: Color {
-    .white
+    mode == .include ? onTint : .white
   }
 
   var body: some View {
@@ -321,8 +324,10 @@ private struct PillLiquidGlass<Label: View>: View {
   var chevron = true
   @ViewBuilder var label: () -> Label
 
+  @Environment(\.serverTint) private var serverTint
+
   private var activeColor: Color {
-    .accentColorLightened
+    serverTint ?? .accentColorLightened
   }
 
   var body: some View {
@@ -364,13 +369,13 @@ private struct PilliOS18<Label: View>: View {
     .overlay {
       if active {
         Capsule()
-          .strokeBorder(Color(.accent), lineWidth: 0.66)
+          .strokeBorder(Color.accentColor, lineWidth: 0.66)
       } else {
         Capsule()
           .strokeBorder(.tertiary, lineWidth: 0.66)
       }
     }
-    .foregroundColor(active ? Color(.accent) : Color.primary)
+    .foregroundColor(active ? Color.accentColor : Color.primary)
     .if(active) { view in view.bold() }
   }
 }

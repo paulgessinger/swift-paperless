@@ -80,8 +80,8 @@ public struct UISettingsSettings: Sendable, Equatable {
   public var permissions: UISettingsPermissions
   public var savedViews: UISettingsSavedViews
   public var appTitle: String?
-  /// The theme color chosen in the web UI's settings, as `#rrggbb`. `nil` when
-  /// the user kept the default color.
+  /// The theme color chosen in the web UI's settings, as stored by the server:
+  /// `#rrggbb`, or `""` for the default color.
   public var themeColor: String?
 
   public init(

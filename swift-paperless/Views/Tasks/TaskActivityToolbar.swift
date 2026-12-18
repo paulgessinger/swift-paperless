@@ -32,7 +32,7 @@ struct TaskActivityToolbar: View {
         localized: .tasks(.title),
         systemImage: "checklist"
       )
-      .tint(.accent)
+      .tint(.accentColor)
     }
     .overlay {
       Menu {
