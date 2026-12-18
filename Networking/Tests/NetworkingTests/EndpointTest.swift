@@ -122,6 +122,11 @@ import Testing
     #expect(!endpoint.queryItems.contains { $0.name == "truncate_content" })
   }
 
+  @Test func customFieldRelativeDatesNeedVersion3_4() {
+    #expect(!BackendFeature.customFieldRelativeDates.isSupported(on: Version(3, 3, 9), api: 10))
+    #expect(BackendFeature.customFieldRelativeDates.isSupported(on: Version(3, 4, 0), api: 10))
+  }
+
   @Test func testDocumentIDFilterNeedsVersion2() {
     #expect(!BackendFeature.hasDuplicatesFilter.isSupported(on: Version(3, 1, 0), api: 10))
     #expect(BackendFeature.hasDuplicatesFilter.isSupported(on: Version(3, 2, 0), api: 10))

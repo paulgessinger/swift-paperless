@@ -147,3 +147,26 @@ extension CustomFieldQuery.Argument {
     return Int("\(whole)").map { Decimal($0) }
   }
 }
+
+extension ExprContent {
+  /// This expression after `change` to its field or operator, with the argument
+  /// fitted to what the result takes. An argument of the same kind is kept as
+  /// is, so a date expression the app can't read survives changing the field or
+  /// comparison. Select options are refitted on a field change, since they
+  /// belong to their field.
+  public func changing(
+    fields: [UInt: CustomField], _ change: (inout ExprContent) -> Void
+  ) -> ExprContent {
+    var new = self
+    change(&new)
+    func kind(of expr: ExprContent) -> CustomFieldQuery.ArgumentKind? {
+      fields[expr.id].flatMap { expr.op.argumentKind(for: $0.dataType) }
+    }
+    guard let field = fields[new.id], let newKind = kind(of: new) else { return new }
+    let optionsOfOtherField = [.option, .options].contains(newKind) && new.id != id
+    if newKind != kind(of: self) || optionsOfOtherField {
+      new.arg = new.arg.fitted(to: newKind, options: field.extraData.selectOptions)
+    }
+    return new
+  }
+}
