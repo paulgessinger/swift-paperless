@@ -49,4 +49,14 @@ public protocol DocumentFieldEditor: AnyObject, Observable, Sendable {
   /// Saves the document with `change` applied. ``document`` keeps its values
   /// if that fails.
   func updateDocument(_ change: (inout Subject) -> Void) async throws
+
+  /// Whether the title may be saved empty.
+  var allowsEmptyTitle: Bool { get }
+  /// Whether the created date can be removed.
+  var allowsRemovingCreated: Bool { get }
+}
+
+extension DocumentFieldEditor {
+  public var allowsEmptyTitle: Bool { false }
+  public var allowsRemovingCreated: Bool { false }
 }

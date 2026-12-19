@@ -16,6 +16,24 @@ struct ActivityView: View {
   @State var navPath: [NavigationState]
 
   @Environment(DocumentStore.self) private var store
+  @Environment(\.importQueue) private var queue
+  @EnvironmentObject private var errorController: ErrorController
+
+  /// The drafts open in the add document sheet.
+  @State private var editSession: ImportEditSession?
+
+  /// Opens imports of the active server in the add document sheet.
+  private func edit(_ ids: [UUID]) {
+    guard let queue else { return }
+    Task {
+      do {
+        editSession = try await ImportEditSession.editing(ids, queue: queue, store: store)
+      } catch {
+        Logger.shared.error("Unable to edit imports: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
 
   init(navPath: [NavigationState] = []) {
     _navPath = State(initialValue: navPath)
@@ -23,7 +41,7 @@ struct ActivityView: View {
 
   var body: some View {
     NavigationStack(path: $navPath) {
-      ActivityList(navPath: $navPath)
+      ActivityList(navPath: $navPath, edit: edit)
         .navigationTitle(Text(.imports(.activityTitle)))
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: NavigationState.self) { nav in
@@ -33,7 +51,7 @@ struct ActivityView: View {
           case .task(let task):
             TaskDetailView(task: task)
           case .importDetail(let id):
-            ImportDetailView(importID: id, navPath: $navPath)
+            ImportDetailView(importID: id, navPath: $navPath, edit: edit)
           default:
             EmptyView()
           }
@@ -41,6 +59,9 @@ struct ActivityView: View {
     }
     .task {
       store.startTaskPolling()
+    }
+    .sheet(item: $editSession) { session in
+      AddDocumentSheet(session: session)
     }
   }
 }
@@ -52,6 +73,7 @@ extension ImportActivitySnapshot.Section {
 
 private struct ActivityList: View {
   @Binding var navPath: [NavigationState]
+  let edit: ([UUID]) -> Void
 
   @Environment(DocumentStore.self) private var store
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
@@ -171,7 +193,17 @@ private struct ActivityList: View {
       }
     }
     Group {
-      if let destination = destination(item) {
+      if let pending = item.pending, pending.record.state == .draft,
+        item.serverID == store.activeServerID
+      {
+        // A draft has nothing to show but its form.
+        Button {
+          edit([pending.id])
+        } label: {
+          content
+        }
+        .tint(.primary)
+      } else if let destination = destination(item) {
         NavigationLink(value: destination) { content }
       } else {
         content

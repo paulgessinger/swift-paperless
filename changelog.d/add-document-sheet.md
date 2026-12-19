@@ -1,0 +1,4 @@
+- Adding a document now uses the same fields and edit sheets as the document screen, with a page preview that opens full screen
+- A document you save is uploaded in the background while you edit the next one, and is kept on the device and retried if the upload fails
+- Closing the add document sheet with unsaved items lets you keep them as drafts for later
+- Several photos picked together are combined into one PDF, and files other than PDFs and images can be added
