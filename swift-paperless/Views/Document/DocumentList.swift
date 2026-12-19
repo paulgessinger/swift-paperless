@@ -123,6 +123,7 @@ struct DocumentList: View {
 
     @EnvironmentObject private var errorController: ErrorController
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.documentZoomNamespace) private var zoomNamespace
 
     /// Row-local so the dialog's popover anchors on this row, not the list.
     @State private var isConfirmingDelete = false
@@ -196,6 +197,13 @@ struct DocumentList: View {
 
       .padding(.horizontal)
       .padding(.vertical)
+      .apply {
+        if let zoomNamespace {
+          $0.backport.matchedTransitionSource(id: document.id, in: zoomNamespace)
+        } else {
+          $0
+        }
+      }
       .listRowBackground(
         Group {
           if isSelected {

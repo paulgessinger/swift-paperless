@@ -26,6 +26,8 @@ struct DebugMenuView: View {
   @State private var isReclaiming = false
   @State private var showWhatsNewDeck = false
   @State private var showOnboarding = false
+  @AppStorage(DocumentDetailCoverPrototype.storageKey)
+  private var detailAsCover = DocumentDetailCoverPrototype.defaultValue
 
   /// Outcome of the legacy-storage export, reported in an alert rather than
   /// through `ErrorController` so it stays visible above the settings sheet.
@@ -188,6 +190,12 @@ struct DebugMenuView: View {
             the local database. The database restores from it on first launch, \
             so you can export, wipe the database, and relaunch to test recovery.
             """)
+      }
+
+      Section {
+        Toggle(isOn: $detailAsCover) {
+          Text(verbatim: "Open documents as a zoom cover (iPhone)")
+        }
       }
 
       Section {

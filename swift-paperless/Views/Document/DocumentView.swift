@@ -75,6 +75,17 @@ struct DocumentView: View {
   // (folding iPhone Duo) keeps the same document open.
   @State private var navPath: [NavigationState] = []
 
+  @AppStorage(DocumentDetailCoverPrototype.storageKey)
+  private var detailAsCover = DocumentDetailCoverPrototype.defaultValue
+  @Namespace private var documentZoomNamespace
+
+  /// The open document while the cover prototype is on; clearing it closes.
+  private var coverDocument: Binding<Document?> {
+    Binding(
+      get: { detailAsCover ? selectedDocument : nil },
+      set: { if $0 == nil { navPath = [] } })
+  }
+
   private var selectedDocument: Document? {
     navPath.compactMap { if case .detail(let document) = $0 { document } else { nil } }.last
   }
@@ -558,13 +569,19 @@ struct DocumentView: View {
 
   @ViewBuilder
   private var compactBody: some View {
-    NavigationStack(path: $navPath) {
+    NavigationStack(path: detailAsCover ? .constant([]) : $navPath) {
       DocumentList(
         store: store,
         onSelect: { navPath.append(.detail(document: $0)) },
         filterModel: filterModel,
         errorController: errorController
       )
+      .environment(\.documentZoomNamespace, detailAsCover ? documentZoomNamespace : nil)
+      .fullScreenCover(item: coverDocument) { document in
+        DocumentDetailCover(
+          store: store, document: document, navPath: $navPath,
+          namespace: documentZoomNamespace)
+      }
 
       .apply {
         if #available(iOS 26.0, *) {
