@@ -1,0 +1,6 @@
+- Adding a document now uses the same fields and edit sheets as the document screen, showing the fields you chose for it, with a page preview that opens in the same searchable viewer
+- A document you add is uploaded in the background, and is kept on the device and retried if the upload fails
+- Closing the add document sheet with an unsaved document lets you keep it as a draft for later
+- Several photos picked together are combined into one PDF, and files other than PDFs and images can be added
+- The fields shown when adding a document can be changed from the sheet, as on the document screen
+- Uploads lists the drafts of the server you are viewing, and shows which other servers have drafts, with a button to switch

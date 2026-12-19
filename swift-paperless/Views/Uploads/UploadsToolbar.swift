@@ -12,14 +12,12 @@ import SwiftUI
 /// The Uploads button of the document list, with a badge for imports that
 /// failed or finished since Uploads was last opened.
 struct UploadsToolbarButton: View {
-  @Binding var isPresented: Bool
+  let action: () -> Void
 
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
 
   private var button: some View {
-    Button {
-      isPresented = true
-    } label: {
+    Button(action: action) {
       Label(localized: .imports(.uploadsTitle), systemImage: "tray.and.arrow.up")
     }
     .tint(.accent)

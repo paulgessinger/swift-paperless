@@ -45,6 +45,20 @@ public struct DateEditSheet<Editor: DocumentFieldEditor>: View {
     }
   }
 
+  private func remove() {
+    Task {
+      do {
+        saving = true
+        try await viewModel.edit { $0.editableCreated = nil }
+        saving = false
+        dismiss()
+      } catch {
+        saving = false
+        errorController.push(mutationError: error)
+      }
+    }
+  }
+
   public var body: some View {
     NavigationStack {
       ScrollView(.vertical) {
@@ -56,6 +70,21 @@ public struct DateEditSheet<Editor: DocumentFieldEditor>: View {
                 selection: $date,
                 displayedComponents: .date
               )
+            }
+
+            if viewModel.allowsRemovingCreated, viewModel.document.editableCreated != nil {
+              Divider()
+              Button(role: .destructive) {
+                remove()
+              } label: {
+                CustomSectionRow {
+                  Text(.imports(.dateRemove))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+              }
+              .buttonStyle(.plain)
+              .foregroundStyle(.red)
+              .disabled(saving)
             }
 
             if !suggestedDates.isEmpty {
@@ -84,6 +113,12 @@ public struct DateEditSheet<Editor: DocumentFieldEditor>: View {
         ToolbarItem(placement: .confirmationAction) {
           if saving {
             ProgressView()
+          } else if viewModel.document.editableCreated == nil {
+            // Without a date the picker shows today, which picking today
+            // would not change.
+            SaveButton {
+              save()
+            }
           }
         }
       }

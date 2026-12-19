@@ -109,6 +109,18 @@
         }
       }
     },
+    "actionSwitchServer" : {
+      "comment" : "Button next to a server that has drafts. It makes that server the active one. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch"
+          }
+        }
+      }
+    },
     "badgeAccessibility" : {
       "comment" : "VoiceOver value of the Uploads toolbar button's badge. %lld is the number of imports that failed or finished since Uploads was last opened.",
       "extractionState" : "manual",
@@ -253,6 +265,90 @@
         }
       }
     },
+    "closeContinue" : {
+      "comment" : "Button that dismisses the dialog and returns to the add document sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue editing"
+          }
+        }
+      }
+    },
+    "closeDiscard" : {
+      "comment" : "Destructive button that closes the add document sheet and deletes the unsaved documents. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard %lld"
+          }
+        }
+      }
+    },
+    "closeKeep" : {
+      "comment" : "Button that closes the add document sheet and keeps the unsaved documents as drafts. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep %lld for later"
+          }
+        }
+      }
+    },
+    "closeMessage" : {
+      "comment" : "Message of the dialog shown when the add document sheet is closed with unsaved documents. 'Drafts' and 'Uploads' are names of a section and a screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can find kept documents in Uploads, under Drafts."
+          }
+        }
+      }
+    },
+    "closeTitle" : {
+      "comment" : "Title of the dialog shown when the add document sheet is closed with unsaved documents. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document isn't uploaded yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents aren't uploaded yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dateRemove" : {
+      "comment" : "Button in the created date editor that leaves the document without a created date, so the server picks one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove date"
+          }
+        }
+      }
+    },
     "detailTitle" : {
       "comment" : "Navigation title of the screen that shows one import.",
       "extractionState" : "manual",
@@ -285,6 +381,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discard this import?"
+          }
+        }
+      }
+    },
+    "draftsCount" : {
+      "comment" : "Title of a row in Uploads, above the name of a server: how many drafts there are for it. A draft is a document kept on the device that has not been uploaded yet. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld draft"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld drafts"
+                }
+              }
+            }
           }
         }
       }
@@ -505,6 +625,18 @@
         }
       }
     },
+    "intakeUnavailable" : {
+      "comment" : "Error shown when a file can't be accepted because the app's database could not be opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents can't be added right now. Restart the app and try again."
+          }
+        }
+      }
+    },
     "originScanner" : {
       "comment" : "Part of a status line, lowercase because it follows another part: the document was scanned.",
       "extractionState" : "manual",
@@ -553,6 +685,42 @@
         }
       }
     },
+    "photosCount" : {
+      "comment" : "Stands in for a file name when a document is made of several photos. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "previewOpen" : {
+      "comment" : "VoiceOver label of the page preview of a file being added; tapping it opens the full preview.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open preview"
+          }
+        }
+      }
+    },
     "sectionDrafts" : {
       "comment" : "Uploads section header for documents that were added but not saved for upload yet.",
       "extractionState" : "manual",
@@ -573,6 +741,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs attention"
+          }
+        }
+      }
+    },
+    "sectionOtherServers" : {
+      "comment" : "Uploads section header above the servers, other than the one being viewed, that documents were added for but not saved for upload yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafts on other servers"
           }
         }
       }
@@ -913,6 +1093,18 @@
         }
       }
     },
+    "toastUploadFailed" : {
+      "comment" : "Toast shown when the upload of a document failed. %@ is the document's title. The file stays on the device and can be retried.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't upload %@"
+          }
+        }
+      }
+    },
     "unconfirmedExplanation" : {
       "comment" : "Explanation on the import screen for an unconfirmed import.",
       "extractionState" : "manual",
@@ -921,6 +1113,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file was uploaded, but the server hasn't reported a result. Check there before adding it again."
+          }
+        }
+      }
+    },
+    "upload" : {
+      "comment" : "Button that queues the document being added for upload to the server. Uploading continues in the background and is retried if it fails.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload"
           }
         }
       }
