@@ -61,8 +61,8 @@ struct ImportActivityTests {
         processing, unconfirmed, older, newer,
       ], progress: [uploading.id: progress], now: now)
 
-    func ids(_ section: ImportActivitySnapshot.Section) -> [UUID?] {
-      snapshot[section].map(\.pending?.id)
+    func ids(_ section: ImportActivitySnapshot.Section) -> [UUID] {
+      snapshot[section].map(\.id)
     }
     #expect(ids(.uploading) == [uploading.id, queuedFirst.id, queuedLater.id])
     #expect(snapshot[.uploading][0].progress == progress)
@@ -72,7 +72,7 @@ struct ImportActivityTests {
       ]
     )
     let attention = Dictionary(
-      uniqueKeysWithValues: snapshot[.needsAttention].map { ($0.pending!.id, $0.attention) })
+      uniqueKeysWithValues: snapshot[.needsAttention].map { ($0.id, $0.attention) })
     #expect(attention[parked.id] == .signIn)
     #expect(attention[failed.id] == .failed)
     #expect(attention[duplicate.id] == .duplicate(of: 40))
@@ -92,12 +92,12 @@ struct ImportActivityTests {
     let snapshot = ImportActivitySnapshot(
       imports: [mine, theirs], serversNeedingSignIn: [server], now: now)
 
-    #expect(snapshot[.needsAttention].map(\.pending?.id) == [mine.id])
+    #expect(snapshot[.needsAttention].map(\.id) == [mine.id])
     #expect(snapshot[.needsAttention][0].attention == .signIn)
-    #expect(snapshot[.uploading].map(\.pending?.id) == [theirs.id])
+    #expect(snapshot[.uploading].map(\.id) == [theirs.id])
   }
 
-  @Test("Server tasks merge into their import, and the rest are listed on their own")
+  @Test("An import carries its server task, and tasks from elsewhere are left out")
   func mergesTasks() {
     let uuid = UUID()
     let accepted = pending(.accepted, at: -ImportTaskReconciler.unconfirmedAfter) {
@@ -105,19 +105,16 @@ struct ImportActivityTests {
     }
     let tasks = [
       task(1, .STARTED, uuid: uuid), task(2, .PENDING), task(3, .SUCCESS),
-      task(4, .FAILURE, duplicate: 9), task(5, .FAILURE),
+      task(4, .FAILURE, duplicate: 9),
     ]
 
     let snapshot = ImportActivitySnapshot(imports: [accepted], tasks: [server: tasks], now: now)
 
     // Its task is still running, so it is not unconfirmed despite its age.
-    #expect(snapshot[.processing].map(\.id).first == .pendingImport(accepted.id))
+    #expect(snapshot[.processing].map(\.id) == [accepted.id])
     #expect(snapshot[.processing].first?.task?.id == 1)
-    #expect(snapshot[.processing].map(\.id).last == .serverTask(server: server, task: 2))
-    #expect(snapshot[.processing].count == 2)
-    #expect(snapshot[.recent].map(\.id) == [.serverTask(server: server, task: 3)])
-    #expect(
-      Set(snapshot[.needsAttention].map(\.attention)) == [.duplicate(of: 9), .rejected])
+    #expect(snapshot[.needsAttention].isEmpty)
+    #expect(snapshot[.recent].isEmpty)
   }
 
   @Test("The badge counts failures and unseen finished imports; servers count what they would lose")
@@ -178,8 +175,8 @@ struct ImportActivityTests {
     try await waitUntil({ model.badgeCount == 1 }, "seeing it never cleared the badge")
 
     model.setTasks(
-      [self.task(7, .STARTED)], serverID: harness.server)
-    #expect(model.snapshot[.processing].map(\.task?.id) == [7])
+      [self.task(7, .SUCCESS, uuid: task)], serverID: harness.server)
+    #expect(model.snapshot[.recent].map(\.task?.id) == [7])
   }
 
   @Test("A refresh picks up rows the observation did not deliver")

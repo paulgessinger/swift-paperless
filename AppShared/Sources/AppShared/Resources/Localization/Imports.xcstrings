@@ -1,0 +1,990 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "actionDiscard" : {
+      "comment" : "Destructive button that deletes an import and its file from the device.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard import"
+          }
+        }
+      }
+    },
+    "actionDiscardShort" : {
+      "comment" : "Swipe action that deletes an import and its file. Keep it to about 10 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "actionEdit" : {
+      "comment" : "Button that opens a draft for editing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
+    "actionEditBeforeRetry" : {
+      "comment" : "Button on the import screen that turns a failed import back into an editable draft.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit before retrying"
+          }
+        }
+      }
+    },
+    "actionOpenDocument" : {
+      "comment" : "Button that opens the document an import created.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open document"
+          }
+        }
+      }
+    },
+    "actionOpenExisting" : {
+      "comment" : "Button that opens the existing document a rejected import duplicates. %lld is its id.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open #%lld"
+          }
+        }
+      }
+    },
+    "actionRemove" : {
+      "comment" : "Button that removes a finished upload from the Uploads list. The document on the server stays, so avoid words that suggest deleting it. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "actionRetry" : {
+      "comment" : "Button that uploads a failed import again. Keep it to about 8 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        }
+      }
+    },
+    "actionRetryUpload" : {
+      "comment" : "Button on the import screen that uploads a failed import again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry upload"
+          }
+        }
+      }
+    },
+    "badgeAccessibility" : {
+      "comment" : "VoiceOver value of the Uploads toolbar button's badge. %lld is the number of imports that failed or finished since Uploads was last opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld import needs attention or finished"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld imports need attention or finished"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chipAdded" : {
+      "comment" : "Badge on an import that became a document. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added"
+          }
+        }
+      }
+    },
+    "chipDraft" : {
+      "comment" : "Badge on an import that is not saved for upload yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft"
+          }
+        }
+      }
+    },
+    "chipProcessing" : {
+      "comment" : "Badge on an import the server is processing. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processing"
+          }
+        }
+      }
+    },
+    "chipRejected" : {
+      "comment" : "Badge on an import whose processing failed on the server. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejected"
+          }
+        }
+      }
+    },
+    "chipRejectedDuplicate" : {
+      "comment" : "Badge on an import the server rejected because it already has the file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejected as duplicate"
+          }
+        }
+      }
+    },
+    "chipUnconfirmed" : {
+      "comment" : "Badge on an import the server accepted but never reported a result for. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unconfirmed"
+          }
+        }
+      }
+    },
+    "chipUploadFailedAttempts" : {
+      "comment" : "Badge on an import whose upload failed. %lld is the number of attempts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Upload failed · %lld attempt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Upload failed · %lld attempts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chipUploading" : {
+      "comment" : "Badge on an import that is being uploaded; also a step title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading"
+          }
+        }
+      }
+    },
+    "chipWaiting" : {
+      "comment" : "Badge on an import that waits to be uploaded; also a step title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to upload"
+          }
+        }
+      }
+    },
+    "detailTitle" : {
+      "comment" : "Navigation title of the screen that shows one import.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import"
+          }
+        }
+      }
+    },
+    "discardConfirmMessage" : {
+      "comment" : "Message of the confirmation before an unsent import is deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It hasn't been uploaded and will be deleted from this device."
+          }
+        }
+      }
+    },
+    "discardConfirmTitle" : {
+      "comment" : "Title of the confirmation before an import is deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard this import?"
+          }
+        }
+      }
+    },
+    "duplicateColumnExisting" : {
+      "comment" : "Column header in the comparison table. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Existing"
+          }
+        }
+      }
+    },
+    "duplicateColumnImport" : {
+      "comment" : "Column header in the comparison table. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This import"
+          }
+        }
+      }
+    },
+    "duplicateCompareHeader" : {
+      "comment" : "Header of the table that compares an import with the existing document. %lld is the document's id.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compared with #%lld"
+          }
+        }
+      }
+    },
+    "duplicateExplanation" : {
+      "comment" : "Explanation on a rejected duplicate. %1$lld is the existing document's id, %2$@ its title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is already on the server as #%1$lld %2$@, so it wasn't added."
+          }
+        }
+      }
+    },
+    "duplicateExplanationNoTitle" : {
+      "comment" : "Explanation on a rejected duplicate when the existing document can't be loaded. %lld is its id.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is already on the server as #%lld, so it wasn't added."
+          }
+        }
+      }
+    },
+    "duplicateFooter" : {
+      "comment" : "Footer under the comparison table.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlighted rows differ."
+          }
+        }
+      }
+    },
+    "failureNoAnswer" : {
+      "comment" : "Short reason why an upload failed: the app was closed or the connection dropped before the server answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The upload was interrupted"
+          }
+        }
+      }
+    },
+    "failureNoAnswerHint" : {
+      "comment" : "Advice shown under the reason when an upload got no answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It may have gone through anyway. Retry checks that before sending it again."
+          }
+        }
+      }
+    },
+    "failureNoConnection" : {
+      "comment" : "Short reason why an upload did not go through.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection to the server"
+          }
+        }
+      }
+    },
+    "failurePreparation" : {
+      "comment" : "Short reason why an upload failed before anything was sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file couldn't be prepared for upload"
+          }
+        }
+      }
+    },
+    "failureProcessing" : {
+      "comment" : "Short reason why an import was rejected after the upload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server couldn't process the file"
+          }
+        }
+      }
+    },
+    "failureServerStatus" : {
+      "comment" : "Short reason why an upload failed. %lld is an HTTP status code like 500.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server returned error %lld"
+          }
+        }
+      }
+    },
+    "failureTooLarge" : {
+      "comment" : "Short reason why an upload failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large for the server"
+          }
+        }
+      }
+    },
+    "failureUnsupportedType" : {
+      "comment" : "Short reason why an upload failed. %@ is a file extension without the dot, like 'docx'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server doesn't accept .%@ files"
+          }
+        }
+      }
+    },
+    "failureUnsupportedTypeHint" : {
+      "comment" : "Advice shown under the reason when the server refused a file type. Tika is the name of a server component.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server needs Tika to accept Office documents."
+          }
+        }
+      }
+    },
+    "failureUnsupportedTypeUnknown" : {
+      "comment" : "Short reason why an upload failed, when the file has no extension.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server doesn't accept this file type"
+          }
+        }
+      }
+    },
+    "fieldCreated" : {
+      "comment" : "Label of a document's created date. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created"
+          }
+        }
+      }
+    },
+    "fieldFilename" : {
+      "comment" : "Label of the name a file is uploaded under.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File name"
+          }
+        }
+      }
+    },
+    "originScanner" : {
+      "comment" : "Part of a status line, lowercase because it follows another part: the document was scanned.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from scanner"
+          }
+        }
+      }
+    },
+    "originShareSheet" : {
+      "comment" : "Part of a status line, lowercase because it follows another part: the document came in through the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from share sheet"
+          }
+        }
+      }
+    },
+    "originShortcut" : {
+      "comment" : "Part of a status line, lowercase 'from' because it follows another part: the document came from the Shortcuts app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from Shortcuts"
+          }
+        }
+      }
+    },
+    "otherServer" : {
+      "comment" : "Part of a status line, lowercase because it follows another part: the import belongs to another server than the one being viewed. %@ is the server's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on %@"
+          }
+        }
+      }
+    },
+    "sectionDrafts" : {
+      "comment" : "Uploads section header for documents that were added but not saved for upload yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafts"
+          }
+        }
+      }
+    },
+    "sectionNeedsAttention" : {
+      "comment" : "Uploads section header for imports that failed or need the user to act.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs attention"
+          }
+        }
+      }
+    },
+    "sectionProcessing" : {
+      "comment" : "Uploads section header and status for documents the server has received and is processing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processing on server"
+          }
+        }
+      }
+    },
+    "sectionProgress" : {
+      "comment" : "Header of the timeline on the import screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progress"
+          }
+        }
+      }
+    },
+    "sectionRecent" : {
+      "comment" : "Uploads section header for finished uploads.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        }
+      }
+    },
+    "sectionSent" : {
+      "comment" : "Header of the list of metadata an import was uploaded with.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What was sent"
+          }
+        }
+      }
+    },
+    "sectionUploading" : {
+      "comment" : "Uploads section header. %1$lld is how many documents are being uploaded right now, %2$lld how many are in the section including those waiting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "sectionWaiting" : {
+      "comment" : "Uploads section header for documents waiting to upload when none is being sent. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting · %lld"
+          }
+        }
+      }
+    },
+    "sectionWillSend" : {
+      "comment" : "Header of the list of metadata an import will be uploaded with.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What will be sent"
+          }
+        }
+      }
+    },
+    "statusAdded" : {
+      "comment" : "Status of a finished import. %lld is the id of the new document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added as #%lld"
+          }
+        }
+      }
+    },
+    "statusDraftKept" : {
+      "comment" : "Status of a draft the user chose to keep.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept for later"
+          }
+        }
+      }
+    },
+    "statusDraftRecovered" : {
+      "comment" : "Status of a draft that was left behind by the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the share sheet"
+          }
+        }
+      }
+    },
+    "statusDuplicateOf" : {
+      "comment" : "Part of a status line, lowercase because it follows another part. %lld is the id of the document this one duplicates.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "duplicate of #%lld"
+          }
+        }
+      }
+    },
+    "statusRejected" : {
+      "comment" : "Status of an import whose processing failed on the server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejected by the server"
+          }
+        }
+      }
+    },
+    "statusRejectedDuplicate" : {
+      "comment" : "Status of an import the server rejected as a duplicate. %lld is the id of the existing document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejected · duplicate of #%lld"
+          }
+        }
+      }
+    },
+    "statusSignIn" : {
+      "comment" : "Status of a document that can't be uploaded until the user signs in to the server again; also the title of the banner that says so.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to upload"
+          }
+        }
+      }
+    },
+    "statusUnconfirmed" : {
+      "comment" : "Status of a document the server accepted but never reported a result for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No result from the server yet"
+          }
+        }
+      }
+    },
+    "statusUploadFailed" : {
+      "comment" : "Status of an import whose upload failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload failed"
+          }
+        }
+      }
+    },
+    "statusUploadedAt" : {
+      "comment" : "Status of a document the server is processing. %@ is the time or date of the upload, like '09:41'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded %@"
+          }
+        }
+      }
+    },
+    "statusUploading" : {
+      "comment" : "Status of a document that is being uploaded when the progress is not known.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading…"
+          }
+        }
+      }
+    },
+    "statusUploadingProgress" : {
+      "comment" : "Upload progress in an Uploads row. %1$@ is the size sent so far, %2$@ the total size, both formatted like '2.4 MB'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "statusWaiting" : {
+      "comment" : "Status of a document that waits for its turn to upload. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        }
+      }
+    },
+    "stepDocument" : {
+      "comment" : "Last step of an import's timeline: the document on the server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document"
+          }
+        }
+      }
+    },
+    "stepDocumentPending" : {
+      "comment" : "Detail under the last timeline step while there is no document yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears here once it's added"
+          }
+        }
+      }
+    },
+    "stepNotStarted" : {
+      "comment" : "Detail under a timeline step that has not begun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not started"
+          }
+        }
+      }
+    },
+    "stepProcessed" : {
+      "comment" : "Third step of an import's timeline when the server finished.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processed"
+          }
+        }
+      }
+    },
+    "stepProcessingFailed" : {
+      "comment" : "Third step of an import's timeline when the server's task failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processing failed"
+          }
+        }
+      }
+    },
+    "stepSaved" : {
+      "comment" : "First step of an import's timeline: the file was copied into the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved on this device"
+          }
+        }
+      }
+    },
+    "stepUpload" : {
+      "comment" : "Second step of an import's timeline, before it started.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload"
+          }
+        }
+      }
+    },
+    "stepUploaded" : {
+      "comment" : "Second step of an import's timeline once the server accepted the file; also a status in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded"
+          }
+        }
+      }
+    },
+    "unconfirmedExplanation" : {
+      "comment" : "Explanation on the import screen for an unconfirmed import.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file was uploaded, but the server hasn't reported a result. Check there before adding it again."
+          }
+        }
+      }
+    },
+    "uploadsEmptyDescription" : {
+      "comment" : "Explanation shown when the Uploads list is empty.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents you add on this device appear here."
+          }
+        }
+      }
+    },
+    "uploadsEmptyTitle" : {
+      "comment" : "Title shown when the Uploads list is empty.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No uploads"
+          }
+        }
+      }
+    },
+    "uploadsFooter" : {
+      "comment" : "Footer under the Uploads list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe a finished upload to remove it from the list."
+          }
+        }
+      }
+    },
+    "uploadsTitle" : {
+      "comment" : "Title of the screen that lists the documents added on this device and where they are on their way to the server; also the label of its toolbar button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads"
+          }
+        }
+      }
+    },
+    "valueNotAssigned" : {
+      "comment" : "Shown in place of a correspondent, document type or similar that is not set.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not assigned"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
