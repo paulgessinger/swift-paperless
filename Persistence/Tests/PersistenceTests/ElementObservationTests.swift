@@ -4,83 +4,60 @@ import Testing
 
 @testable import Persistence
 
-@Suite("ElementObservation")
+@Suite("ElementObservation", .timeLimit(.minutes(1)))
 struct ElementObservationTests {
   // MARK: - Helpers
 
-  private struct TimeoutError: Error {}
+  private struct StreamEnded: Error {}
 
-  /// First emission of a stream, with a timeout so a missing/never-firing
-  /// observation fails the test instead of hanging.
+  /// First emission of a stream. The suite's time limit fails a test whose
+  /// observation never fires.
   private func firstValue<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
+    var iterator = stream.makeAsyncIterator()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
   /// The emission that lands *after* `action` runs. Consumes the initial value
-  /// first (which also guarantees the observation is subscribed before the
-  /// write), runs `action`, then returns the next emission.
+  /// first, which also guarantees the observation is subscribed before the
+  /// write.
   private func value<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>,
-    afterSubscribe action: @escaping @Sendable () async throws -> Void
+    afterSubscribe action: () async throws -> Void
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      _ = try await iterator.next()
-      try await action()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
+    var iterator = stream.makeAsyncIterator()
+    _ = try await iterator.next()
+    try await action()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
   /// Per-server narrowing probe: subscribe, run `foreignWrite` (a write for
   /// *another* server, which the observation's table region cannot exclude),
-  /// give the observation time to process it, then run `ownWrite` and return
-  /// the next emission.
+  /// then run `ownWrite` and return the next emission.
   ///
   /// If the foreign write leaked an emission, that stale value — not the one
   /// `ownWrite` produced — is what comes back, so the caller's expectation on
   /// the returned value is the assertion. Sequencing the own write behind the
   /// foreign one also proves the stream is still live, i.e. the silence was
   /// narrowing and not a dead subscription.
+  ///
+  /// The two writes are never coalesced into one notification: the seeded
+  /// database is a `DatabaseQueue`, whose observations fetch inside each
+  /// committing transaction and deliver the values in commit order.
   private func valueSkippingForeignWrite<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>,
-    foreignWrite: @escaping @Sendable () async throws -> Void,
-    ownWrite: @escaping @Sendable () async throws -> Void
+    foreignWrite: () async throws -> Void,
+    ownWrite: () async throws -> Void
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      _ = try await iterator.next()
-      try await foreignWrite()
-      // Long enough for the observation to have fetched and (had it not been
-      // de-duplicated) emitted before the own write lands, so the two writes
-      // cannot be coalesced into one notification.
-      try await Task.sleep(for: .milliseconds(250))
-      try await ownWrite()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
-  }
-
-  private func withTimeout<T: Sendable>(
-    seconds: Double = 3,
-    _ operation: @escaping @Sendable () async throws -> T
-  ) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-      group.addTask { try await operation() }
-      group.addTask {
-        try await Task.sleep(for: .seconds(seconds))
-        throw TimeoutError()
-      }
-      let result = try await group.next()!
-      group.cancelAll()
-      return result
-    }
+    var iterator = stream.makeAsyncIterator()
+    _ = try await iterator.next()
+    try await foreignWrite()
+    try await ownWrite()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
   /// Registers a second server so its rows satisfy the `server_id` foreign key.

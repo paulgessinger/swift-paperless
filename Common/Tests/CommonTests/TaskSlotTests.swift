@@ -3,6 +3,7 @@
 //  Common
 //
 
+import CommonTestSupport
 import Foundation
 import Testing
 
@@ -27,22 +28,6 @@ private actor Latch {
 }
 
 private struct BuildFailed: Error {}
-
-@MainActor
-private func waitUntil(
-  _ condition: () -> Bool,
-  _ comment: Comment? = nil,
-  sourceLocation: SourceLocation = #_sourceLocation
-) async throws {
-  let deadline = ContinuousClock.now + .seconds(5)
-  while !condition() {
-    if ContinuousClock.now > deadline {
-      Issue.record(comment ?? "timed out waiting for condition", sourceLocation: sourceLocation)
-      return
-    }
-    try await Task.sleep(for: .milliseconds(2))
-  }
-}
 
 @MainActor
 @Suite

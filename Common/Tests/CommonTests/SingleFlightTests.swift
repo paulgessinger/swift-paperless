@@ -3,6 +3,7 @@
 //  Common
 //
 
+import CommonTestSupport
 import Foundation
 import Testing
 
@@ -59,24 +60,6 @@ private struct TestError: Error {}
 
 @Suite
 struct SingleFlightTests {
-  /// Polls instead of sleeping a fixed amount: the callers we wait for are
-  /// scheduled on other executors, and a fixed sleep is either flaky or slow.
-  private func waitUntil(
-    _ condition: @Sendable () -> Bool,
-    timeout: Duration = .seconds(5),
-    _ comment: Comment? = nil,
-    sourceLocation: SourceLocation = #_sourceLocation
-  ) async throws {
-    let deadline = ContinuousClock.now + timeout
-    while !condition() {
-      if ContinuousClock.now > deadline {
-        Issue.record(comment ?? "timed out waiting for condition", sourceLocation: sourceLocation)
-        return
-      }
-      try await Task.sleep(for: .milliseconds(2))
-    }
-  }
-
   @Test
   func concurrentCallersShareOneOperation() async throws {
     let flight = SingleFlight<String, Int>()

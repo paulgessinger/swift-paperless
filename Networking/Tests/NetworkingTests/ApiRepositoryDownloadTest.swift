@@ -4,6 +4,7 @@
 //
 
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Testing
@@ -101,14 +102,6 @@ actor InMemoryFileIndex: FileIndex {
 
   func forget(_ key: ContentStore.Key) async throws {
     entries[key] = nil
-  }
-
-  /// Wait for the fire-and-forget access records to land.
-  func accessCount(awaiting expected: Int = 1) async -> Int {
-    for _ in 0..<50 where accesses.count < expected {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    return accesses.count
   }
 }
 
@@ -262,7 +255,9 @@ struct ApiRepositoryDownloadTest {
     #expect(await index.accesses.isEmpty)
     _ = try await repo.download(document: Self.makeDocument())
 
-    #expect(await index.accessCount(awaiting: 2) == 2)
+    // The access records are fire-and-forget.
+    try await waitUntil { await index.accesses.count >= 2 }
+    #expect(await index.accesses.count == 2)
     let document = Self.makeDocument()
     #expect(
       await index.accesses == [

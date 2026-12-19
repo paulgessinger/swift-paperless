@@ -23,7 +23,12 @@ let package = Package(
     .library(
       name: "Common",
       targets: ["Common"]
-    )
+    ),
+    // Helpers for the packages' test targets; nothing in the app links it.
+    .library(
+      name: "CommonTestSupport",
+      targets: ["CommonTestSupport"]
+    ),
   ],
   dependencies: [
     .package(url: "https://github.com/swiftlang/swift-syntax", exact: "604.0.0")
@@ -50,9 +55,16 @@ let package = Package(
         .enableExperimentalFeature("StrictConcurrency"),
       ]
     ),
+    .target(
+      name: "CommonTestSupport",
+      swiftSettings: [
+        .swiftLanguageMode(.v6),
+        .enableExperimentalFeature("StrictConcurrency"),
+      ]
+    ),
     .testTarget(
       name: "CommonTests",
-      dependencies: ["Common"]
+      dependencies: ["Common", "CommonTestSupport"]
     ),
   ]
     + (macroTests

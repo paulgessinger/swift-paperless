@@ -55,6 +55,7 @@ let package = Package(
       dependencies: [
         "AppShared",
         .product(name: "Common", package: "Common"),
+        .product(name: "CommonTestSupport", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
         .product(name: "Networking", package: "Networking"),
         .product(name: "Persistence", package: "Persistence"),

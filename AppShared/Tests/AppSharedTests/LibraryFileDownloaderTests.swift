@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Networking
@@ -141,16 +142,6 @@ struct LibraryFileDownloaderTests {
 
   private func key(_ version: UInt) -> ContentStore.Key {
     ContentStore.Key(serverID: server, versionID: version, kind: .archive)
-  }
-
-  private func waitUntil(
-    sourceLocation: SourceLocation = #_sourceLocation,
-    _ condition: @MainActor () async throws -> Bool
-  ) async throws {
-    for _ in 0..<500 where try await !condition() {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(try await condition(), sourceLocation: sourceLocation)
   }
 
   @Test("Queueing now goes past the window, on any link, and only for those documents")

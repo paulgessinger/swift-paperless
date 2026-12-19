@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Persistence
@@ -87,14 +88,10 @@ struct AppStackTests {
     stack.connectionManager.setOfflineBrowsingMode(.recentlyBrowsed)
 
     // The reset ran, and nothing is left to download for the server.
-    for _ in 0..<500 where try await database.libraryCoverageAt(serverID: serverID) != nil {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(try await database.libraryCoverageAt(serverID: serverID) == nil)
+    try await waitUntil { try await database.libraryCoverageAt(serverID: serverID) == nil }
     #expect(try await downloader.refill(serverID: serverID) == .complete)
     // Under the budget, but nobody opened it.
-    for _ in 0..<500 where store.exists(key) { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(!store.exists(key))
+    try await waitUntil { !store.exists(key) }
     #expect(try await database.allFileKeys().isEmpty)
     await downloader.invalidate()
   }

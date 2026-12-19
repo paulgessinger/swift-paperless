@@ -42,6 +42,7 @@ let package = Package(
       dependencies: [
         "Networking",
         .product(name: "Common", package: "Common"),
+        .product(name: "CommonTestSupport", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
       ],
       resources: [

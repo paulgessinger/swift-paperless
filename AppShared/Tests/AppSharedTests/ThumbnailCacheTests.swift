@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Nuke
@@ -59,10 +60,8 @@ struct ThumbnailCacheTests {
       accessed.append(key)
     }
 
-    func accesses(of key: ContentStore.Key) async -> Int {
-      for _ in 0..<100 where !accessed.contains(key) {
-        try? await Task.sleep(for: .milliseconds(10))
-      }
+    func accesses(of key: ContentStore.Key) async throws -> Int {
+      try await waitUntil { accessed.contains(key) }
       return accessed.filter { $0 == key }.count
     }
 
@@ -70,17 +69,13 @@ struct ThumbnailCacheTests {
       entries[key] = nil
     }
 
-    func entry(for key: ContentStore.Key) async -> Entry? {
-      for _ in 0..<100 where entries[key] == nil {
-        try? await Task.sleep(for: .milliseconds(10))
-      }
+    func entry(for key: ContentStore.Key) async throws -> Entry? {
+      try await waitUntil { entries[key] != nil }
       return entries[key]
     }
 
-    func forgotten(_ key: ContentStore.Key) async -> Bool {
-      for _ in 0..<100 where entries[key] != nil {
-        try? await Task.sleep(for: .milliseconds(10))
-      }
+    func forgotten(_ key: ContentStore.Key) async throws -> Bool {
+      try await waitUntil { entries[key] == nil }
       return entries[key] == nil
     }
   }
@@ -133,7 +128,7 @@ struct ThumbnailCacheTests {
 
     cache.storeData(Data("png".utf8), for: id)
 
-    let entry = try #require(await index.entry(for: key))
+    let entry = try #require(try await index.entry(for: key))
     #expect(entry.documentID == 7)
     #expect(entry.size == store.size(of: key))
     #expect(entry.modified == nil)
@@ -142,7 +137,7 @@ struct ThumbnailCacheTests {
     #expect(cache.cachedData(for: id) == Data("png".utf8))
 
     cache.removeData(for: id)
-    #expect(await index.forgotten(key))
+    #expect(try await index.forgotten(key))
     #expect(!cache.containsData(for: id))
   }
 
@@ -160,7 +155,7 @@ struct ThumbnailCacheTests {
     cache.storeData(Data("small".utf8), for: resized)
     cache.storeData(Data("png".utf8), for: id)
     let key = ContentStore.Key(serverID: Self.server, versionID: 7, kind: .thumbnail)
-    _ = await index.entry(for: key)
+    _ = try await index.entry(for: key)
 
     #expect(cache.containsData(for: resized))
     #expect(cache.cachedData(for: resized) == Data("small".utf8))
@@ -192,7 +187,7 @@ struct ThumbnailCacheTests {
 
     cache.storeData(Data("small".utf8), for: resized)
     #expect(cache.cachedData(for: resized) == Data("small".utf8))
-    #expect(await index.accesses(of: key) == 1)
+    #expect(try await index.accesses(of: key) == 1)
   }
 
   @Test("A key that is not a thumbnail id is neither read nor written")
