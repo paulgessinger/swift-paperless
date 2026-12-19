@@ -1,3 +1,4 @@
+import CommonTestSupport
 import DataModel
 import Foundation
 import Networking
@@ -45,10 +46,7 @@ struct LibrarySeedTests {
     _ = try await harness.session.prepareRepository(for: stored)
 
     let seed = Task { await harness.session.seedLibrary() }
-    for _ in 0..<200 where await !gate.entered {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(await gate.entered)
+    try await waitUntil { await gate.entered }
     #expect(harness.session.isSyncing)
 
     harness.session.cancelWork()

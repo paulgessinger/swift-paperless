@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Persistence
@@ -49,14 +50,10 @@ struct ContentFillTests {
         .appendingPathComponent("ContentFillTests-\(UUID().uuidString)"))
   }
 
-  /// The first batch the fill asked for, which a keep starts in the background;
-  /// `nil` when none arrives within five seconds.
+  /// The first batch the fill asked for, which a keep starts in the background.
   private func firstBatch(of requests: Requests) async throws -> [UInt]? {
-    for _ in 0..<2500 {
-      if let batch = await requests.batches.first { return batch }
-      try await Task.sleep(for: .milliseconds(2))
-    }
-    return nil
+    try await waitUntil { await requests.batches.first != nil }
+    return await requests.batches.first
   }
 
   /// Record a fresh text row for each id, as the repository would.

@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Testing
@@ -347,10 +348,7 @@ struct ContentReclaimerTests {
       storedAt: Date(), accessed: true)
 
     // The pass runs on its own task; join it.
-    for _ in 0..<100 where store.exists(key(server, 1)) {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(!store.exists(key(server, 1)))
+    try await waitUntil { !store.exists(key(server, 1)) }
     #expect(store.exists(key(server, 2)))
     #expect(store.exists(key(server, 1, .thumbnail)))
   }
@@ -387,10 +385,7 @@ struct ContentReclaimerTests {
     try await storeFile(5)
 
     // The pass runs on its own task; join it.
-    for _ in 0..<100 where store.exists(key(server, 1)) {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(!store.exists(key(server, 1)))
+    try await waitUntil { !store.exists(key(server, 1)) }
     #expect(store.exists(key(server, 2)))
   }
 

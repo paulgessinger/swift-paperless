@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Networking
@@ -90,24 +91,6 @@ struct StoreHarness {
     return StoreHarness(
       serverID: serverID, database: database, transient: transient, session: session,
       store: store, fileDownloader: downloader)
-  }
-}
-
-/// Polls `condition` on the main actor until it holds. Records an issue and
-/// returns if it does not hold within five seconds.
-@MainActor
-func waitUntil(
-  _ condition: () -> Bool,
-  _ comment: Comment? = nil,
-  sourceLocation: SourceLocation = #_sourceLocation
-) async throws {
-  let deadline = ContinuousClock.now + .seconds(5)
-  while !condition() {
-    if ContinuousClock.now > deadline {
-      Issue.record(comment ?? "timed out waiting for condition", sourceLocation: sourceLocation)
-      return
-    }
-    try await Task.sleep(for: .milliseconds(2))
   }
 }
 

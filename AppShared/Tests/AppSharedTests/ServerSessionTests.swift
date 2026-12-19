@@ -1,3 +1,4 @@
+import CommonTestSupport
 import DataModel
 import Foundation
 import Networking
@@ -431,13 +432,11 @@ struct ServerSessionTests {
   /// The record once `count` rows are closed, newest first.
   private func closedRows(_ database: Database, count: Int) async throws -> [SyncRunEntry] {
     var rows: [SyncRunEntry] = []
-    let deadline = ContinuousClock.now + .seconds(5)
-    repeat {
-      rows = try await database.syncRuns()
-      if rows.count == count, rows.allSatisfy({ !$0.isOpen }) { return rows }
-      try await Task.sleep(for: .milliseconds(2))
-    } while ContinuousClock.now < deadline
-    Issue.record("expected \(count) closed rows, have \(rows)")
+    try await waitUntil(
+      {
+        rows = try await database.syncRuns()
+        return rows.count == count && rows.allSatisfy { !$0.isOpen }
+      }, "expected \(count) closed rows")
     return rows
   }
 
