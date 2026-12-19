@@ -301,6 +301,90 @@
         }
       }
     },
+    "closeContinue" : {
+      "comment" : "Button that dismisses the dialog and returns to the add document sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue editing"
+          }
+        }
+      }
+    },
+    "closeDiscard" : {
+      "comment" : "Destructive button that closes the add document sheet and deletes the unsaved documents. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard %lld"
+          }
+        }
+      }
+    },
+    "closeKeep" : {
+      "comment" : "Button that closes the add document sheet and keeps the unsaved documents as drafts. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep %lld for later"
+          }
+        }
+      }
+    },
+    "closeMessage" : {
+      "comment" : "Message of the dialog shown when the add document sheet is closed with unsaved documents. 'Drafts' and 'Activity' are names of a section and a screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept documents stay on this device as drafts until you save or discard them. Find them under Drafts in Activity."
+          }
+        }
+      }
+    },
+    "closeTitle" : {
+      "comment" : "Title of the dialog shown when the add document sheet is closed with unsaved documents. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document isn't saved yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents aren't saved yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dateRemove" : {
+      "comment" : "Button in the created date editor that leaves the document without a created date, so the server picks one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove date"
+          }
+        }
+      }
+    },
     "detailTitle" : {
       "comment" : "Navigation title of the screen that shows one import.",
       "extractionState" : "manual",
@@ -553,6 +637,18 @@
         }
       }
     },
+    "intakeUnavailable" : {
+      "comment" : "Error shown when a file can't be accepted because the app's database could not be opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents can't be added right now because the app's storage isn't available. Restart the app and try again."
+          }
+        }
+      }
+    },
     "menuShowAll" : {
       "comment" : "Last entry of the Activity toolbar menu; opens the Activity screen.",
       "extractionState" : "manual",
@@ -633,6 +729,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "on %@"
+          }
+        }
+      }
+    },
+    "pagerNext" : {
+      "comment" : "VoiceOver label of the button that goes to the next document being added.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next document"
+          }
+        }
+      }
+    },
+    "pagerPosition" : {
+      "comment" : "Position among the documents being added, between a previous and a next button, like '2 of 3'. %1$lld is the current document, %2$lld the total.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "pagerPrevious" : {
+      "comment" : "VoiceOver label of the button that goes to the previous document being added.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous document"
+          }
+        }
+      }
+    },
+    "photosCount" : {
+      "comment" : "Stands in for a file name when a document is made of several photos. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "previewOpen" : {
+      "comment" : "VoiceOver label of the page preview of a file being added; tapping it opens the full preview.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open preview"
           }
         }
       }
@@ -1041,6 +1209,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uploaded"
+          }
+        }
+      }
+    },
+    "toastUploadFailed" : {
+      "comment" : "Toast shown when the upload of a document failed. %@ is the document's title. The file stays on the device and can be retried.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: upload failed, file kept"
           }
         }
       }

@@ -16,6 +16,8 @@ import os
 struct ImportDetailView: View {
   let importID: UUID
   @Binding var navPath: [NavigationState]
+  /// Opens imports in the add document sheet.
+  let edit: ([UUID]) -> Void
 
   @Environment(DocumentStore.self) private var store
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
@@ -97,7 +99,7 @@ struct ImportDetailView: View {
     case .retry:
       run { try await queue?.retry(importID) }
     case .edit:
-      run { try await queue?.store.edit(importID) }
+      edit([importID])
     case .open(let id):
       open(document: id)
     }
