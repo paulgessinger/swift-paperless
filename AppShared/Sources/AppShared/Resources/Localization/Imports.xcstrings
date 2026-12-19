@@ -1093,6 +1093,210 @@
         }
       }
     },
+    "shareEditIndividually" : {
+      "comment" : "Button in the share sheet when several files were shared. Goes through the documents one by one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit individually"
+          }
+        }
+      }
+    },
+    "shareFinishInApp" : {
+      "comment" : "Button in the share sheet when several files were shared. Closes the sheet and keeps the documents as drafts to finish later in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish in app"
+          }
+        }
+      }
+    },
+    "shareItemReady" : {
+      "comment" : "Status chip on a shared file that is ready to be uploaded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        }
+      }
+    },
+    "shareLockedHint" : {
+      "comment" : "Hint below the upload progress in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sheet can't be swiped away while this runs."
+          }
+        }
+      }
+    },
+    "shareOverviewFooter" : {
+      "comment" : "Explanation below the buttons in the share sheet. 'Upload all', 'Edit individually' and 'Finish in app' are the button titles; 'Activity' is the name of a screen in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload all sets shared fields and a title per document. Edit individually goes through them one by one, uploading each while you edit the next. Finish in app keeps them as drafts in Activity."
+          }
+        }
+      }
+    },
+    "shareOverviewHeader" : {
+      "comment" : "Section header above the list of shared files in the share sheet. The files were copied to the device and are not uploaded yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved on this device"
+          }
+        }
+      }
+    },
+    "shareRunningFooter" : {
+      "comment" : "Footer of the upload summary in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sheet stays open while uploads are running and closes by itself when all of them succeed."
+          }
+        }
+      }
+    },
+    "shareSavedForAppMessage" : {
+      "comment" : "Explanation in the share sheet when documents could not be uploaded right now. 'Paperless' is the app's name, 'Activity' the name of a screen in it. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document hasn't been sent. Nothing is lost: open Paperless and finish it from Activity."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents haven't been sent. Nothing is lost: open Paperless and finish them from Activity."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shareSavedForAppTitle" : {
+      "comment" : "Headline in the share sheet when a document could not be uploaded right now, for example without a connection. The document is kept and the app uploads it later.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved — will upload from the app"
+          }
+        }
+      }
+    },
+    "shareUploadAll" : {
+      "comment" : "Button in the share sheet when several files were shared. Opens one form with shared fields and a title per document, then uploads all of them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload all"
+          }
+        }
+      }
+    },
+    "shareUploadedCount" : {
+      "comment" : "Progress in the share sheet: %1$lld documents have been uploaded so far, of %2$lld in total.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld uploaded"
+          }
+        }
+      }
+    },
+    "shareUploadedDetail" : {
+      "comment" : "Shown in the share sheet after the document was uploaded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is processing it. This sheet closes by itself."
+          }
+        }
+      }
+    },
+    "shareUploadedTitle" : {
+      "comment" : "Title of the share sheet, and status of a document, once the upload has finished.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded"
+          }
+        }
+      }
+    },
+    "shareUploadingTitle" : {
+      "comment" : "Title of the share sheet while the shared documents are uploaded. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uploading %lld document"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uploading %lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shareUploadsTo" : {
+      "comment" : "Caption above the name of the server that shared documents are uploaded to, in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads to"
+          }
+        }
+      }
+    },
     "statusAdded" : {
       "comment" : "Status of a finished import. %lld is the id of the new document.",
       "extractionState" : "manual",

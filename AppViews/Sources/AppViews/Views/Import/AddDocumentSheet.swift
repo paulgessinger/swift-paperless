@@ -13,9 +13,11 @@ import os
 ///
 /// Closing with unsaved drafts asks whether to keep or discard them; kept
 /// drafts stay in Activity.
-public struct AddDocumentSheet: View {
+public struct AddDocumentSheet<Header: View>: View {
   @State private var session: ImportEditSession
   let onSaved: (PendingImport) -> Void
+  let onClose: (() -> Void)?
+  let header: Header
 
   @Environment(\.dismiss) private var dismiss
   @EnvironmentObject private var errorController: ErrorController
@@ -23,10 +25,23 @@ public struct AddDocumentSheet: View {
   @State private var saving = false
   @State private var showCloseDialog = false
 
-  /// - Parameter onSaved: called for each draft saved for upload.
-  public init(session: ImportEditSession, onSaved: @escaping (PendingImport) -> Void = { _ in }) {
+  /// - Parameters:
+  ///   - onSaved: called for each draft saved for upload.
+  ///   - onClose: called in place of dismissing, where the sheet is not a
+  ///     presentation of its own, as in the Share Extension.
+  ///   - header: shown in the form above the fields.
+  public init(
+    session: ImportEditSession, onSaved: @escaping (PendingImport) -> Void = { _ in },
+    onClose: (() -> Void)? = nil, @ViewBuilder header: () -> Header = { EmptyView() }
+  ) {
     _session = State(initialValue: session)
     self.onSaved = onSaved
+    self.onClose = onClose
+    self.header = header()
+  }
+
+  private func finish() {
+    if let onClose { onClose() } else { dismiss() }
   }
 
   private func save() {
@@ -39,7 +54,7 @@ public struct AddDocumentSheet: View {
         let finished = try await session.saveCurrent()
         Haptics.shared.notification(.success)
         onSaved(saved)
-        if finished { dismiss() }
+        if finished { finish() }
       } catch {
         Logger.shared.error("Saving an import failed: \(error)")
         errorController.push(error: error)
@@ -49,7 +64,7 @@ public struct AddDocumentSheet: View {
 
   private func close() {
     if session.unsaved.isEmpty || !session.isNew {
-      dismiss()
+      finish()
     } else {
       showCloseDialog = true
     }
@@ -63,7 +78,7 @@ public struct AddDocumentSheet: View {
         Logger.shared.error("Discarding drafts failed: \(error)")
         errorController.push(error: error)
       }
-      dismiss()
+      finish()
     }
   }
 
@@ -101,7 +116,7 @@ public struct AddDocumentSheet: View {
 
   public var body: some View {
     NavigationStack {
-      ImportDraftForm(editor: session.current)
+      ImportDraftForm(editor: session.current) { header }
         .id(session.current.id)
         .navigationTitle(Text(.app(.documentAdd)))
         .navigationBarTitleDisplayMode(.inline)
@@ -132,7 +147,7 @@ public struct AddDocumentSheet: View {
       titleVisibility: .visible
     ) {
       Button(String(localized: .imports(.closeKeep(session.unsaved.count)))) {
-        dismiss()
+        finish()
       }
       Button(String(localized: .imports(.closeDiscard(session.unsaved.count))), role: .destructive)
       {

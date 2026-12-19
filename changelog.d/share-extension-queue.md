@@ -1,0 +1,4 @@
+- Sharing a document to Paperless now uses the same form as adding one in the app, with a preview and the per-field edit sheets
+- Shared documents are saved on the device first: if the upload fails or there is no connection, they are kept and upload from the app
+- Sharing several items shows an overview to upload them all with shared fields, edit them one by one, or finish them later in the app
+- Text, CSV, email, RTF and Office files can be shared to Paperless in addition to PDFs and images

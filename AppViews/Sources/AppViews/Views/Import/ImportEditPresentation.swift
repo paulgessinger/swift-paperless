@@ -62,9 +62,9 @@ public struct ImportEditSheet: View {
   public var body: some View {
     switch presentation {
     case .single(let session):
-      AddDocumentSheet(session: session) { _ in onSaved() }
+      AddDocumentSheet(session: session, onSaved: { _ in onSaved() })
     case .bulk(let editor):
-      ImportBulkEditSheet(editor: editor) { _ in onSaved() }
+      ImportBulkEditSheet(editor: editor, onSaved: { _ in onSaved() })
     }
   }
 }
