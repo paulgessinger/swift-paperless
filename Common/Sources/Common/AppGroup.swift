@@ -45,6 +45,16 @@ public enum AppGroup {
         .appendingPathComponent("ContentStore", isDirectory: true)
     }
 
+    /// The files of pending imports, one directory per import: the
+    /// ``ImportFileStore``. Under Application Support, not Caches: until the
+    /// server accepts an import these are the only copies.
+    public static func imports(in root: URL) -> URL {
+      root
+        .appendingPathComponent("Library", isDirectory: true)
+        .appendingPathComponent("Application Support", isDirectory: true)
+        .appendingPathComponent("Imports", isDirectory: true)
+    }
+
     /// Where builds before the library download kept the store; moved once.
     public static func legacyContentStore(in root: URL) -> URL {
       root.appendingPathComponent("Caches/ContentStore", isDirectory: true)
