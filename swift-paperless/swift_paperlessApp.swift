@@ -523,6 +523,7 @@ struct MainView: View {
       await openLaunchURLs()
     }
     .environment(routeManager)
+    .modifier(ImportQueueLifecycle(stack: stack, store: store))
     .appOverlays(
       errorController: errorController,
       networkMonitor: networkMonitor,
