@@ -148,6 +148,27 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
   }
 }
 
+/// Drafts that share a row of the Uploads screen: one on its own, or those
+/// added together in one share or pick.
+public struct ImportDraftGroup: Identifiable, Sendable, Equatable {
+  public let items: [ImportActivityItem]
+
+  public var id: UUID { items[0].pending.record.batchId ?? items[0].id }
+
+  /// Groups `drafts` by batch. A group takes the place of its
+  /// first draft, and its drafts keep their order.
+  public static func groups(of drafts: [ImportActivityItem]) -> [ImportDraftGroup] {
+    var order: [UUID] = []
+    var groups: [UUID: [ImportActivityItem]] = [:]
+    for draft in drafts {
+      let key = draft.pending.record.batchId ?? draft.id
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(draft)
+    }
+    return order.compactMap { groups[$0] }.map(ImportDraftGroup.init)
+  }
+}
+
 /// The observable state behind the Uploads screen, its toolbar badge and the
 /// remove-server confirmation.
 ///

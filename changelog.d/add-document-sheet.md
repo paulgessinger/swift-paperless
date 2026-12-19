@@ -3,4 +3,5 @@
 - Closing the add document sheet with an unsaved document lets you keep it as a draft for later
 - Several photos picked together are combined into one PDF, and files other than PDFs and images can be added
 - The fields shown when adding a document can be changed from the sheet, as on the document screen
+- The add document sheet opens as soon as photos are picked and shows progress while they load
 - Uploads lists the drafts of the server you are viewing, and shows which other servers have drafts, with a button to switch
