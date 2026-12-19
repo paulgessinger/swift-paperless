@@ -11,9 +11,11 @@ import os
 /// Edits several drafts together: the choice between one PDF and separate
 /// documents for photos, the fields they share, and one title per document.
 /// A row's thumbnail opens the preview and its arrow the document's own sheet.
-public struct ImportBulkEditSheet: View {
+public struct ImportBulkEditSheet<Header: View>: View {
   @State private var editor: ImportBulkEditor
   let onSaved: ([PendingImport]) -> Void
+  let onClose: (() -> Void)?
+  let header: Header
 
   @Environment(DocumentStore.self) private var store
   @Environment(\.dismiss) private var dismiss
@@ -30,10 +32,23 @@ public struct ImportBulkEditSheet: View {
     let files: [ImportPagePreview.File]
   }
 
-  /// - Parameter onSaved: called with the drafts saved for upload.
-  public init(editor: ImportBulkEditor, onSaved: @escaping ([PendingImport]) -> Void = { _ in }) {
+  /// - Parameters:
+  ///   - onSaved: called with the drafts saved for upload.
+  ///   - onClose: called in place of dismissing, where the sheet is not a
+  ///     presentation of its own, as in the Share Extension.
+  ///   - header: shown above the sections.
+  public init(
+    editor: ImportBulkEditor, onSaved: @escaping ([PendingImport]) -> Void = { _ in },
+    onClose: (() -> Void)? = nil, @ViewBuilder header: () -> Header = { EmptyView() }
+  ) {
     _editor = State(initialValue: editor)
     self.onSaved = onSaved
+    self.onClose = onClose
+    self.header = header()
+  }
+
+  private func finish() {
+    if let onClose { onClose() } else { dismiss() }
   }
 
   private func run(_ work: @escaping () async throws -> Void) {
@@ -56,7 +71,7 @@ public struct ImportBulkEditSheet: View {
       try await editor.saveAll()
       Haptics.shared.notification(.success)
       onSaved(saved)
-      dismiss()
+      finish()
     }
   }
 
@@ -71,7 +86,7 @@ public struct ImportBulkEditSheet: View {
   private func keepAndClose() {
     run {
       try await editor.persist()
-      dismiss()
+      finish()
     }
   }
 
@@ -142,6 +157,14 @@ public struct ImportBulkEditSheet: View {
   public var body: some View {
     NavigationStack {
       List {
+        if Header.self != EmptyView.self {
+          Section {
+            header
+              .listRowBackground(Color.clear)
+              .listRowInsets(EdgeInsets())
+          }
+        }
+
         if editor.canChooseGrouping {
           Section {
             Picker(String(localized: .imports(.bulkGroupingLabel)), selection: grouping) {
@@ -218,7 +241,7 @@ public struct ImportBulkEditSheet: View {
         run {
           try await editor.reload()
           // Saved or discarded from its own sheet: nothing is left here.
-          if editor.drafts.isEmpty { dismiss() }
+          if editor.drafts.isEmpty { finish() }
         }
       }
     ) { session in
@@ -234,7 +257,7 @@ public struct ImportBulkEditSheet: View {
       Button(String(localized: .imports(.closeDiscard(editor.drafts.count))), role: .destructive) {
         run {
           try await editor.discardAll()
-          dismiss()
+          finish()
         }
       }
       // Not a cancel action: the system hides that one where the dialog is a
