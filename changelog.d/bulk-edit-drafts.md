@@ -1,0 +1,2 @@
+- Several photos can be added as one PDF or as separate documents, and the choice can be changed while they are drafts
+- Several drafts can be edited together from Activity: fields set once apply to all of them, and each keeps its own title

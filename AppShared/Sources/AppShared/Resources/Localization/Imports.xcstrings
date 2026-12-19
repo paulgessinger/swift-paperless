@@ -181,6 +181,186 @@
         }
       }
     },
+    "bulkGroupingFooter" : {
+      "comment" : "Explanation below the control that chooses between one PDF and separate documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The originals are kept and a PDF is only built when uploading, so you can change this while they're drafts."
+          }
+        }
+      }
+    },
+    "bulkGroupingLabel" : {
+      "comment" : "Accessibility label of the control that chooses whether several photos are uploaded as one PDF or as separate documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload as"
+          }
+        }
+      }
+    },
+    "bulkGroupingOnePdf" : {
+      "comment" : "Option of a segmented control: several photos are uploaded as a single PDF document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One PDF"
+          }
+        }
+      }
+    },
+    "bulkGroupingSeparate" : {
+      "comment" : "Option of a segmented control: each photo is uploaded as its own document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate documents"
+          }
+        }
+      }
+    },
+    "bulkOpenOwn" : {
+      "comment" : "Accessibility label of the arrow button on a document's row in the bulk edit sheet. It opens the full edit sheet for that one document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit this document on its own"
+          }
+        }
+      }
+    },
+    "bulkSaveAll" : {
+      "comment" : "Button that saves all documents of the bulk edit sheet for upload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save all"
+          }
+        }
+      }
+    },
+    "bulkSharedHeader" : {
+      "comment" : "Section header above the fields (correspondent, document type, tags, ...) that are set on every document of the bulk edit sheet. %lld is the number of documents, always more than one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to all %lld"
+          }
+        }
+      }
+    },
+    "bulkTitle" : {
+      "comment" : "Title of the sheet that edits several new documents at once before they are uploaded. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld document"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bulkTitleDrafts" : {
+      "comment" : "Title of the sheet that edits several draft documents at once, and label of the button that opens it. A draft is a document kept on the device that has not been uploaded yet. %lld is the number of drafts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Edit %lld draft"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Edit %lld drafts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bulkTitleHeader" : {
+      "comment" : "Section header above the single title field when several photos become one PDF document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "bulkTitlePlaceholder" : {
+      "comment" : "Placeholder of a document's title field in the bulk edit sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "bulkTitlesFooter" : {
+      "comment" : "Explanation below the list of documents in the bulk edit sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefilled from the filenames. The thumbnail opens the preview; the arrow opens that document's own sheet, where it can differ from the shared fields."
+          }
+        }
+      }
+    },
+    "bulkTitlesHeader" : {
+      "comment" : "Section header above the list of documents in the bulk edit sheet, where each document has its own title field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One title each"
+          }
+        }
+      }
+    },
     "chipAdded" : {
       "comment" : "Badge on an import that became a document. Keep it short.",
       "extractionState" : "manual",

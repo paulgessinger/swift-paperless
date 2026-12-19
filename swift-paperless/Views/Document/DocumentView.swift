@@ -102,7 +102,7 @@ struct DocumentView: View {
   @State private var showDocumentScanner = false
   @State private var showNetworkScanner = false
   /// The drafts the add document sheet is editing.
-  @State private var importSession: ImportEditSession?
+  @State private var importSession: ImportEditPresentation?
   @Environment(\.importQueue) private var importQueue
   /// Whether the open add document sheet has saved anything for upload.
   @State private var uploadedInCreateSheet = false
@@ -136,8 +136,9 @@ struct DocumentView: View {
       let drafts = try await ImportIntake.createDrafts(
         from: urls, securityScoped: securityScoped, origin: origin, sourceApp: sourceApp,
         queue: importQueue, store: store)
-      guard let importQueue, !drafts.isEmpty else { return }
-      importSession = ImportEditSession(queue: importQueue, store: store, drafts: drafts)
+      guard let importQueue else { return }
+      importSession = ImportEditPresentation.make(
+        drafts: drafts, isNew: true, queue: importQueue, store: store)
     } catch {
       Logger.shared.error("Unable to import files: \(error)")
       errorController.push(error: error)
@@ -811,7 +812,7 @@ struct DocumentView: View {
       }
     ) {
       session in
-      AddDocumentSheet(session: session) { _ in
+      ImportEditSheet(session) {
         uploadedInCreateSheet = true
       }
       .environment(store)

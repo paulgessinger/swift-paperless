@@ -71,12 +71,9 @@ public final class ImportEditSession: Identifiable {
     return true
   }
 
-  /// A session on imports that already exist, taking those that are queued,
-  /// failed or rejected back to drafts first.
-  /// - Returns: `nil` when none of `ids` exists any more.
-  public static func editing(
-    _ ids: [UUID], queue: ImportQueue, store: DocumentStore
-  ) async throws -> ImportEditSession? {
+  /// The imports as drafts, taking those that are queued, failed or rejected
+  /// back to drafts first. Ids that no longer exist are left out.
+  public static func drafts(_ ids: [UUID], queue: ImportQueue) async throws -> [PendingImport] {
     var drafts: [PendingImport] = []
     for id in ids {
       guard let pending = try await queue.store.database.pendingImport(id: id) else { continue }
@@ -89,6 +86,15 @@ public final class ImportEditSession: Identifiable {
         }
       }
     }
+    return drafts
+  }
+
+  /// A session on imports that already exist.
+  /// - Returns: `nil` when none of `ids` exists any more.
+  public static func editing(
+    _ ids: [UUID], queue: ImportQueue, store: DocumentStore
+  ) async throws -> ImportEditSession? {
+    let drafts = try await drafts(ids, queue: queue)
     guard !drafts.isEmpty else { return nil }
     return ImportEditSession(queue: queue, store: store, drafts: drafts, isNew: false)
   }
