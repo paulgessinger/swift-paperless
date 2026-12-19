@@ -93,6 +93,7 @@ jobs:
               - ".xcode-version"
               - ".github/workflows/build.yml"
               - ".github/actions/swift-package-test/**"
+              - ".ci/package-tests-project.sh"
             common: "Common/**"
             datamodel: "DataModel/**"
             networking: "Networking/**"
@@ -152,55 +153,29 @@ jobs:
           package: Common
           xcode-version: ${{ steps.xcode-version.outputs.version }}
 
-      - name: DataModel tests
-        uses: ./.github/actions/swift-package-test
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'DataModel') }}
-        with:
-          package: DataModel
-          xcode-version: ${{ steps.xcode-version.outputs.version }}
-
-      - name: Networking tests
-        uses: ./.github/actions/swift-package-test
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Networking') }}
-        with:
-          package: Networking
-          xcode-version: ${{ steps.xcode-version.outputs.version }}
-
-      - name: Persistence tests
-        uses: ./.github/actions/swift-package-test
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Persistence') }}
-        with:
-          package: Persistence
-          xcode-version: ${{ steps.xcode-version.outputs.version }}
-
-      - name: Scanning tests
-        uses: ./.github/actions/swift-package-test
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Scanning') }}
-        with:
-          package: Scanning
-          xcode-version: ${{ steps.xcode-version.outputs.version }}
-
-      - name: AppShared tests
-        uses: ./.github/actions/swift-package-test
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'AppShared') }}
-        with:
-          package: AppShared
-          xcode-version: ${{ steps.xcode-version.outputs.version }}
+      # The other packages' tests run in one xcodebuild invocation, which plans
+      # and builds their shared dependencies once (.ci/package-tests-project.sh).
+      - name: Plan Xcode steps
+        id: plan
+        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' }}
+        env:
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          packages=$(jq -r '[.[] | select(. != "Common")] | join(" ")' <<< "$PACKAGES")
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          if [ -n "$packages" ] || [ "$APP" = true ]; then
+            echo "xcode=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install XcodeGen
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && needs.changes.outputs.app == 'true' }}
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
         run: brew install xcodegen
-
-      - name: Generate project
-        id: generate
-        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && needs.changes.outputs.app == 'true' }}
-        run: xcodegen generate
 
       # Every branch restores the caches below; only main saves them, so pull
       # requests do not fill the repository's cache quota with copies.
       - name: Restore SwiftPM sources
         id: restore-spm
-        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
         # Validation only, including release/**: no artifacts are published here.
         # actions/cache/restore v6.1.0
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
@@ -211,20 +186,53 @@ jobs:
             spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
       # Xcode's compilation cache is keyed by content, not file timestamps, so
-      # it also serves the app's own sources after a fresh checkout. Each main
-      # run saves a new entry under its commit; the prune-compilation-cache job
+      # it also serves sources after a fresh checkout. The package tests and the
+      # app build share it through COMPILATION_CACHE_CAS_PATH. Each main run
+      # saves a new entry under its commit; the prune-compilation-cache job
       # deletes the older ones.
       - name: Restore compilation cache
         id: restore-cc
-        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
         # Validation only, including release/**: no artifacts are published here.
         # actions/cache/restore v6.1.0
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
         with:
-          path: DerivedData/CompilationCache.noindex
+          path: CompilationCache
           key: xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ github.sha }}
           restore-keys: |
             xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
+
+      # The project lists only the packages under test: xcodebuild builds every
+      # testable in a scheme, even with -only-testing.
+      - name: Package tests
+        id: package-tests
+        if: ${{ !cancelled() && steps.plan.outputs.packages != '' }}
+        # Guards against a stalled package checkout.
+        timeout-minutes: 30
+        env:
+          PACKAGE_TESTS: ${{ steps.plan.outputs.packages }}
+        run: |
+          set -o pipefail
+          read -ra packages <<< "$PACKAGE_TESTS"
+          .ci/package-tests-project.sh "${packages[@]}"
+          xcodebuild test \
+            -project build/PackageTests.xcodeproj \
+            -scheme PackageTests \
+            -destination platform=macOS \
+            -derivedDataPath DerivedData-packages \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation -skipMacroValidation \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/CompilationCache" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            | tee "$RUNNER_TEMP/package-tests.log" \
+            | xcbeautify
+
+      - name: Generate project
+        id: generate
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' && needs.changes.outputs.app == 'true' }}
+        run: xcodegen generate
 
       # Past COMPILATION_CACHE_LIMIT_SIZE, Xcode starts a new cache generation
       # and drops the old one at the next rotation, so the directory peaks at
@@ -243,11 +251,27 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGN_IDENTITY="" \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/CompilationCache" \
             COMPILATION_CACHE_LIMIT_SIZE=2G \
+            | tee "$RUNNER_TEMP/build.log" \
             | xcbeautify
 
+      # Xcode ends each build with "N hits / M cacheable tasks (P%)".
+      - name: Report compilation cache hits
+        if: ${{ !cancelled() && steps.restore-cc.outcome == 'success' }}
+        run: |
+          {
+            echo "### Compilation cache"
+            for log in package-tests build; do
+              file="$RUNNER_TEMP/$log.log"
+              [ -f "$file" ] || continue
+              hits=$(grep -oE '[0-9]+ hits / [0-9]+ cacheable tasks \([0-9]+%\)' "$file" | tail -1)
+              echo "- $log: ${hits:-no summary}"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Save SwiftPM sources
-        if: ${{ github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.restore-spm.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore-spm.outputs.cache-hit != 'true' && (steps.package-tests.outcome == 'success' || steps.build.outcome == 'success') }}
         # actions/cache/save v6.1.0
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -256,11 +280,11 @@ jobs:
 
       # Also after a failed build: its entries are keyed by content and stay valid.
       - name: Save compilation cache
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome != 'skipped' && steps.restore-cc.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore-cc.outcome == 'success' && steps.restore-cc.outputs.cache-hit != 'true' && (steps.package-tests.outcome != 'skipped' || steps.build.outcome != 'skipped') }}
         # actions/cache/save v6.1.0
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: DerivedData/CompilationCache.noindex
+          path: CompilationCache
           key: ${{ steps.restore-cc.outputs.cache-primary-key }}
 
   # Each main build saves a compilation cache under its own commit. Keeping only
