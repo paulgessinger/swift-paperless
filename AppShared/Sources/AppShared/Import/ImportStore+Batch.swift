@@ -1,0 +1,168 @@
+import Foundation
+import Persistence
+import UniformTypeIdentifiers
+
+public enum ImportBatchError: Error, Equatable {
+  /// Fewer imports or files than the operation needs.
+  case nothingToDo
+  case differentServers
+  /// Only images can be combined into one document.
+  case notImages
+}
+
+/// How a selection of files becomes documents.
+public enum ImportGrouping {
+  /// Whether the choice between one PDF and separate documents exists: more
+  /// than one file, and all of them images.
+  public static func canCombine(_ sources: [ImportSource]) -> Bool {
+    sources.count > 1 && sources.allSatisfy { type(of: $0)?.conforms(to: .image) == true }
+  }
+
+  /// The documents for `sources`, as ``ImportStore/createDrafts`` takes them.
+  /// A selection of only images is one document if `combineImages` is set;
+  /// anything else, a mixed selection included, is one document per file.
+  public static func documents(
+    for sources: [ImportSource], combineImages: Bool
+  ) -> [[ImportSource]] {
+    combineImages && canCombine(sources) ? [sources] : sources.map { [$0] }
+  }
+
+  private static func type(of source: ImportSource) -> UTType? {
+    source.type
+      ?? (try? source.url.resourceValues(forKeys: [.contentTypeKey]).contentType)
+      ?? UTType(
+        filenameExtension: ((source.filename ?? source.url.lastPathComponent) as NSString)
+          .pathExtension)
+  }
+}
+
+/// Operations over several drafts at once.
+extension ImportStore {
+  /// Sets every field but the title on each draft from `shared`, and the
+  /// title from `titles` where it names the draft. All or none; throws
+  /// ``ImportTransitionError/notADraft(_:)`` if one is not a draft.
+  public func applyShared(
+    _ shared: PendingImportMetadata, titles: [UUID: String] = [:], to ids: [UUID]
+  ) async throws {
+    let date = now()
+    try await database.updatePendingImports(ids: ids) { record in
+      guard record.state == .draft else {
+        throw ImportTransitionError.notADraft(record.state)
+      }
+      var metadata = shared
+      metadata.title = titles[record.id] ?? record.metadata.title
+      record.metadata = metadata
+      record.updatedAt = date
+    }
+  }
+
+  /// Whether the drafts can become one document: same server, more than one
+  /// file between them, all images.
+  public static func canCombine(_ drafts: [PendingImport]) -> Bool {
+    (try? checkCombinable(drafts)) != nil
+  }
+
+  private static func checkCombinable(_ drafts: [PendingImport]) throws(ImportBatchError) {
+    let files = drafts.flatMap(\.files)
+    guard files.count > 1 else { throw .nothingToDo }
+    guard Set(drafts.map(\.record.serverId)).count == 1 else { throw .differentServers }
+    guard files.allSatisfy({ UTType($0.type)?.conforms(to: .image) == true }) else {
+      throw .notImages
+    }
+  }
+
+  /// Replaces image drafts by one draft holding all their files, in the order
+  /// of `ids`, to be uploaded as one PDF. It takes the first draft's metadata
+  /// and place.
+  ///
+  /// Throws ``PendingImportError/unexpectedState(_:_:)`` if one is no longer
+  /// a draft, and leaves everything as it was.
+  public func combine(_ ids: [UUID]) async throws -> PendingImport {
+    let drafts = try await imports(ids)
+    try Self.checkCombinable(drafts)
+    let first = drafts[0].record
+    let record = PendingImportRecord(
+      serverId: first.serverId, origin: first.origin, sourceApp: first.sourceApp,
+      batchId: first.batchId, batchPosition: first.batchPosition, metadata: first.metadata,
+      createdAt: first.createdAt)
+    let combined = PendingImport(
+      record: record, files: try files.adopt(drafts.flatMap(\.files), importID: record.id))
+    try await replace(drafts, with: [combined])
+    return combined
+  }
+
+  /// Replaces a draft of several files by one draft per file, each titled
+  /// after its file and otherwise with the same metadata.
+  public func split(_ id: UUID) async throws -> [PendingImport] {
+    let draft = try await imports([id])[0]
+    guard draft.files.count > 1 else { throw ImportBatchError.nothingToDo }
+    // Without a batch of its own the parts become one.
+    let batchID = draft.record.batchId ?? UUID()
+    var parts: [PendingImport] = []
+    do {
+      for file in draft.files {
+        var record = PendingImportRecord(
+          serverId: draft.record.serverId, origin: draft.record.origin,
+          sourceApp: draft.record.sourceApp, batchId: batchID,
+          batchPosition: draft.record.batchPosition, metadata: draft.record.metadata,
+          createdAt: draft.record.createdAt)
+        record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
+        parts.append(
+          PendingImport(record: record, files: try files.adopt([file], importID: record.id)))
+      }
+    } catch {
+      for part in parts {
+        files.remove(importID: part.id)
+      }
+      throw error
+    }
+    try await replace([draft], with: parts)
+    return parts
+  }
+
+  /// Deletes those of `ids` that are still drafts, with their files, and
+  /// leaves the others: what "discard" means for a set in which some were
+  /// saved in the meantime. The rest of a set is kept by doing nothing.
+  /// - Returns: the discarded ids.
+  @discardableResult
+  public func discardDrafts(_ ids: [UUID]) async throws -> [UUID] {
+    let discarded = try await database.deletePendingImports(ids: ids, inStates: [.draft])
+    for id in discarded {
+      files.remove(importID: id)
+    }
+    return discarded
+  }
+
+  /// The imports with the given ids, in that order.
+  private func imports(_ ids: [UUID]) async throws -> [PendingImport] {
+    var result: [PendingImport] = []
+    for id in ids {
+      guard let pending = try await database.pendingImport(id: id) else {
+        throw PendingImportError.notFound(id)
+      }
+      result.append(pending)
+    }
+    return result
+  }
+
+  /// Swaps drafts for others that adopted their files. The new directories
+  /// are complete before the rows change and the old ones go after, so a row
+  /// always has its files.
+  private func replace(_ old: [PendingImport], with new: [PendingImport]) async throws {
+    do {
+      try await database.replacePendingImports(
+        deleting: old.map(\.id), inserting: new, requiring: .draft)
+    } catch {
+      for pending in new {
+        files.remove(importID: pending.id)
+      }
+      throw error
+    }
+    for pending in new {
+      files.finishIngest(importID: pending.id)
+    }
+    for pending in old {
+      files.remove(importID: pending.id)
+    }
+  }
+}

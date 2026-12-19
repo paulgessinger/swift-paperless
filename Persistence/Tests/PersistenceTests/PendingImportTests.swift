@@ -237,6 +237,59 @@ struct PendingImportTests {
     #expect(try await database.pendingImports().map(\.id) == [recent.id])
   }
 
+  @Test("A replace that requires a state refuses imports in another, and changes nothing")
+  func replaceRequiringState() async throws {
+    let database = try makeDatabase()
+    let draft = pending(server: server)
+    let queued = pending(server: server, state: .queued)
+    try await database.replacePendingImports(inserting: [draft, queued])
+    let merged = pending(server: server)
+
+    await #expect(throws: PendingImportError.unexpectedState(queued.id, .queued)) {
+      try await database.replacePendingImports(
+        deleting: [draft.id, queued.id], inserting: [merged], requiring: .draft)
+    }
+    #expect(try await database.pendingImports().map(\.id) == [draft.id, queued.id])
+
+    try await database.replacePendingImports(
+      deleting: [draft.id], inserting: [merged], requiring: .draft)
+    #expect(Set(try await database.pendingImports().map(\.id)) == [queued.id, merged.id])
+  }
+
+  @Test("Deleting can be limited to imports in given states")
+  func deleteInStates() async throws {
+    let database = try makeDatabase()
+    let draft = pending(server: server)
+    let queued = pending(server: server, state: .queued)
+    try await database.replacePendingImports(inserting: [draft, queued])
+
+    let deleted = try await database.deletePendingImports(
+      ids: [draft.id, queued.id], inStates: [.draft])
+
+    #expect(deleted == [draft.id])
+    #expect(try await database.pendingImports().map(\.id) == [queued.id])
+  }
+
+  @Test("Marking as seen stamps the consumed imports once")
+  func markSeen() async throws {
+    let database = try makeDatabase()
+    let consumed = pending(server: server, state: .consumed)
+    var seen = pending(server: server, state: .consumed)
+    seen.record.seenAt = Date(timeIntervalSinceReferenceDate: 5)
+    let failed = pending(server: server, state: .failed)
+    try await database.replacePendingImports(inserting: [consumed, seen, failed])
+
+    try await database.markConsumedPendingImportsSeen(at: Date(timeIntervalSinceReferenceDate: 9))
+
+    #expect(
+      try await database.pendingImport(id: consumed.id)?.record.seenAt
+        == Date(timeIntervalSinceReferenceDate: 9))
+    #expect(
+      try await database.pendingImport(id: seen.id)?.record.seenAt
+        == Date(timeIntervalSinceReferenceDate: 5))
+    #expect(try await database.pendingImport(id: failed.id)?.record.seenAt == nil)
+  }
+
   @Test("The observation emits the current list and then every change")
   func observation() async throws {
     let database = try makeDatabase()
