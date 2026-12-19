@@ -38,6 +38,21 @@ public protocol Repository<Documents, Tasks>: Sendable {
   func delete(document: Document) async throws
   func create(document: ProtoDocument, file: URL, filename: String) async throws
 
+  /// Creates a document like ``create(document:file:filename:)``, streaming
+  /// the file from disk.
+  ///
+  /// - Parameter progress: body bytes sent so far and the body's length.
+  /// - Returns: the id of the server task that consumes the file, or `nil`
+  ///   from a server that does not name it.
+  func upload(
+    document: ProtoDocument, file: URL, filename: String,
+    progress: (@Sendable (_ sent: Int64, _ total: Int64) -> Void)?
+  ) async throws -> UUID?
+
+  /// The id of the document whose original file has `checksum`, as the server
+  /// computes it (MD5 before paperless-ngx 3.0, SHA-256 from it), or `nil`.
+  func documentID(checksum: String) async throws -> UInt?
+
   // MARK: Tags
 
   func tag(id: UInt) async throws -> Tag?
@@ -207,6 +222,10 @@ public protocol Repository<Documents, Tasks>: Sendable {
   func update(settings: UISettingsSettings) async throws
 
   func task(id: UInt) async throws -> PaperlessTask?
+
+  /// The task with the given Celery id, whether acknowledged or not, or `nil`
+  /// if the server knows none.
+  func task(uuid: UUID) async throws -> PaperlessTask?
 
   // Cap to bound decode cost on installations with many unacknowledged tasks.
   // V10 backends honor the cap server-side; V9 backends serve the full array.

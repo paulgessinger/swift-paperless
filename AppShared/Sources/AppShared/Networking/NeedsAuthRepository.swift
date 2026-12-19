@@ -129,6 +129,20 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     }
   }
 
+  public func upload(
+    document: ProtoDocument, file: URL, filename: String,
+    progress: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? {
+    try await intercept {
+      try await wrapped.upload(
+        document: document, file: file, filename: filename, progress: progress)
+    }
+  }
+
+  public func documentID(checksum: String) async throws -> UInt? {
+    try await intercept { try await wrapped.documentID(checksum: checksum) }
+  }
+
   public func document(id: UInt) async throws -> Document? {
     try await intercept { try await wrapped.document(id: id) }
   }
@@ -422,6 +436,10 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
 
   public func task(id: UInt) async throws -> PaperlessTask? {
     try await intercept { try await wrapped.task(id: id) }
+  }
+
+  public func task(uuid: UUID) async throws -> PaperlessTask? {
+    try await intercept { try await wrapped.task(uuid: uuid) }
   }
 
   public func tasks(limit: UInt) async throws -> [PaperlessTask] {
