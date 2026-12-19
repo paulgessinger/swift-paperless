@@ -67,6 +67,7 @@ struct AppStackTests {
     let stack = AppStack(database: try Database.seeded())
     #expect(stack.importStore == nil)
     #expect(stack.importEngine == nil)
+    #expect(stack.importReconciler == nil)
   }
 
   @Test("Only a stack asked to builds the file downloader, and hands it to the registry")
