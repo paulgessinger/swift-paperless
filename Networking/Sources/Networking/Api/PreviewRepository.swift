@@ -304,6 +304,11 @@ public class PreviewRepository: Repository {
   }
   public func delete(document _: Document) async throws {}
   public func create(document _: ProtoDocument, file _: URL, filename _: String) async throws {}
+  public func upload(
+    document _: ProtoDocument, file _: URL, filename _: String,
+    progress _: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? { nil }
+  public func documentID(checksum _: String) async throws -> UInt? { nil }
 
   public func storedDownload(document _: Document, original _: Bool) async -> URL? { nil }
 
@@ -513,6 +518,9 @@ public class PreviewRepository: Repository {
 
   public func tasks() throws -> InMemoryTaskSource { InMemoryTaskSource(storedTasks) }
   public func task(id _: UInt) async throws -> PaperlessTask? { nil }
+  public func task(uuid: UUID) async throws -> PaperlessTask? {
+    storedTasks.first { $0.taskId == uuid }
+  }
 
   public func task(id: UInt) throws -> PaperlessTask? { storedTasks.first { $0.id == id } }
 

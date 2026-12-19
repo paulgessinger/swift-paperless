@@ -33,6 +33,12 @@ public final class AppStack {
   /// Extension must not create a second session under it.
   public let fileDownloader: LibraryFileDownloader?
 
+  /// The pending imports. `nil` without a place for their files: the
+  /// in-memory fallback, which must not take imports it would lose.
+  public let importStore: ImportStore?
+  /// Uploads the queued imports of every server. Idle until its `kick()`.
+  public let importEngine: ImportUploadEngine?
+
   /// Lazy, so the Share Extension, which never schedules syncs, does not
   /// start a path monitor.
   public private(set) lazy var networkMonitor = NetworkMonitor()
@@ -52,9 +58,12 @@ public final class AppStack {
   ///   - buildsFileDownloader: whether this process owns the background
   ///     session; needs a store.
   ///   - fileDownloaderSession: a test's session in place of the background one.
+  ///   - importFiles: where pending imports keep their files; `nil` takes no
+  ///     imports.
   init(
     database: Database, suspension: DatabaseSuspensionController? = nil,
-    contentStore: ContentStore? = nil, buildsFileDownloader: Bool = false,
+    contentStore: ContentStore? = nil, importFiles: ImportFileStore? = nil,
+    buildsFileDownloader: Bool = false,
     fileDownloaderSession: ((URLSessionDownloadDelegate) -> URLSession)? = nil
   ) {
     self.database = database
@@ -96,11 +105,29 @@ public final class AppStack {
       contentReclaimer: contentReclaimer, fileDownloader: fileDownloader)
     self.sessionRegistry = sessionRegistry
     registryBox.registry = sessionRegistry
+    let importStore = importFiles.map { ImportStore(database: database, files: $0) }
+    self.importStore = importStore
+    let importEngine = importStore.map { store in
+      ImportUploadEngine(
+        store: store,
+        // The server's own repository stack, so an upload passes the same
+        // needs-auth interception as every other call.
+        transport: { @MainActor [connectionManager, weak sessionRegistry] id in
+          guard let stored = connectionManager.connections[id], let sessionRegistry else {
+            throw ImportTransportError.unknownServer(id)
+          }
+          return RepositoryImportTransport(
+            repository: try await sessionRegistry.session(for: id).prepareRepository(for: stored))
+        },
+        performWork: { work in await suspension.performBackgroundWork { await work() } })
+    }
+    self.importEngine = importEngine
     // Out of background time: stop the work, and let iOS have the app back
     // even if a background launch's events are not all filed.
     suspension.onExpire = { [weak sessionRegistry, weak fileDownloader] in
       sessionRegistry?.cancelAllWork()
       fileDownloader?.finishBackgroundEvents()
+      Task { await importEngine?.cancelAll() }
     }
     // The rows went with the server; its files are only found by the walk,
     // and its downloads are called off.
@@ -112,6 +139,8 @@ public final class AppStack {
         _ = await suspension.performBackgroundWork {
           await contentReclaimer.run(reason: .connectionRemoved)
         }
+        // Its pending imports cascaded away with the row; their files did not.
+        await Self.removeOrphanedImportFiles(importStore)
       }
     }
     // What the new mode no longer keeps goes, after the library's downloads
@@ -169,6 +198,15 @@ public final class AppStack {
       _ = await suspension.performBackgroundWork {
         await textIndexer.run()
       }
+      await Self.removeOrphanedImportFiles(importStore)
+    }
+  }
+
+  private static func removeOrphanedImportFiles(_ store: ImportStore?) async {
+    do {
+      try await store?.removeOrphanedFiles()
+    } catch {
+      Logger.shared.error("Removing orphaned import files failed: \(error)")
     }
   }
 }
@@ -207,7 +245,7 @@ public enum AppStackHolder {
     }
     let stack = AppStack(
       database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
-      buildsFileDownloader: buildsFileDownloader)
+      importFiles: try? ImportFileStore(), buildsFileDownloader: buildsFileDownloader)
     cached = stack
     return stack
   }

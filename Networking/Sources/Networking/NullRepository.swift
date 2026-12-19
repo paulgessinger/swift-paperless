@@ -23,6 +23,13 @@ public class NullRepository: Repository {
   public func create(document _: ProtoDocument, file _: URL, filename _: String) async throws {
     throw NotImplemented()
   }
+  public func upload(
+    document _: ProtoDocument, file _: URL, filename _: String,
+    progress _: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? {
+    throw NotImplemented()
+  }
+  public func documentID(checksum _: String) async throws -> UInt? { nil }
 
   public func download(
     document _: Document, original _: Bool = false,
@@ -156,6 +163,7 @@ public class NullRepository: Repository {
   public func groups() async throws -> [UserGroup] { [] }
 
   public func task(id _: UInt) async throws -> PaperlessTask? { nil }
+  public func task(uuid _: UUID) async throws -> PaperlessTask? { nil }
   public func tasks(limit _: UInt) async -> [PaperlessTask] { [] }
   public func tasks() throws -> InMemoryTaskSource { InMemoryTaskSource([]) }
 
