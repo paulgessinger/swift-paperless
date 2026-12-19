@@ -1131,6 +1131,138 @@
         }
       }
     },
+    "shareLockedHint" : {
+      "comment" : "Hint below the upload progress in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this sheet open until the upload finishes."
+          }
+        }
+      }
+    },
+    "shareRunningFooter" : {
+      "comment" : "Footer of the upload summary in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sheet closes when everything is uploaded."
+          }
+        }
+      }
+    },
+    "shareSavedForAppMessage" : {
+      "comment" : "Explanation in the share sheet when documents could not be uploaded right now. 'Paperless' is the app's name. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document is saved in Paperless. Open the app to finish uploading it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents are saved in Paperless. Open the app to finish uploading them."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shareSavedForAppTitle" : {
+      "comment" : "Headline in the share sheet when a document could not be uploaded right now, for example without a connection. The document is kept and the app uploads it later.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not uploaded yet"
+          }
+        }
+      }
+    },
+    "shareUploadedCount" : {
+      "comment" : "Progress in the share sheet: %1$lld documents have been uploaded so far, of %2$lld in total.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld uploaded"
+          }
+        }
+      }
+    },
+    "shareUploadedDetail" : {
+      "comment" : "Shown in the share sheet after the document was uploaded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is processing it now."
+          }
+        }
+      }
+    },
+    "shareUploadedTitle" : {
+      "comment" : "Title of the share sheet, and status of a document, once the upload has finished.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded"
+          }
+        }
+      }
+    },
+    "shareUploadingTitle" : {
+      "comment" : "Title of the share sheet while the shared documents are uploaded. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uploading %lld document"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uploading %lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shareUploadsTo" : {
+      "comment" : "Caption above the name of the server that shared documents are uploaded to, in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads to"
+          }
+        }
+      }
+    },
     "statusAdded" : {
       "comment" : "Status of a finished import. %lld is the id of the new document.",
       "extractionState" : "manual",

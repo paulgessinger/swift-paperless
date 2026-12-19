@@ -439,13 +439,13 @@ public struct DocumentTitleView: View {
                       .hidden()
                       .background(
                         GeometryReader { fullProxy in
-                          Color.clear.onAppear {
-                            isTruncated =
-                              fullProxy.size.height > displayedProxy.size.height + 1
-                          }
-                          .onChange(of: title) {
-                            isTruncated =
-                              fullProxy.size.height > displayedProxy.size.height + 1
+                          // On the sizes rather than on appear: in the Share
+                          // Extension the first layout is not the final one.
+                          Color.clear.onChange(
+                            of: fullProxy.size.height > displayedProxy.size.height + 1,
+                            initial: true
+                          ) { _, truncated in
+                            isTruncated = truncated
                           }
                         }
                       )

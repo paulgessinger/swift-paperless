@@ -13,25 +13,42 @@ import SwiftUI
 import os
 
 struct ShareView: View {
-  @ObservedObject var attachmentManager: AttachmentManager
+  /// Loads the shared items as files.
+  let files: () async throws -> [URL]
+  /// Whether the sheet refuses to be swiped away.
+  let setLocked: (Bool) -> Void
+  let callback: () -> Void
+
+  private enum Phase {
+    case loading
+    case ready(ShareImportModel)
+    case invalidAttachment
+    /// The database is not the one the app reads: nothing could be saved.
+    case unavailable
+  }
 
   @State private var connectionManager: ConnectionManager
   @State private var store: DocumentStore
-  @State private var storeReady = false
+  @State private var phase = Phase.loading
+
+  private let stack: AppStack
 
   @StateObject private var errorController = ErrorController()
 
   @State private var presentedError: (any DisplayableError)?
 
-  var callback: () -> Void
-
-  init(attachmentManager: AttachmentManager, callback: @escaping () -> Void) {
-    self.attachmentManager = attachmentManager
+  init(
+    files: @escaping () async throws -> [URL], setLocked: @escaping (Bool) -> Void,
+    callback: @escaping () -> Void
+  ) {
+    self.files = files
+    self.setLocked = setLocked
     self.callback = callback
     // The extension process's `AppStack` (app-group SQLite, WAL). Its registry is
     // never `start()`ed: an extension has no reason to react to connection edits
     // made elsewhere.
     let stack = AppStackHolder.sharedWithInMemoryFallback(context: "Share Extension")
+    self.stack = stack
     _connectionManager = State(initialValue: stack.connectionManager)
     _store = State(initialValue: DocumentStore(registry: stack.sessionRegistry))
   }
@@ -46,65 +63,60 @@ struct ShareView: View {
     return false
   }
 
-  /// Called once per document, after its upload succeeded.
-  private func internalCallback() {
-    TelemetryService.record(.shareExtensionUploaded)
-    ReviewPrompt.current.recordSignificantEvent()
-    if !attachmentManager.importUrls.isEmpty {
-      attachmentManager.importUrls.removeFirst()
-    }
-    Logger.shared.info("Document created \(attachmentManager.importUrls) inputs left")
-    if attachmentManager.importUrls.isEmpty {
-      callback()
-    }
-  }
-
-  private func refreshConnection() {
-    Logger.api.info("Connection info changed, reloading!")
-
-    if let stored = connectionManager.storedConnection {
-      Logger.api.trace("Valid connection from connection manager: \(stored.logLabel)")
-      Task {
-        store.events.emit(.repositoryWillChange)
-        // Caching outermost, over the extension's own DB, so the store's
-        // ElementStore projection observes the writes its sync performs. The
-        // server's session owns that assembly (see `DocumentStore.activate`), so
-        // the extension can't drift from the app's layering.
-        do {
-          // Building the session's repository applies the first-build cap, a
-          // write outside the sync steps, which count themselves.
-          try await AppStackHolder.suspension.performBackgroundWork {
-            try await store.activate(connection: stored)
-          }
-        } catch {
-          Logger.api.error("Could not build repository for active connection: \(error)")
-          return
-        }
-        storeReady = true
-        try? await store.sync()
-      }
-    } else {
+  /// Activates the store for the active server, then turns the shared items
+  /// into drafts.
+  private func begin() async {
+    guard let stored = connectionManager.storedConnection else {
       Logger.shared.trace("App does not have any active connection")
+      return
+    }
+    guard let queue = stack.importQueue, let activity = stack.importActivity else {
+      phase = .unavailable
+      return
+    }
+    do {
+      // Building the session's repository applies the first-build cap, a
+      // write outside the sync steps, which count themselves.
+      try await AppStackHolder.suspension.performBackgroundWork {
+        try await store.activate(connection: stored)
+      }
+    } catch {
+      Logger.api.error("Could not build repository for active connection: \(error)")
+      errorController.push(error: error)
+      return
+    }
+    // The elements the edit sheets offer; the form does not wait for them.
+    Task { try? await store.sync() }
+
+    do {
+      let drafts = try await ImportIntake.createDrafts(
+        from: try await files(), origin: .shareExtension, combineImages: false, queue: queue,
+        store: store)
+      guard !drafts.isEmpty else {
+        phase = .invalidAttachment
+        return
+      }
+      phase = .ready(
+        ShareImportModel(
+          queue: queue, store: store, activity: activity, serverLabel: stored.label,
+          drafts: drafts, close: callback))
+    } catch {
+      Logger.shared.error("Unable to take the shared items: \(error)")
+      phase = .invalidAttachment
     }
   }
 
-  private var createTitle: String {
-    let remaining = attachmentManager.totalInputs - attachmentManager.importUrls.count + 1
-    Logger.shared.info(
-      "Creating share sheet title: totalInputs: \(attachmentManager.totalInputs) importURLs: \(attachmentManager.importUrls.count) -> remaining \(remaining)"
-    )
-    // Apparently sometimes this is 0 (odd), hide the x/y title in that case
-    if attachmentManager.totalInputs <= 1 {
-      return String(localized: .app(.documentAdd))
-    } else {
-      return
-        "\(String(localized: .app(.documentAdd))) (\(remaining) / \(attachmentManager.totalInputs))"
+  private func uploaded(_ id: UUID) {
+    Task {
+      guard let record = try? await stack.database.pendingImport(id: id)?.record else { return }
+      TelemetryService.record(record.uploadedFeature)
+      ReviewPrompt.current.recordSignificantEvent()
     }
   }
 
   @ScaledMetric(relativeTo: .title) private var emojiScale = 50.0
 
-  func errorView(_: AttachmentError) -> some View {
+  private var invalidAttachment: some View {
     VStack {
       Text(.app(.shareSheetInvalidAttachmentTitle))
         .font(.title)
@@ -125,71 +137,72 @@ struct ShareView: View {
             .fill(Color.accentColor)
         }
         .padding(.top, 30)
-      //                            .buttonStyle(.borderedProminent)
     }
     .padding()
-    .accentColor(Color(.accent))
+  }
+
+  private func notice(_ text: LocalizedStringResource) -> some View {
+    Text(text)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+      .padding()
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private var isLocked: Bool {
+    if case .ready(let model) = phase { return model.isUploading }
+    return false
   }
 
   var body: some View {
     Group {
-      if connectionManager.connection != nil {
-        if let error = attachmentManager.error {
-          errorView(error)
-        } else {
-          if let url = attachmentManager.importUrls.first {
-            VStack {
-              if storeReady {
-                CreateDocumentView(
-                  sourceUrl: url,
-                  callback: internalCallback,
-                  share: true,
-                  title: createTitle
-                )
-                .id(url)
-                .environment(store)
-                .environmentObject(errorController)
-                .environment(connectionManager)
-                .accentColor(Color(.accent))
-              } else {
-                ProgressView()
-              }
-            }
-            .animation(.default, value: storeReady)
-          }
-        }
+      if connectionManager.connection == nil {
+        notice(.app(.shareSheetNotLoggedIn))
       } else {
-        VStack {
-          Spacer()
-          HStack {
-            Spacer()
-            Text(.app(.shareSheetNotLoggedIn))
-              .foregroundColor(.gray)
-              .multilineTextAlignment(.center)
-            Spacer()
-          }
-          Spacer()
+        switch phase {
+        case .loading:
+          ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .ready(let model):
+          ShareImportView(model: model)
+        case .invalidAttachment:
+          invalidAttachment
+        case .unavailable:
+          notice(.imports(.intakeUnavailable))
         }
       }
     }
+    .environment(store)
+    .environmentObject(errorController)
+    .environment(connectionManager)
+    .environment(\.importQueue, stack.importQueue)
+    .accentColor(Color(.accent))
 
     .task {
-      refreshConnection()
+      await begin()
     }
 
-    .onChange(of: connectionManager.activeConnectionId) { refreshConnection() }
-    .onChange(of: connectionManager.connections) { refreshConnection() }
+    .onChange(of: isLocked) { _, locked in
+      setLocked(locked)
+    }
+
+    .apply {
+      if let engine = stack.importEngine {
+        $0.onEvent(from: engine.events) { event in
+          if case .changed(let id, .accepted) = event { uploaded(id) }
+        }
+      } else {
+        $0
+      }
+    }
 
     // Without this the `errorController` above has no subscriber at all and
-    // every push — an upload rejected for a 401 included — is dropped by the
-    // PassthroughSubject, leaving only the toolbar's three-second warning
-    // triangle.
+    // every push is dropped by the PassthroughSubject.
     //
     // The app's toast surface can't be reused: `installToast` renders into a
     // full-screen window inset by the safe area of its *host* view, which is
     // ~0 inside the share sheet, so the toast lands under the Dynamic Island.
-    // An alert is positioned by the system, and the extension is a single
-    // screen with no competing presentation to conflict with.
+    // An alert is positioned by the system.
     .onReceive(errorController.presentations) { presentedError = $0 }
     .alert(
       unwrapping: $presentedError,
