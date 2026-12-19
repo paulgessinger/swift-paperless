@@ -17,7 +17,7 @@ public final class ImportStore: Sendable {
 
   public let database: Database
   public let files: ImportFileStore
-  private let now: @Sendable () -> Date
+  let now: @Sendable () -> Date
   private let allowsInMemoryDatabase: Bool
 
   /// - Parameter allowsInMemoryDatabase: for tests. Production refuses to

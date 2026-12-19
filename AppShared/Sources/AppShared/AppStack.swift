@@ -43,6 +43,12 @@ public final class AppStack {
   public let importReconciler: ImportTaskReconciler?
   private let importEventSubscription: Subscription?
 
+  /// What the Activity screen, its badge and the remove-server confirmation
+  /// show of the pending imports. Observes nothing until its `start()`.
+  public private(set) lazy var importActivity = importStore.map {
+    ImportActivityModel(store: $0, engine: importEngine)
+  }
+
   /// Lazy, so the Share Extension, which never schedules syncs, does not
   /// start a path monitor.
   public private(set) lazy var networkMonitor = NetworkMonitor()
