@@ -66,6 +66,25 @@ struct DetailLayoutTests {
         == ["custom_field_2", "custom_field_3", "custom_field_1"])
   }
 
+  @Test("Creating documents shows the fields that can be set, in the chosen order")
+  func creation() {
+    func creation(
+      _ keys: [String], documents: Int = 1, customFields: Bool = true, hasTags: Bool = false
+    ) -> [String] {
+      DetailLayout.creation(
+        keys.map(DetailField.init(rawValue:)), documents: documents,
+        supportsCustomFields: customFields, hasTags: hasTags
+      ).map(\.rawValue)
+    }
+    let keys = ["custom_field_1", "owner", "asn", "note", "correspondent", "app:custom_fields"]
+    #expect(creation(keys) == ["custom_field_1", "asn", "correspondent", "app:custom_fields"])
+    #expect(
+      creation(keys, documents: 2) == ["custom_field_1", "correspondent", "app:custom_fields"])
+    #expect(creation(keys, customFields: false) == ["asn", "correspondent"])
+    #expect(creation(["asn"], hasTags: true) == ["asn", "tag"])
+    #expect(creation(["tag", "asn"], hasTags: true) == ["tag", "asn"])
+  }
+
   func rows(_ keys: String..., columns: Int = 2) -> [[String]] {
     DetailLayout.rows(
       keys.map(DetailField.init(rawValue:)), columns: columns,

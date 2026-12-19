@@ -16,10 +16,31 @@ struct UploadsView: View {
   @State private var navPath: [NavigationState] = []
 
   @Environment(DocumentStore.self) private var store
+  @Environment(\.importQueue) private var queue
+  @EnvironmentObject private var errorController: ErrorController
+
+  /// The drafts open in the add document sheet.
+  @State private var editSession: ImportEditSession?
+
+  /// Opens imports of the active server in the add document sheet.
+  private func edit(_ ids: [UUID]) {
+    guard let queue else { return }
+    Task {
+      do {
+        let drafts = try await ImportEditSession.drafts(ids, queue: queue)
+        editSession = drafts.first.map {
+          ImportEditSession(queue: queue, store: store, draft: $0, isNew: false)
+        }
+      } catch {
+        Logger.shared.error("Unable to edit imports: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
 
   var body: some View {
     NavigationStack(path: $navPath) {
-      UploadsList(navPath: $navPath)
+      UploadsList(navPath: $navPath, edit: edit)
         .navigationTitle(Text(.imports(.uploadsTitle)))
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: NavigationState.self) { nav in
@@ -27,7 +48,7 @@ struct UploadsView: View {
           case .detail(let document):
             DocumentDetailView(store: store, document: document, navPath: $navPath)
           case .importDetail(let id):
-            ImportDetailView(importID: id, navPath: $navPath)
+            ImportDetailView(importID: id, navPath: $navPath, edit: edit)
           default:
             EmptyView()
           }
@@ -35,6 +56,9 @@ struct UploadsView: View {
     }
     .task {
       store.startTaskPolling()
+    }
+    .sheet(item: $editSession) { session in
+      AddDocumentSheet(session: session)
     }
   }
 }
@@ -46,10 +70,12 @@ extension ImportActivitySnapshot.Section {
 
 private struct UploadsList: View {
   @Binding var navPath: [NavigationState]
+  let edit: ([UUID]) -> Void
 
   @Environment(DocumentStore.self) private var store
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
   @Environment(ConnectionManager.self) private var connectionManager
+  @Environment(RouteManager.self) private var routeManager
   @Environment(\.importQueue) private var queue
   @EnvironmentObject private var errorController: ErrorController
 
@@ -61,7 +87,31 @@ private struct UploadsList: View {
   }
 
   private var isEmpty: Bool {
-    ImportActivitySnapshot.Section.displayOrder.allSatisfy { snapshot[$0].isEmpty }
+    ImportActivitySnapshot.Section.displayOrder.allSatisfy { items(in: $0).isEmpty }
+  }
+
+  /// The drafts that can be edited here: the edit sheets offer the active
+  /// server's elements.
+  private var drafts: [ImportActivityItem] {
+    snapshot[.drafts].filter { $0.serverID == store.activeServerID }
+  }
+
+  /// The servers whose drafts are left out of the list, with their number.
+  private var otherServers: [(connection: StoredConnection, drafts: Int)] {
+    let counts = Dictionary(grouping: snapshot[.drafts], by: \.serverID).mapValues(\.count)
+    return counts.compactMap { id, count in
+      guard id != store.activeServerID, let connection = connectionManager.connections[id]
+      else { return nil }
+      return (connection, count)
+    }
+    .sorted { $0.connection.label < $1.connection.label }
+  }
+
+  /// Switching remounts the document screen this sheet belongs to, which then
+  /// opens Uploads again.
+  private func switchServer(to id: UUID) {
+    routeManager.opensUploads = true
+    connectionManager.setActiveConnection(id: id)
   }
 
   private func header(_ section: ImportActivitySnapshot.Section) -> LocalizedStringResource {
@@ -134,6 +184,25 @@ private struct UploadsList: View {
     }
   }
 
+  /// A row that opens a sheet, with the chevron a navigation link would have.
+  private func formButton(_ ids: [UUID], @ViewBuilder label: () -> some View) -> some View {
+    Button {
+      edit(ids)
+    } label: {
+      HStack {
+        label()
+        if editMode == .inactive {
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+      }
+    }
+    .tint(.primary)
+  }
+
+  @ViewBuilder
   private func row(_ item: ImportActivityItem) -> some View {
     let content = ImportActivityRow(item: item, subtitle: subtitle(item)) {
       if item.attention == .failed || item.attention == .rejected {
@@ -147,41 +216,61 @@ private struct UploadsList: View {
         .buttonBorderShape(.capsule)
       }
     }
-    return NavigationLink(value: NavigationState.importDetail(item.id)) { content }
-      .swipeActions(edge: .trailing, allowsFullSwipe: canDismiss(item)) {
-        if canDismiss(item) {
-          Button {
-            Task { await dismiss([item]) }
-          } label: {
-            Label(localized: .tasks(.acknowledge), systemImage: "checkmark")
-          }
-        } else if canDiscard(item) {
-          Button(role: .destructive) {
-            discard([item.id])
-          } label: {
-            Label(localized: .imports(.actionDiscardShort), systemImage: "trash")
-          }
+    Group {
+      if item.pending.record.state == .draft {
+        // A draft has nothing to show but its form.
+        formButton([item.id]) { content }
+      } else {
+        NavigationLink(value: NavigationState.importDetail(item.id)) { content }
+      }
+    }
+    .swipeActions(edge: .trailing, allowsFullSwipe: canDismiss(item)) {
+      if canDismiss(item) {
+        Button {
+          Task { await dismiss([item]) }
+        } label: {
+          Label(localized: .tasks(.acknowledge), systemImage: "checkmark")
+        }
+      } else if canDiscard(item) {
+        Button(role: .destructive) {
+          discard([item.id])
+        } label: {
+          Label(localized: .imports(.actionDiscardShort), systemImage: "trash")
         }
       }
+    }
+  }
+
+  private func items(in section: ImportActivitySnapshot.Section) -> [ImportActivityItem] {
+    section == .drafts ? drafts : snapshot[section]
   }
 
   private var list: some View {
     List(selection: $selection) {
       ForEach(ImportActivitySnapshot.Section.displayOrder, id: \.self) { section in
-        let items = snapshot[section]
+        let items = items(in: section)
         if !items.isEmpty {
           Section {
             ForEach(items) { row($0) }
           } header: {
             Text(header(section))
           } footer: {
-            if section
-              == ImportActivitySnapshot.Section.displayOrder.last(where: {
-                !snapshot[$0].isEmpty
-              })
-            {
+            if section == .recent {
               Text(.imports(.uploadsFooter))
             }
+          }
+        }
+
+        if section == .drafts, !otherServers.isEmpty {
+          Section {
+            ForEach(otherServers, id: \.connection.id) { server in
+              OtherServerDraftsRow(server: server.connection.label, drafts: server.drafts) {
+                switchServer(to: server.connection.id)
+              }
+            }
+            .selectionDisabled()
+          } header: {
+            Text(.imports(.sectionOtherServers))
           }
         }
       }
@@ -194,14 +283,18 @@ private struct UploadsList: View {
 
   var body: some View {
     ZStack {
-      if !isEmpty {
+      if !isEmpty || !otherServers.isEmpty {
         list
           .transition(.opacity)
-      } else {
+      }
+      if isEmpty {
         ContentUnavailableView(
           String(localized: .imports(.uploadsEmptyTitle)),
           systemImage: "tray",
-          description: Text(.imports(.uploadsEmptyDescription)))
+          description: Text(.imports(.uploadsEmptyDescription))
+        )
+        // The list behind it may offer other servers.
+        .allowsHitTesting(false)
       }
     }
     .animation(.default, value: snapshot)
@@ -262,6 +355,46 @@ private struct UploadsList: View {
           }
         }
       }
+    }
+  }
+}
+
+/// A server other than the active one that has drafts, with a button that
+/// switches to it.
+private struct OtherServerDraftsRow: View {
+  let server: String
+  let drafts: Int
+  let onSwitch: () -> Void
+
+  @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "server.rack")
+        .font(.title3)
+        .foregroundStyle(.secondary)
+        .frame(width: symbolWidth)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 3) {
+        Text(.imports(.draftsCount(drafts)))
+          .fontWeight(.semibold)
+          .foregroundStyle(Color.primary)
+        Text(server)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
+
+      Button(action: onSwitch) {
+        Text(.imports(.actionSwitchServer))
+          .font(.subheadline.weight(.semibold))
+      }
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.capsule)
     }
   }
 }

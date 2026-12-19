@@ -1,16 +1,17 @@
 //
 //  DetailFieldsView.swift
-//  swift-paperless
+//  AppViews
 //
 
 import AppShared
-import AppViews
 import SwiftUI
 
 /// Picks the fields the document detail view shows on the active server.
-struct DetailFieldsView: View {
+public struct DetailFieldsView: View {
   @Environment(DocumentStore.self) private var store
   @Environment(ConnectionManager.self) private var connectionManager
+
+  public init() {}
 
   private var footer: LocalizedStringResource? {
     guard let id = store.activeServerID, let connection = connectionManager.connections[id]
@@ -33,7 +34,7 @@ struct DetailFieldsView: View {
       systemImage: field.systemImage(customFields: customFields))
   }
 
-  var body: some View {
+  public var body: some View {
     FieldSelectionEditor(
       stored: store.fieldSelection(for: .detail),
       defaults: DetailLayout.defaults.map(\.rawValue),
