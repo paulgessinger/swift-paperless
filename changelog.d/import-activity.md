@@ -1,0 +1,2 @@
+- Tasks is now Activity: documents you add from this device appear there next to the server's tasks, from the upload through processing to the finished document, with what was sent, a retry for failed uploads and a comparison for rejected duplicates
+- The Activity button in the document list shows a badge for uploads that failed or finished and lists them in its menu

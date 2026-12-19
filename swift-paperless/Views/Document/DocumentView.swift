@@ -22,6 +22,7 @@ enum NavigationState: Equatable, Hashable, Identifiable {
   case detail(document: Document)
   case tasks
   case task(_: PaperlessTask)
+  case importDetail(UUID)
 
   var id: UInt {
     switch self {
@@ -29,6 +30,7 @@ enum NavigationState: Equatable, Hashable, Identifiable {
     case .detail: 2
     case .tasks: 4
     case .task: 5
+    case .importDetail: 6
     }
   }
 }
@@ -325,9 +327,11 @@ struct DocumentView: View {
 
   @ToolbarContentBuilder
   private var trailingToolbar: some ToolbarContent {
-    ToolbarItemGroup(placement: .navigationBarTrailing) {
+    ToolbarItem(placement: .navigationBarTrailing) {
       TaskActivityToolbar(navState: $taskViewNavState)
+    }
 
+    ToolbarItem(placement: .navigationBarTrailing) {
       Menu {
         Group {
           if isDocumentScannerAvailable {
@@ -885,14 +889,14 @@ struct DocumentView: View {
   private func tasksSheet(state: NavigationState) -> some View {
     var navPath = [NavigationState]()
     switch state {
-    case .task:
+    case .task, .importDetail:
       navPath.append(state)
     case .tasks:
       break
     default:
       fatalError("Invalid task view navigation state pushed")
     }
-    return TasksView(navPath: navPath)
+    return ActivityView(navPath: navPath)
       .environment(store)
       .environmentObject(errorController)
   }
