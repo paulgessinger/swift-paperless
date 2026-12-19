@@ -1,0 +1,2 @@
+- When a server's login has expired, Activity says how many documents are waiting and offers to sign in; they upload by themselves afterwards
+- Removing a server that still has documents waiting on the device now says how many would be deleted and lets you review them in Activity first

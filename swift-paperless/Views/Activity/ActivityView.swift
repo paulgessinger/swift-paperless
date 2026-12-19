@@ -83,6 +83,8 @@ private struct ActivityList: View {
 
   @State private var selection = Set<ImportActivityItem.ID>()
   @State private var editMode: EditMode = .inactive
+  /// The server whose sign-in sheet is open.
+  @State private var reauth: StoredConnection?
 
   /// Without an activity model, on the in-memory fallback, only the active
   /// server's tasks are known.
@@ -226,11 +228,87 @@ private struct ActivityList: View {
     }
   }
 
+  /// The imports queued for a server whose credential was rejected. They
+  /// wait rather than fail, so they are listed apart from what needs a retry.
+  private var awaitingSignIn: [ImportActivityItem] {
+    snapshot[.needsAttention].filter { $0.attention == .signIn }
+  }
+
+  private func items(in section: ImportActivitySnapshot.Section) -> [ImportActivityItem] {
+    section == .needsAttention
+      ? snapshot[section].filter { $0.attention != .signIn } : snapshot[section]
+  }
+
+  private func signInBanner(_ connection: StoredConnection, count: Int) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Label {
+        Text(.imports(.statusSignIn))
+          .fontWeight(.semibold)
+      } icon: {
+        Image(systemName: "lock.trianglebadge.exclamationmark")
+          .foregroundStyle(.orange)
+      }
+      Text(.imports(.signInBannerMessage(count, connection.label)))
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+      Button {
+        reauth = connection
+      } label: {
+        Text(.imports(.signInAction))
+          .fontWeight(.semibold)
+          .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(.orange)
+    }
+    .padding(.vertical, 4)
+  }
+
+  @ViewBuilder
+  private var signInSections: some View {
+    let waiting = awaitingSignIn
+    if !waiting.isEmpty {
+      let servers = Dictionary(grouping: waiting, by: \.serverID)
+      Section {
+        ForEach(servers.keys.sorted(), id: \.self) { serverID in
+          if let connection = connectionManager.connections[serverID] {
+            signInBanner(connection, count: servers[serverID]?.count ?? 0)
+          }
+        }
+      }
+      Section {
+        ForEach(waiting) { item in
+          row(item)
+        }
+      } header: {
+        Text(.imports(.sectionWaiting(waiting.count)))
+      } footer: {
+        Text(.imports(.signInWaitingFooter))
+      }
+    }
+  }
+
+  /// Whether the active server's tasks cannot be read for want of a sign-in.
+  private var processingIsUnknown: Bool {
+    guard let id = store.activeServerID else { return false }
+    return connectionManager.needsAuth(for: id) && snapshot[.processing].isEmpty
+  }
+
   private var list: some View {
     List(selection: $selection) {
+      signInSections
+
       ForEach(ImportActivitySnapshot.Section.displayOrder, id: \.self) { section in
-        let items = snapshot[section]
-        if !items.isEmpty {
+        let items = items(in: section)
+        if section == .processing, processingIsUnknown, !awaitingSignIn.isEmpty {
+          Section {
+            Text(.imports(.signInProcessingNote))
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+          } header: {
+            Text(header(section))
+          }
+        } else if !items.isEmpty {
           Section {
             ForEach(items) { item in
               row(item)
@@ -282,6 +360,9 @@ private struct ActivityList: View {
     }
     .animation(.default, value: snapshot)
     .animation(.default, value: editMode)
+    .sheet(item: $reauth) { stored in
+      ReauthSheet(stored: stored)
+    }
     .environment(\.editMode, $editMode)
 
     // Opening the list is what clears finished imports from the badge.

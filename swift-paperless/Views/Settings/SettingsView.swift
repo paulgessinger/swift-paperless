@@ -24,6 +24,8 @@ struct SettingsView: View {
 
   @State private var feedbackMailRequest: FeedbackMailRequest?
   @State private var showLoginSheet: Bool = false
+  /// Activity, to review the imports a server's removal would delete.
+  @State private var showActivity = false
   @State var identityManager = IdentityManager()
 
   private func checked(_ fn: @escaping () async throws -> Void) async {
@@ -269,7 +271,8 @@ struct SettingsView: View {
       Form {
         ConnectionsView(
           connectionManager: connectionManager,
-          showLoginSheet: $showLoginSheet)
+          showLoginSheet: $showLoginSheet,
+          reviewImports: { showActivity = true })
 
         Section(String(localized: .settings(.preferences))) {
           NavigationLink {
@@ -289,6 +292,10 @@ struct SettingsView: View {
       #if canImport(MessageUI)
         .feedbackMailSheet(item: $feedbackMailRequest)
       #endif
+
+      .sheet(isPresented: $showActivity) {
+        ActivityView()
+      }
 
       .sheet(isPresented: $showLoginSheet) {
         LoginView(connectionManager: connectionManager, initial: false)
