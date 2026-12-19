@@ -20,14 +20,14 @@ struct ActivityView: View {
   @EnvironmentObject private var errorController: ErrorController
 
   /// The drafts open in the add document sheet.
-  @State private var editSession: ImportEditSession?
+  @State private var editSession: ImportEditPresentation?
 
   /// Opens imports of the active server in the add document sheet.
   private func edit(_ ids: [UUID]) {
     guard let queue else { return }
     Task {
       do {
-        editSession = try await ImportEditSession.editing(ids, queue: queue, store: store)
+        editSession = try await ImportEditPresentation.editing(ids, queue: queue, store: store)
       } catch {
         Logger.shared.error("Unable to edit imports: \(error)")
         errorController.push(error: error)
@@ -61,7 +61,7 @@ struct ActivityView: View {
       store.startTaskPolling()
     }
     .sheet(item: $editSession) { session in
-      AddDocumentSheet(session: session)
+      ImportEditSheet(session)
     }
   }
 }
@@ -251,6 +251,14 @@ private struct ActivityList: View {
     }
   }
 
+  /// The selected drafts of the active server, which is whose elements the
+  /// edit sheets offer.
+  private var selectedDrafts: [UUID] {
+    snapshot[.drafts]
+      .filter { selection.contains($0.id) && $0.serverID == store.activeServerID }
+      .compactMap(\.pending?.id)
+  }
+
   private var dismissable: [ImportActivityItem] {
     ImportActivitySnapshot.Section.displayOrder.flatMap { snapshot[$0] }.filter(canDismiss)
   }
@@ -314,6 +322,16 @@ private struct ActivityList: View {
             }
           }
           .disabled(selected.isEmpty)
+        }
+      }
+
+      if editMode == .active, !selectedDrafts.isEmpty {
+        ToolbarItem(placement: .bottomBar) {
+          Button(String(localized: .imports(.bulkTitleDrafts(selectedDrafts.count)))) {
+            edit(selectedDrafts)
+            editMode = .inactive
+            selection = []
+          }
         }
       }
 
