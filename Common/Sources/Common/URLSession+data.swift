@@ -68,6 +68,52 @@ extension URLSession {
   }
 }
 
+extension URLSession {
+  /// Uploads the file as the request's body.
+  ///
+  /// - Parameter progress: body bytes sent so far and the body's length, as
+  ///   the task reports them. Sent means handed to the transport, not
+  ///   acknowledged by the server.
+  /// - Parameter onTransfer: as in ``getData(for:progress:onTransfer:)``.
+  public nonisolated func getUpload(
+    for request: URLRequest,
+    fromFile file: URL,
+    progress: (@Sendable (_ sent: Int64, _ total: Int64) -> Void)?,
+    onTransfer: (@Sendable (_ sent: Int64, _ received: Int64) -> Void)? = nil
+  ) async throws -> (Data, URLResponse) {
+    final class Delegate: NSObject, URLSessionTaskDelegate {
+      let progress: (@Sendable (Int64, Int64) -> Void)?
+      let onTransfer: (@Sendable (Int64, Int64) -> Void)?
+
+      init(
+        _ progress: (@Sendable (Int64, Int64) -> Void)?,
+        onTransfer: (@Sendable (Int64, Int64) -> Void)?
+      ) {
+        self.progress = progress
+        self.onTransfer = onTransfer
+      }
+
+      func urlSession(
+        _: URLSession, task _: URLSessionTask, didSendBodyData _: Int64,
+        totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+      ) {
+        progress?(totalBytesSent, totalBytesExpectedToSend)
+      }
+
+      func urlSession(
+        _: URLSession, task _: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics
+      ) {
+        guard let onTransfer else { return }
+        let bytes = metrics.transferredBytes
+        onTransfer(bytes.sent, bytes.received)
+      }
+    }
+
+    return try await upload(
+      for: request, fromFile: file, delegate: Delegate(progress, onTransfer: onTransfer))
+  }
+}
+
 extension URLSessionTaskMetrics {
   /// Bytes this task actually put on the wire: header and body, in both
   /// directions, summed across every transaction (redirects, retries). These

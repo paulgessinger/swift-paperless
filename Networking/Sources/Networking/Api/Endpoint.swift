@@ -224,6 +224,17 @@ extension Endpoint {
 
   /// One page holding the documents with the given ids, full shape. Needs
   /// ``BackendFeature/documentIDFilter``.
+  /// The id of the document whose original file has the given checksum.
+  public static func documents(checksum: String) -> Endpoint {
+    Endpoint(
+      path: "/api/documents",
+      queryItems: [
+        URLQueryItem(name: "checksum__iexact", value: checksum),
+        URLQueryItem(name: "fields", value: "id"),
+        URLQueryItem(name: "page_size", value: "1"),
+      ])
+  }
+
   public static func documents(ids: [UInt]) -> Endpoint {
     let endpoint = documents(page: 1, pageSize: UInt(max(ids.count, 1)))
     let idList = ids.map(String.init).joined(separator: ",")
@@ -451,6 +462,15 @@ extension Endpoint {
     queryItems.append(URLQueryItem(name: "acknowledged", value: acknowledged ? "true" : "false"))
     queryItems.append(URLQueryItem(name: "page_size", value: String(pageSize)))
     return Endpoint(path: "/api/tasks", queryItems: queryItems)
+  }
+
+  /// The task with the given Celery id, acknowledged or not. A list with at
+  /// most one element.
+  public static func tasks(taskID: UUID) -> Endpoint {
+    // Celery ids are lowercase and the filter matches exactly.
+    Endpoint(
+      path: "/api/tasks",
+      queryItems: [URLQueryItem(name: "task_id", value: taskID.uuidString.lowercased())])
   }
 
   public static func task(id: UInt) -> Endpoint {

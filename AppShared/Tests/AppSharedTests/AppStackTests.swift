@@ -41,6 +41,34 @@ struct AppStackTests {
     try await waitUntil({ removed == [serverID] }, "the removal was never reported")
   }
 
+  @Test("Removing a server removes the files of its pending imports")
+  func serverRemovalRemovesImportFiles() async throws {
+    let serverID = UUID()
+    let files = try ImportFixtures.store()
+    let stack = AppStack(database: try Database.seeded(serverID: serverID), importFiles: files)
+    let store = ImportStore(
+      database: stack.database, files: files, allowsInMemoryDatabase: true)
+    let source = ImportSource(
+      url: try ImportFixtures.file("a.pdf", in: try ImportFixtures.directory()))
+    let draft = try await store.createDrafts(
+      documents: [[source]], serverID: serverID, origin: .app)[0]
+    stack.sessionRegistry.start()
+
+    _ = try stack.database.deleteConnection(id: serverID)
+
+    try await waitUntil(
+      { !FileManager.default.fileExists(atPath: files.directory(for: draft.id).path) },
+      "the import's files were never removed")
+    #expect(try await stack.database.pendingImports().isEmpty)
+  }
+
+  @Test("A stack without a place for import files takes no imports")
+  func importsNeedFiles() throws {
+    let stack = AppStack(database: try Database.seeded())
+    #expect(stack.importStore == nil)
+    #expect(stack.importEngine == nil)
+  }
+
   @Test("Only a stack asked to builds the file downloader, and hands it to the registry")
   func fileDownloaderIsOptIn() async throws {
     let serverID = UUID()
