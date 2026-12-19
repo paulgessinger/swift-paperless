@@ -75,6 +75,25 @@ struct DocumentView: View {
   // (folding iPhone Duo) keeps the same document open.
   @State private var navPath: [NavigationState] = []
 
+  @AppStorage(DocumentDetailCoverSwitch.storageKey)
+  private var detailAsCover = DocumentDetailCoverSwitch.defaultValue
+  @Namespace private var documentZoomNamespace
+  @State private var sheetHasUnsavedChanges = false
+
+  /// The sheet's own document while the prototype is on; clearing it closes.
+  /// Documents opened from it follow in `navPath` and are pushed in the sheet.
+  private var coverDocument: Binding<Document?> {
+    Binding(
+      get: {
+        // Stays over the split view while it has edits, which only it holds.
+        guard detailAsCover, horizontalSizeClass != .regular || sheetHasUnsavedChanges,
+          case .detail(let document) = navPath.first
+        else { return nil }
+        return document
+      },
+      set: { if $0 == nil { navPath = [] } })
+  }
+
   private var selectedDocument: Document? {
     navPath.compactMap { if case .detail(let document) = $0 { document } else { nil } }.last
   }
@@ -175,6 +194,12 @@ struct DocumentView: View {
       case .scan:
         routeManager.pendingRoute = nil
         Logger.shared.info("Opening document scanner from URL ")
+        guard !sheetHasUnsavedChanges else {
+          errorController.push(
+            message: String(localized: .app(.documentEditsUnsaved)),
+            details: String(localized: .app(.documentEditsResolveFirst)))
+          return
+        }
         await clear()
         showDocumentScanner = true
       case .document(let id, _):
@@ -199,7 +224,10 @@ struct DocumentView: View {
           }
 
           store.preloadThumbnail(for: document)
-          if horizontalSizeClass == .regular {
+          if sheetHasUnsavedChanges {
+            // On top of the edited document, which stays open.
+            navPath.append(.detail(document: document))
+          } else if horizontalSizeClass == .regular {
             select(document)
           } else {
             await clear()
@@ -558,14 +586,14 @@ struct DocumentView: View {
 
   @ViewBuilder
   private var compactBody: some View {
-    NavigationStack(path: $navPath) {
+    NavigationStack(path: detailAsCover ? .constant([]) : $navPath) {
       DocumentList(
         store: store,
         onSelect: { navPath.append(.detail(document: $0)) },
         filterModel: filterModel,
         errorController: errorController
       )
-
+      .environment(\.documentZoomNamespace, detailAsCover ? documentZoomNamespace : nil)
       .apply {
         if #available(iOS 26.0, *) {
           $0.scrollEdgeEffectHidden(true, for: .top)
@@ -749,6 +777,14 @@ struct DocumentView: View {
         compactBody
       }
     }
+    // Outside compactBody so that a size class change doesn't take unsaved edits
+    // with it.
+    .sheet(item: coverDocument, onDismiss: { sheetHasUnsavedChanges = false }) { document in
+      DocumentDetailCover(
+        store: store, document: document, navPath: $navPath,
+        hasUnsavedChanges: $sheetHasUnsavedChanges, namespace: documentZoomNamespace)
+    }
+
     // Outside regularBody so it still runs while the split view collapses.
     // That collapse writes .detailOnly, so a user choice of it isn't kept.
     .onChange(of: columnVisibility) { _, new in

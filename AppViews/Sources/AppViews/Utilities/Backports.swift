@@ -34,10 +34,12 @@ extension Backport where Content: View {
 
     private let base: Base
     private let isInteractive: Bool
+    private let tint: Color?
 
-    private init(base: Base, isInteractive: Bool = false) {
+    private init(base: Base, isInteractive: Bool = false, tint: Color? = nil) {
       self.base = base
       self.isInteractive = isInteractive
+      self.tint = tint
     }
 
     public static var clear: Self { .init(base: .clear) }
@@ -45,7 +47,11 @@ extension Backport where Content: View {
     public static var regular: Self { .init(base: .regular) }
 
     public func interactive() -> Self {
-      .init(base: base, isInteractive: true)
+      .init(base: base, isInteractive: true, tint: tint)
+    }
+
+    public func tint(_ color: Color?) -> Self {
+      .init(base: base, isInteractive: isInteractive, tint: color)
     }
   }
 
@@ -143,6 +149,21 @@ extension Backport where Content: View {
     }
   }
 
+  /// A transition source whose zooming copy is clipped to a continuous rounded
+  /// rectangle of `cornerRadius`, to match a source drawn with that shape.
+  @ViewBuilder
+  public func matchedTransitionSource(
+    id: some Hashable, in namespace: Namespace.ID, cornerRadius: CGFloat
+  ) -> some View {
+    if #available(iOS 18.0, *) {
+      content.matchedTransitionSource(id: id, in: namespace) {
+        $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+      }
+    } else {
+      content
+    }
+  }
+
 }
 
 @available(iOS 26.0, *)
@@ -158,7 +179,7 @@ extension Backport.GlassEffectStyle {
         .regular
       }
 
-    return isInteractive ? glass.interactive() : glass
+    return glass.tint(tint).interactive(isInteractive)
   }
 }
 
