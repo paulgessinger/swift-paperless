@@ -14,7 +14,7 @@
       }
     },
     "actionDiscardShort" : {
-      "comment" : "Swipe action that deletes an import and its file. Keep it to about 10 characters.",
+      "comment" : "Swipe action or menu item that deletes an import and its file. Keep it to about 10 characters.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -141,6 +141,224 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "bulkGroupingFooterOnePdf" : {
+      "comment" : "Explanation below the control that chooses between one PDF and separate documents, while one PDF is chosen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photos are combined into one PDF."
+          }
+        }
+      }
+    },
+    "bulkGroupingFooterSeparate" : {
+      "comment" : "Explanation below the control that chooses between one PDF and separate documents, while separate documents are chosen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each photo is uploaded as its own document."
+          }
+        }
+      }
+    },
+    "bulkGroupingLabel" : {
+      "comment" : "Accessibility label of the control that chooses whether several photos are uploaded as one PDF or as separate documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload as"
+          }
+        }
+      }
+    },
+    "bulkGroupingOnePdf" : {
+      "comment" : "Option of a segmented control: several photos are uploaded as a single PDF document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One PDF"
+          }
+        }
+      }
+    },
+    "bulkGroupingSeparate" : {
+      "comment" : "Option of a segmented control: each photo is uploaded as its own document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate documents"
+          }
+        }
+      }
+    },
+    "bulkOpenOwn" : {
+      "comment" : "Menu item on a document's row in the bulk edit sheet. It opens the full form of that one document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit document"
+          }
+        }
+      }
+    },
+    "bulkRowRename" : {
+      "comment" : "Menu item on a document's row in the bulk edit sheet. It puts the cursor in the document's title field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        }
+      }
+    },
+
+    "bulkPosition" : {
+      "comment" : "Title of the form of one document among several being added, like '2 of 3'. %1$lld is the current document, %2$lld the total.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "bulkSharedHeader" : {
+      "comment" : "Section header above the fields (correspondent, document type, tags, ...) that are set on every document of the bulk edit sheet. %lld is the number of documents, always more than one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %lld documents"
+          }
+        }
+      }
+    },
+    "bulkSharedFooter" : {
+      "comment" : "Explanation below the fields shared by several documents in the bulk edit sheet. Setting one gives every document that value, also those that had one of their own.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A field set here replaces that field on every document."
+          }
+        }
+      }
+    },
+
+    "bulkTitle" : {
+      "comment" : "Title of the sheet that edits several new documents at once before they are uploaded. %lld is the number of documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld document"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bulkTitleDrafts" : {
+      "comment" : "Title of the sheet that edits several draft documents at once, and label of the button that opens it. A draft is a document kept on the device that has not been uploaded yet. %lld is the number of drafts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Edit %lld draft"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Edit %lld drafts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bulkTitleHeader" : {
+      "comment" : "Section header above the single title field when several photos become one PDF document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "bulkTitlePlaceholder" : {
+      "comment" : "Placeholder of a document's title field in the bulk edit sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "bulkTitlesHeader" : {
+      "comment" : "Section header above the list of documents in the bulk edit sheet, where each document has its own title field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents"
+          }
+        }
+      }
+    },
+    "bulkUploadAll" : {
+      "comment" : "Button that queues all documents of the bulk edit sheet for upload to the server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload all"
           }
         }
       }
@@ -385,6 +603,66 @@
         }
       }
     },
+    "discardGroupMessage" : {
+      "comment" : "Message of the confirmation before several drafts that were added together are deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They haven't been uploaded and will be deleted from this device."
+          }
+        }
+      }
+    },
+    "discardGroupTitle" : {
+      "comment" : "Title of the confirmation before several drafts that were added together are deleted. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Discard %lld draft?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Discard %lld drafts?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "documentsCount" : {
+      "comment" : "Title of an Uploads row for several drafts that were added together. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "draftsCount" : {
       "comment" : "Title of a row in Uploads, above the name of a server: how many drafts there are for it. A draft is a document kept on the device that has not been uploaded yet. %lld is their number.",
       "extractionState" : "manual",
@@ -625,6 +903,18 @@
         }
       }
     },
+    "fieldVaries" : {
+      "comment" : "Shown in place of a field's value on the bulk edit sheet when the documents being edited together have different values for it. Setting the field gives all of them the new value.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varies"
+          }
+        }
+      }
+    },
     "intakeUnavailable" : {
       "comment" : "Error shown when a file can't be accepted because the app's database could not be opened.",
       "extractionState" : "manual",
@@ -710,7 +1000,7 @@
       }
     },
     "previewOpen" : {
-      "comment" : "VoiceOver label of the page preview of a file being added; tapping it opens the full preview.",
+      "comment" : "VoiceOver label of the page preview of a file being added, and a menu item on a document's row in the bulk edit sheet; both open the full preview.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

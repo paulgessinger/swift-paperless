@@ -117,6 +117,23 @@ struct ImportActivityTests {
     #expect(snapshot[.recent].isEmpty)
   }
 
+  @Test("Drafts added together share a group")
+  func draftGroups() {
+    let batch = UUID()
+    let alone = pending(.draft, at: -30)
+    let first = pending(.draft, at: -20) { $0.batchId = batch }
+    let between = pending(.draft, at: -10)
+    let second = pending(.draft, at: -5) { $0.batchId = batch }
+
+    let snapshot = ImportActivitySnapshot(
+      imports: [alone, first, between, second], now: now)
+    let groups = ImportDraftGroup.groups(of: snapshot[.drafts])
+
+    #expect(groups.map(\.id) == [alone.id, batch, between.id])
+    #expect(
+      groups.map { $0.items.map(\.id) } == [[alone.id], [first.id, second.id], [between.id]])
+  }
+
   @Test("The badge counts failures and unseen finished imports; servers count what they would lose")
   func counts() {
     let snapshot = ImportActivitySnapshot(

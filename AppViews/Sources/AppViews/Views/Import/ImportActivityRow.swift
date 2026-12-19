@@ -89,3 +89,43 @@ public struct ImportActivityRow<Accessory: View>: View {
     .accessibilityElement(children: .combine)
   }
 }
+
+/// Drafts added together, as one row: how many, and where they came from.
+public struct ImportDraftGroupRow: View {
+  let group: ImportDraftGroup
+
+  @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
+
+  public init(group: ImportDraftGroup) {
+    self.group = group
+  }
+
+  private var isImagesOnly: Bool {
+    group.items.allSatisfy(\.pending.isImagesOnly)
+  }
+
+  public var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: isImagesOnly ? "photo.on.rectangle" : "doc.on.doc")
+        .font(.title3)
+        .foregroundStyle(.secondary)
+        .frame(width: symbolWidth)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 3) {
+        Text(
+          isImagesOnly
+            ? .imports(.photosCount(group.items.reduce(0) { $0 + $1.pending.files.count }))
+            : .imports(.documentsCount(group.items.count))
+        )
+        .fontWeight(.semibold)
+        Text(ImportStatusText.subtitle(of: group.items[0]))
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}

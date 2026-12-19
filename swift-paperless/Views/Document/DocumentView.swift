@@ -22,6 +22,7 @@ enum NavigationState: Equatable, Hashable, Identifiable {
   case detail(document: Document)
   case uploads
   case importDetail(UUID)
+  case importEdit(ImportEditPresentation)
 
   var id: UInt {
     switch self {
@@ -29,6 +30,7 @@ enum NavigationState: Equatable, Hashable, Identifiable {
     case .detail: 2
     case .uploads: 4
     case .importDetail: 6
+    case .importEdit: 7
     }
   }
 }
@@ -100,7 +102,9 @@ struct DocumentView: View {
   @State private var showDocumentScanner = false
   @State private var showNetworkScanner = false
   /// The drafts the add document sheet is editing.
-  @State private var importSession: ImportEditSession?
+  @State private var importSession: ImportEditPresentation?
+  /// Files are being copied into drafts; the sheet shows progress meanwhile.
+  @State private var preparingImport = false
   @Environment(\.importQueue) private var importQueue
   /// Whether the open add document sheet has saved anything for upload.
   @State private var uploadedInCreateSheet = false
@@ -130,15 +134,15 @@ struct DocumentView: View {
     _ urls: [URL], securityScoped: Bool = false,
     origin: PendingImportRecord.Origin = .app, sourceApp: String? = nil
   ) async {
+    preparingImport = true
+    defer { preparingImport = false }
     do {
       let drafts = try await ImportIntake.createDrafts(
         from: urls, securityScoped: securityScoped, origin: origin, sourceApp: sourceApp,
         queue: importQueue, store: store)
-      guard let importQueue, !drafts.isEmpty else { return }
-      // One at a time: the others stay drafts in Uploads.
-      importSession = drafts.first.map {
-        ImportEditSession(queue: importQueue, store: store, draft: $0)
-      }
+      guard let importQueue else { return }
+      importSession = ImportEditPresentation.make(
+        drafts: drafts, isNew: true, queue: importQueue, store: store)
     } catch {
       Logger.shared.error("Unable to import files: \(error)")
       errorController.push(error: error)
@@ -801,7 +805,9 @@ struct DocumentView: View {
     }
 
     .sheet(
-      item: $importSession,
+      isPresented: Binding(
+        get: { importSession != nil || preparingImport },
+        set: { if !$0 { importSession = nil } }),
       onDismiss: {
         // Screenshot captures run in preview mode; sync failures mean the
         // user is likely looking at an error.
@@ -811,9 +817,14 @@ struct DocumentView: View {
         uploadedInCreateSheet = false
       }
     ) {
-      session in
-      AddDocumentSheet(session: session) { _ in
-        uploadedInCreateSheet = true
+      Group {
+        if let importSession {
+          ImportEditSheet(importSession) {
+            uploadedInCreateSheet = true
+          }
+        } else {
+          ImportPreparingView()
+        }
       }
       .environment(store)
       .environmentObject(errorController)
@@ -834,12 +845,15 @@ struct DocumentView: View {
         return
       }
 
+      // Loading the photos takes a moment, so the sheet opens right away.
+      preparingImport = true
       Task { @MainActor in
         do {
           let urls = try await ImportIntake.files(from: selectedPhotos)
           selectedPhotos = []
           await beginImport(urls)
         } catch {
+          preparingImport = false
           Logger.shared.error("Got error when creating PDF from photos: \(error)")
           errorController.push(error: error)
         }

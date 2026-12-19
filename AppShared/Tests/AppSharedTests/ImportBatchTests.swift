@@ -33,17 +33,74 @@ struct ImportBatchTests {
     let drafts = try await harness.drafts("a.pdf", "b.pdf", "c.pdf")
     let shared = PendingImportMetadata(
       title: "ignored", correspondent: .init(id: 4, name: "ACME"),
-      tags: [.init(id: 1, name: "Inbox")], useOriginalFilename: true)
+      tags: [.init(id: 1, name: "Inbox")])
 
     try await harness.store.applyShared(
-      shared, titles: [drafts[0].id: "First", drafts[2].id: "Third"], to: drafts.map(\.id))
+      changesFrom: PendingImportMetadata(), to: shared,
+      titles: [drafts[0].id: "First", drafts[2].id: "Third"], drafts: drafts.map(\.id))
 
     let stored = try await harness.database.pendingImports()
     #expect(stored.map(\.record.metadata.title) == ["First", "b", "Third"])
     #expect(stored.allSatisfy { $0.record.metadata.correspondent?.name == "ACME" })
     #expect(stored.allSatisfy { $0.record.metadata.tags.map(\.id) == [1] })
-    #expect(stored.allSatisfy { $0.record.metadata.useOriginalFilename })
     #expect(Set(stored.map(\.record.batchId)).count == 1)
+  }
+
+  @Test("Fields count as differing where the drafts do not all have the same value")
+  func differingFields() {
+    let bank = PendingImportMetadata.Reference(id: 4, name: "Bank")
+    let amount = PendingImportMetadata.Reference(id: 7, name: "Amount")
+    let first = PendingImportMetadata(
+      correspondent: bank, documentType: .init(id: 2, name: "Invoice"),
+      tags: [.init(id: 1, name: "Inbox"), .init(id: 3, name: "Tax")],
+      customFields: [.init(field: amount, value: .integer(5))])
+    var second = first
+    second.documentType = nil
+    second.tags.reverse()
+    second.customFields = []
+
+    #expect(PendingImportMetadata.differing(in: [first, first]).isEmpty)
+    #expect(
+      PendingImportMetadata.differing(in: [first, second]) == [.documentType, .customField(7)])
+  }
+
+  @Test("Editing together changes what was edited and keeps what each draft has of its own")
+  func sharedChanges() {
+    let invoice = PendingImportMetadata.Reference(id: 1, name: "Invoice")
+    let inbox = PendingImportMetadata.Reference(id: 2, name: "Inbox")
+    let own = PendingImportMetadata.Reference(id: 3, name: "Own")
+    let added = PendingImportMetadata.Reference(id: 4, name: "Added")
+    let amount = PendingImportMetadata.CustomFieldValue(
+      field: .init(id: 5, name: "Amount"), value: .string("1"))
+    let drafts = [
+      PendingImportMetadata(
+        title: "A", asn: 7, documentType: invoice, tags: [inbox, own], customFields: [amount],
+        useOriginalFilename: true),
+      PendingImportMetadata(title: "B", documentType: invoice, tags: [inbox]),
+    ]
+
+    let common = PendingImportMetadata.common(to: drafts)
+    #expect(common == PendingImportMetadata(documentType: invoice, tags: [inbox]))
+
+    var edited = common
+    edited.documentType = nil
+    edited.correspondent = .init(id: 6, name: "ACME")
+    edited.tags = [added]
+    let result = drafts.map { draft in
+      var draft = draft
+      draft.apply(changesFrom: common, to: edited)
+      return draft
+    }
+
+    #expect(
+      result[0]
+        == PendingImportMetadata(
+          title: "A", asn: 7, correspondent: edited.correspondent, tags: [own, added],
+          customFields: [amount], useOriginalFilename: true))
+    #expect(
+      result[1]
+        == PendingImportMetadata(
+          title: "B", correspondent: edited.correspondent, tags: [added]))
   }
 
   @Test("Shared metadata is refused as a whole if one import is no longer a draft")
@@ -54,7 +111,8 @@ struct ImportBatchTests {
 
     await #expect(throws: ImportTransitionError.notADraft(.queued)) {
       try await harness.store.applyShared(
-        PendingImportMetadata(asn: 5), to: drafts.map(\.id))
+        changesFrom: PendingImportMetadata(), to: PendingImportMetadata(asn: 5),
+        drafts: drafts.map(\.id))
     }
     #expect(try await harness.database.pendingImport(id: drafts[0].id)?.record.metadata.asn == nil)
   }

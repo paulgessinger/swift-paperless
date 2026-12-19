@@ -38,20 +38,21 @@ public enum ImportGrouping {
 
 /// Operations over several drafts at once.
 extension ImportStore {
-  /// Sets every field but the title on each draft from `shared`, and the
-  /// title from `titles` where it names the draft. All or none; throws
+  /// Makes the changes from `old` to `new` on each draft, see
+  /// ``Persistence/PendingImportMetadata/apply(changesFrom:to:)``, and sets
+  /// the title from `titles` where it names the draft. All or none; throws
   /// ``ImportTransitionError/notADraft(_:)`` if one is not a draft.
   public func applyShared(
-    _ shared: PendingImportMetadata, titles: [UUID: String] = [:], to ids: [UUID]
+    changesFrom old: PendingImportMetadata, to new: PendingImportMetadata,
+    titles: [UUID: String] = [:], drafts ids: [UUID]
   ) async throws {
     let date = now()
     try await database.updatePendingImports(ids: ids) { record in
       guard record.state == .draft else {
         throw ImportTransitionError.notADraft(record.state)
       }
-      var metadata = shared
-      metadata.title = titles[record.id] ?? record.metadata.title
-      record.metadata = metadata
+      record.metadata.apply(changesFrom: old, to: new)
+      if let title = titles[record.id] { record.metadata.title = title }
       record.updatedAt = date
     }
   }
@@ -107,6 +108,8 @@ extension ImportStore {
           batchPosition: draft.record.batchPosition, metadata: draft.record.metadata,
           createdAt: draft.record.createdAt)
         record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
+        // An archive serial number belongs to one document.
+        if !parts.isEmpty { record.metadata.asn = nil }
         parts.append(
           PendingImport(record: record, files: try files.adopt([file], importID: record.id)))
       }

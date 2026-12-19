@@ -16,6 +16,7 @@ public struct AddDocumentSheet<Header: View>: View {
   @State private var session: ImportEditSession
   let onSaved: (PendingImport) -> Void
   let onClose: (() -> Void)?
+  let pushed: Bool
   let header: Header
 
   @Environment(\.dismiss) private var dismiss
@@ -28,14 +29,19 @@ public struct AddDocumentSheet<Header: View>: View {
   ///   - onSaved: called when the draft was saved for upload.
   ///   - onClose: called in place of dismissing, where the sheet is not a
   ///     presentation of its own, as in the Share Extension.
+  ///   - pushed: shown in a navigation stack that is already there, with its
+  ///     back button in place of the close button. Edits are written to the
+  ///     draft as they are made, so going back keeps them.
   ///   - header: shown in the form above the fields.
   public init(
     session: ImportEditSession, onSaved: @escaping (PendingImport) -> Void = { _ in },
-    onClose: (() -> Void)? = nil, @ViewBuilder header: () -> Header = { EmptyView() }
+    onClose: (() -> Void)? = nil, pushed: Bool = false,
+    @ViewBuilder header: () -> Header = { EmptyView() }
   ) {
     _session = State(initialValue: session)
     self.onSaved = onSaved
     self.onClose = onClose
+    self.pushed = pushed
     self.header = header()
   }
 
@@ -81,41 +87,50 @@ public struct AddDocumentSheet<Header: View>: View {
   }
 
   public var body: some View {
-    NavigationStack {
-      ImportDraftForm(editor: session.editor) { header }
-        .navigationTitle(Text(.app(.documentAdd)))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
+    if pushed {
+      content
+    } else {
+      NavigationStack { content }
+        .interactiveDismissDisabled(session.isNew)
+    }
+  }
+
+  private var content: some View {
+    ImportDraftForm(editor: session.editor) { header }
+      .navigationTitle(Text(.app(.documentAdd)))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if !pushed {
           ToolbarItem(placement: .cancellationAction) {
             CancelIconButton(action: close)
-          }
-          ToolbarItem(placement: .confirmationAction) {
-            if saving {
-              ProgressView()
-            } else {
-              Button(String(localized: .imports(.upload)), action: save)
-                .fontWeight(.semibold)
-            }
+              // Anchored to the button that opens it.
+              .confirmationDialog(
+                Text(String(localized: .imports(.closeTitle(1)))),
+                isPresented: $showCloseDialog,
+                titleVisibility: .visible
+              ) {
+                Button(String(localized: .imports(.closeKeep(1)))) {
+                  finish()
+                }
+                Button(String(localized: .imports(.closeDiscard(1))), role: .destructive) {
+                  discardAndClose()
+                }
+                // Not a cancel action: the system hides that one where the dialog is a
+                // popover.
+                Button(String(localized: .imports(.closeContinue))) {}
+              } message: {
+                Text(.imports(.closeMessage))
+              }
           }
         }
-    }
-    .interactiveDismissDisabled(session.isNew)
-    .confirmationDialog(
-      Text(String(localized: .imports(.closeTitle(1)))),
-      isPresented: $showCloseDialog,
-      titleVisibility: .visible
-    ) {
-      Button(String(localized: .imports(.closeKeep(1)))) {
-        finish()
+        ToolbarItem(placement: .confirmationAction) {
+          if saving {
+            ProgressView()
+          } else {
+            Button(String(localized: .imports(.upload)), action: save)
+              .fontWeight(.semibold)
+          }
+        }
       }
-      Button(String(localized: .imports(.closeDiscard(1))), role: .destructive) {
-        discardAndClose()
-      }
-      // Not a cancel action: the system hides that one where the dialog is a
-      // popover.
-      Button(String(localized: .imports(.closeContinue))) {}
-    } message: {
-      Text(.imports(.closeMessage))
-    }
   }
 }

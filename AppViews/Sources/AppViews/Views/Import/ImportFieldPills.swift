@@ -6,6 +6,7 @@
 import AppShared
 import DataModel
 import Networking
+import Persistence
 import SwiftUI
 
 /// The fields the user chose for the document detail screen, as far as they
@@ -20,6 +21,12 @@ where Editor.Subject == ProtoDocument {
   let transitionNamespace: Namespace.ID
   /// How many documents get the fields.
   var documents = 1
+  /// Indents the tags, which have no background of their own, where the
+  /// rounded corner of a list section would cut into them.
+  var tagsInset: CGFloat = 0
+  /// The fields in which the documents differ, which show that in place of a
+  /// value.
+  var varying: Set<PendingImportMetadata.SharedField> = []
 
   @Environment(DocumentStore.self) private var store
 
@@ -31,6 +38,14 @@ where Editor.Subject == ProtoDocument {
       documents: documents,
       supportsCustomFields: store.repository.supports(feature: .customFieldsOnCreate),
       hasTags: !editor.document.tags.isEmpty)
+  }
+
+  private var variesLabel: AspectLabel { .text(String(localized: .imports(.fieldVaries))) }
+
+  private func sharedLabel(_ field: PendingImportMetadata.SharedField, _ value: AspectLabel)
+    -> AspectLabel
+  {
+    varying.contains(field) ? variesLabel : value
   }
 
   private func label<T: Named>(_ id: UInt?, in items: [UInt: T]) -> AspectLabel {
@@ -64,24 +79,36 @@ where Editor.Subject == ProtoDocument {
     if let customField = store.customFields[id] {
       let field = DetailField.field(.customField(id))
       let rawValue = editor.document.customFields.first { $0.field == id }?.value
-      switch CustomFieldFormatter.current.display(customField, rawValue) {
-      case .unset:
-        pill(field, .customField(id), label: .notAssigned)
-      case .text(let text), .longText(let text), .url(let text):
-        pill(field, .customField(id), label: .text(text))
-      case .boolean(let value):
-        pill(
-          field, .customField(id),
-          label: .text(String(localized: value ? .app(.yes) : .app(.no))))
-      case .documentLinks(let ids):
-        LinkedDocumentsAspect(
-          title: customField.name, ids: ids,
-          systemImage: field.systemImage(customFields: store.customFields),
-          action: { activeField = .customField(id) }, transitionID: .customField(id),
-          namespace: transitionNamespace, accessory: .edit, open: nil)
-      case .invalid:
-        pill(field, .customField(id), label: .invalid)
+      if varying.contains(.customField(id)) {
+        pill(field, .customField(id), label: variesLabel)
+      } else {
+        customFieldPill(id, customField, rawValue)
       }
+    }
+  }
+
+  @ViewBuilder
+  private func customFieldPill(
+    _ id: UInt, _ customField: CustomField, _ rawValue: CustomFieldRawValue?
+  ) -> some View {
+    let field = DetailField.field(.customField(id))
+    switch CustomFieldFormatter.current.display(customField, rawValue) {
+    case .unset:
+      pill(field, .customField(id), label: .notAssigned)
+    case .text(let text), .longText(let text), .url(let text):
+      pill(field, .customField(id), label: .text(text))
+    case .boolean(let value):
+      pill(
+        field, .customField(id),
+        label: .text(String(localized: value ? .app(.yes) : .app(.no))))
+    case .documentLinks(let ids):
+      LinkedDocumentsAspect(
+        title: customField.name, ids: ids,
+        systemImage: field.systemImage(customFields: store.customFields),
+        action: { activeField = .customField(id) }, transitionID: .customField(id),
+        namespace: transitionNamespace, accessory: .edit, open: nil)
+    case .invalid:
+      pill(field, .customField(id), label: .invalid)
     }
   }
 
@@ -91,26 +118,36 @@ where Editor.Subject == ProtoDocument {
     switch field {
     case .field(.correspondent):
       pill(
-        field, .correspondent, label: label(document.correspondent, in: store.correspondents))
+        field, .correspondent,
+        label: sharedLabel(.correspondent, label(document.correspondent, in: store.correspondents)))
     case .field(.documentType):
-      pill(field, .documentType, label: label(document.documentType, in: store.documentTypes))
+      pill(
+        field, .documentType,
+        label: sharedLabel(.documentType, label(document.documentType, in: store.documentTypes)))
     case .field(.created):
       pill(
         field, .created,
-        label: document.created.map { .text(DocumentCell.dateFormatter.string(from: $0)) }
-          ?? .notAssigned)
+        label: sharedLabel(
+          .created,
+          document.created.map { .text(DocumentCell.dateFormatter.string(from: $0)) }
+            ?? .notAssigned))
     case .field(.asn):
       pill(
         field, .asn,
-        label: document.asn.map { .text(String(localized: .app(.documentAsn($0)))) }
-          ?? .notAssigned)
+        label: sharedLabel(
+          .asn,
+          document.asn.map { .text(String(localized: .app(.documentAsn($0)))) } ?? .notAssigned))
     case .field(.storagePath):
-      pill(field, .storagePath, label: label(document.storagePath, in: store.storagePaths))
+      pill(
+        field, .storagePath,
+        label: sharedLabel(.storagePath, label(document.storagePath, in: store.storagePaths)))
     case .field(.tags):
       DocumentTagsSection(
         tags: document.tags.map { store.tags[$0] },
-        action: { activeField = .tags }, transitionID: .tags, namespace: transitionNamespace
+        action: { activeField = .tags }, transitionID: .tags, namespace: transitionNamespace,
+        emptyText: varying.contains(.tags) ? .imports(.fieldVaries) : .app(.createDocumentNoTags)
       )
+      .padding(.leading, tagsInset)
       .accessibilityElement(children: .contain)
       .accessibilityLabel(Text(.app(.tags)))
     case .field(.customField(let id)):
