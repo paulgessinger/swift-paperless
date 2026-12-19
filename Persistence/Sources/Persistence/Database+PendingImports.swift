@@ -1,0 +1,228 @@
+import Foundation
+import GRDB
+
+public enum PendingImportError: Error, Equatable {
+  case notFound(UUID)
+}
+
+/// The import queue's rows. Async only, like every table but `server`.
+///
+/// The observations deliver this process's writes only. Rows another process
+/// wrote (the Share Extension's drafts, the app's uploads) appear on the next
+/// read.
+extension Database {
+  // MARK: - Reads
+
+  public func pendingImport(id: UUID) async throws -> PendingImport? {
+    try await wrappingAsync("pendingImport") {
+      try await writer.read { db in
+        try Self.fetchPendingImports(db, PendingImportRecord.filter(key: id)).first
+      }
+    }
+  }
+
+  /// Pending imports in the order they were created, optionally of one server
+  /// and in the given states only.
+  public func pendingImports(
+    serverID: UUID? = nil, states: Set<PendingImportRecord.State>? = nil
+  ) async throws -> [PendingImport] {
+    try await wrappingAsync("pendingImports") {
+      try await writer.read { db in
+        try Self.fetchPendingImports(db, Self.pendingImportRequest(serverID, states))
+      }
+    }
+  }
+
+  /// The queued import of a server that was saved first.
+  public func nextQueuedPendingImport(serverID: UUID) async throws -> PendingImport? {
+    try await wrappingAsync("nextQueuedPendingImport") {
+      try await writer.read { db in
+        try Self.fetchPendingImports(
+          db,
+          PendingImportRecord
+            .filter(Column("server_id") == serverID)
+            .filter(Column("state") == PendingImportRecord.State.queued.rawValue)
+            .order(Column("queued_at"), Column.rowID)
+            .limit(1)
+        ).first
+      }
+    }
+  }
+
+  /// How many imports per server hold files that exist only on this device
+  /// (``PendingImportRecord/State/unsent``): what removing the server deletes.
+  public func unsentPendingImportCounts() async throws -> [UUID: Int] {
+    try await wrappingAsync("unsentPendingImportCounts") {
+      try await writer.read(Self.fetchUnsentPendingImportCounts)
+    }
+  }
+
+  // MARK: - Writes
+
+  /// Deletes and inserts imports in one transaction: creating drafts, and
+  /// replacing some by others made of the same files. File rows of a deleted
+  /// import go with it.
+  public func replacePendingImports(
+    deleting: [UUID] = [], inserting: [PendingImport]
+  ) async throws {
+    try await wrappingAsync("replacePendingImports") {
+      try await writer.write { db in
+        _ = try PendingImportRecord.deleteAll(db, keys: deleting)
+        for pending in inserting {
+          try pending.record.insert(db)
+          for file in pending.files {
+            try file.insert(db)
+          }
+        }
+      }
+    }
+  }
+
+  /// Reads the rows, applies `body` to each and writes them back, in one
+  /// transaction. An error thrown by `body`, or a missing row
+  /// (``PendingImportError/notFound(_:)``), is rethrown as is and leaves every
+  /// row unchanged.
+  ///
+  /// The read and the write share a transaction, so a state check in `body`
+  /// holds against other writers, another process included.
+  @discardableResult
+  public func updatePendingImports(
+    ids: [UUID], _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
+  ) async throws -> [PendingImportRecord] {
+    try await wrappingAsync("updatePendingImports") {
+      try await writer.write { db -> Result<[PendingImportRecord], any Error> in
+        var updated: [PendingImportRecord] = []
+        var failure: (any Error)?
+        try db.inSavepoint {
+          for id in ids {
+            guard var record = try PendingImportRecord.fetchOne(db, key: id) else {
+              failure = PendingImportError.notFound(id)
+              return .rollback
+            }
+            do {
+              try body(&record)
+            } catch {
+              failure = error
+              return .rollback
+            }
+            try record.update(db)
+            updated.append(record)
+          }
+          return .commit
+        }
+        return failure.map { .failure($0) } ?? .success(updated)
+      }
+    }.get()
+  }
+
+  /// ``updatePendingImports(ids:_:)`` for one row.
+  @discardableResult
+  public func updatePendingImport(
+    id: UUID, _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
+  ) async throws -> PendingImportRecord {
+    try await updatePendingImports(ids: [id], body)[0]
+  }
+
+  /// Replaces an import's file rows, for a reorder or a removed page.
+  public func setPendingImportFiles(
+    _ files: [PendingImportFileRecord], importID: UUID
+  ) async throws {
+    try await wrappingAsync("setPendingImportFiles") {
+      try await writer.write { db in
+        _ =
+          try PendingImportFileRecord
+          .filter(Column("import_id") == importID)
+          .deleteAll(db)
+        for file in files {
+          try file.insert(db)
+        }
+      }
+    }
+  }
+
+  /// Deletes the imports and, by cascade, their file rows.
+  /// - Returns: the ids that existed.
+  @discardableResult
+  public func deletePendingImports(ids: [UUID]) async throws -> [UUID] {
+    try await wrappingAsync("deletePendingImports") {
+      try await writer.write { db in
+        let existing = try UUID.fetchAll(
+          db, PendingImportRecord.filter(keys: ids).select(Column("id")))
+        _ = try PendingImportRecord.deleteAll(db, keys: existing)
+        return existing
+      }
+    }
+  }
+
+  /// Deletes the consumed imports that finished before `date`.
+  /// - Returns: the deleted ids.
+  @discardableResult
+  public func deleteConsumedPendingImports(finishedBefore date: Date) async throws -> [UUID] {
+    try await wrappingAsync("deleteConsumedPendingImports") {
+      try await writer.write { db in
+        let request =
+          PendingImportRecord
+          .filter(Column("state") == PendingImportRecord.State.consumed.rawValue)
+          .filter(Column("finished_at") < date.timeIntervalSinceReferenceDate)
+        let ids = try UUID.fetchAll(db, request.select(Column("id")))
+        _ = try request.deleteAll(db)
+        return ids
+      }
+    }
+  }
+
+  // MARK: - Observation
+
+  /// Live list of every pending import with its files, in creation order.
+  public func observePendingImports() -> AsyncThrowingStream<[PendingImport], Error> {
+    stream(
+      ValueObservation
+        .tracking { db in try Self.fetchPendingImports(db, Self.pendingImportRequest(nil, nil)) }
+        .removeDuplicates())
+  }
+
+  /// Live ``unsentPendingImportCounts()``.
+  public func observeUnsentPendingImportCounts() -> AsyncThrowingStream<[UUID: Int], Error> {
+    stream(ValueObservation.tracking(Self.fetchUnsentPendingImportCounts).removeDuplicates())
+  }
+
+  // MARK: - Query bodies
+
+  private static func pendingImportRequest(
+    _ serverID: UUID?, _ states: Set<PendingImportRecord.State>?
+  ) -> QueryInterfaceRequest<PendingImportRecord> {
+    var request = PendingImportRecord.order(
+      Column("created_at"), Column("batch_position"), Column.rowID)
+    if let serverID {
+      request = request.filter(Column("server_id") == serverID)
+    }
+    if let states {
+      request = request.filter(states.map(\.rawValue).contains(Column("state")))
+    }
+    return request
+  }
+
+  private static func fetchPendingImports(
+    _ db: GRDB.Database, _ request: QueryInterfaceRequest<PendingImportRecord>
+  ) throws -> [PendingImport] {
+    let records = try request.fetchAll(db)
+    let files =
+      try PendingImportFileRecord
+      .filter(records.map(\.id).contains(Column("import_id")))
+      .order(Column("position"))
+      .fetchAll(db)
+    let byImport = Dictionary(grouping: files, by: \.importId)
+    return records.map { PendingImport(record: $0, files: byImport[$0.id] ?? []) }
+  }
+
+  private static func fetchUnsentPendingImportCounts(_ db: GRDB.Database) throws -> [UUID: Int] {
+    let rows = try Row.fetchAll(
+      db,
+      PendingImportRecord
+        .filter(PendingImportRecord.State.unsent.map(\.rawValue).contains(Column("state")))
+        .select(Column("server_id"), count(Column("id")).forKey("count"))
+        .group(Column("server_id")))
+    return Dictionary(
+      uniqueKeysWithValues: rows.map { ($0["server_id"] as UUID, $0["count"] as Int) })
+  }
+}
