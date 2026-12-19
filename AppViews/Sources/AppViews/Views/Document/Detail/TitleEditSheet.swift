@@ -1,18 +1,25 @@
 //
 //  TitleEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 01.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct TitleEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+// Paperless-ngx rejects titles longer than this; clamp at the source so
+// the user gets immediate feedback rather than a save-time error.
+private let titleCharacterLimit = 128
+
+public struct TitleEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
+
+  public init(viewModel: Editor) {
+    self.viewModel = viewModel
+  }
 
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
@@ -21,10 +28,6 @@ struct TitleEditSheet: View {
   @State private var title = ""
   @State private var saving = false
   @FocusState private var focused: Bool
-
-  // Paperless-ngx rejects titles longer than this; clamp at the source so
-  // the user gets immediate feedback rather than a save-time error.
-  private static let titleCharacterLimit = 128
 
   private func save() {
     Task {
@@ -44,7 +47,7 @@ struct TitleEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     NavigationStack {
       ScrollView(.vertical) {
         CustomSection {
@@ -62,8 +65,8 @@ struct TitleEditSheet: View {
                 .onChange(of: title) { _, newValue in
                   // Server-side limit; truncate inline so the user sees the
                   // cap rather than getting an error on save.
-                  if newValue.count > Self.titleCharacterLimit {
-                    title = String(newValue.prefix(Self.titleCharacterLimit))
+                  if newValue.count > titleCharacterLimit {
+                    title = String(newValue.prefix(titleCharacterLimit))
                   }
                 }
 
@@ -81,10 +84,10 @@ struct TitleEditSheet: View {
                 .disabled(saving)
               }
 
-              Text("\(title.count) / \(Self.titleCharacterLimit)")
+              Text("\(title.count) / \(titleCharacterLimit)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(
-                  title.count >= Self.titleCharacterLimit ? .secondary : .tertiary
+                  title.count >= titleCharacterLimit ? .secondary : .tertiary
                 )
             }
           }

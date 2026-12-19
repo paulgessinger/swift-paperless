@@ -1,18 +1,17 @@
 //
 //  AsnEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 06.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct AsnEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct AsnEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
 
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
@@ -22,7 +21,7 @@ struct AsnEditSheet: View {
   @State private var saving = false
   @State private var nextAsn: UInt?
 
-  init(viewModel: DocumentDetailModel) {
+  public init(viewModel: Editor) {
     self.viewModel = viewModel
     _asnText = State(initialValue: viewModel.document.asn.map { String($0) } ?? "")
   }
@@ -62,7 +61,7 @@ struct AsnEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     NavigationStack {
       ScrollView(.vertical) {
         CustomSection {

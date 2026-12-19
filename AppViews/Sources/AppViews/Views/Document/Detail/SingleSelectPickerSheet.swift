@@ -1,27 +1,28 @@
 //
 //  SingleSelectPickerSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 01.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
 private let singleSelectPickerDisplayLimit = 200
 
-struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, CreateView: View>: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct SingleSelectPickerSheet<
+  Editor: DocumentFieldEditor, Item: Model & Named & Hashable & Sendable, CreateView: View
+>: View {
+  @Bindable var viewModel: Editor
 
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.dismiss) private var dismiss
 
   let storeKeyPath: KeyPath<DocumentStore, [UInt: Item]>
-  let keyPath: WritableKeyPath<Document, UInt?>
+  let keyPath: WritableKeyPath<Editor.Subject, UInt?>
   let navigationTitle: LocalizedStringResource
   let listSectionTitle: LocalizedStringResource
   let notAssignedLabel: LocalizedStringResource
@@ -37,10 +38,10 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
   @State private var showCreate = false
   @State private var sortedItems: [Item] = []
 
-  init(
-    viewModel: DocumentDetailModel,
+  public init(
+    viewModel: Editor,
     storeKeyPath: KeyPath<DocumentStore, [UInt: Item]>,
-    keyPath: WritableKeyPath<Document, UInt?>,
+    keyPath: WritableKeyPath<Editor.Subject, UInt?>,
     navigationTitle: LocalizedStringResource,
     listSectionTitle: LocalizedStringResource,
     notAssignedLabel: LocalizedStringResource,
@@ -244,7 +245,7 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
     )
   }
 
-  var body: some View {
+  public var body: some View {
     let matching = computeMatching()
     return NavigationStack {
       ScrollView(.vertical) {
