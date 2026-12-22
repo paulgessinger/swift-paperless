@@ -28,7 +28,11 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   public var document: ProtoDocument
   /// `document` as it is stored on the drafts: what edits are compared with.
   @ObservationIgnored private var stored: ProtoDocument
-  public var titles: [UUID: String]
+  /// The titles edited here and not stored yet. A title that was not edited is
+  /// not written, since the draft's own form may have changed it.
+  private var editedTitles: [UUID: String] = [:]
+  /// What the photos were before they were combined here.
+  @ObservationIgnored private var combination: ImportCombination?
   public let suggestions = Suggestions()
 
   public var allowsRemovingCreated: Bool { true }
@@ -44,7 +48,14 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     self.drafts = drafts
     stored = Self.commonDocument(of: drafts)
     document = stored
-    titles = Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0.record.metadata.title) })
+  }
+
+  public func title(of draft: PendingImport) -> String {
+    editedTitles[draft.id] ?? draft.record.metadata.title
+  }
+
+  public func setTitle(_ title: String, of draft: PendingImport) {
+    editedTitles[draft.id] = title
   }
 
   private static func commonDocument(of drafts: [PendingImport]) -> ProtoDocument {
@@ -116,7 +127,8 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
         previous: previous)
     }
     try await imports.applyShared(
-      changesFrom: metadata(stored), to: metadata(document), titles: titles, drafts: ids)
+      changesFrom: metadata(stored), to: metadata(document), titles: editedTitles,
+      drafts: ids)
     try await reload()
   }
 
@@ -137,7 +149,9 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     self.drafts = drafts
     stored = Self.commonDocument(of: drafts)
     document = stored
-    titles = Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0.record.metadata.title) })
+    editedTitles = editedTitles.filter { id, title in
+      drafts.contains { $0.id == id && $0.record.metadata.title != title }
+    }
   }
 
   /// Makes one document of all the photos, or one of each.
@@ -145,8 +159,15 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     guard combined != isCombined, let first = drafts.first else { return }
     let firstRow = rowID(of: first.id)
     try await persist()
-    let replacements =
-      combined ? [try await imports.combine(ids)] : try await imports.split(first.id)
+    let replacements: [PendingImport]
+    if combined {
+      let pdf = try await imports.combine(ids)
+      combination = ImportCombination(of: drafts, as: pdf)
+      replacements = [pdf]
+    } else {
+      replacements = try await imports.split(first.id, restoring: combination)
+      combination = nil
+    }
     rowIDs = [replacements[0].id: firstRow]
     adopt(replacements)
   }

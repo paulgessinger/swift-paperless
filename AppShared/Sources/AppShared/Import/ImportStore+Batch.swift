@@ -36,6 +36,32 @@ public enum ImportGrouping {
   }
 }
 
+/// What drafts were before they were combined, for taking them apart again.
+public struct ImportCombination: Sendable {
+  /// Each file's draft, in the order of the combined draft's files.
+  let parts: [PendingImportMetadata]
+  /// The combined draft's metadata at the start.
+  let combined: PendingImportMetadata
+
+  /// `nil` if a draft had several files, which no longer has a part each.
+  public init?(of drafts: [PendingImport], as combined: PendingImport) {
+    guard drafts.allSatisfy({ $0.files.count == 1 }) else { return nil }
+    parts = drafts.map(\.record.metadata)
+    self.combined = combined.record.metadata
+  }
+
+  /// The metadata of the file at `index`: its draft's own, with what was
+  /// changed while combined, whose metadata is now `metadata`.
+  func part(_ index: Int, after metadata: PendingImportMetadata) -> PendingImportMetadata {
+    var part = parts[index]
+    let asn = part.asn
+    part.apply(changesFrom: combined, to: metadata)
+    // An archive serial number belongs to one document.
+    if index > 0 { part.asn = asn }
+    return part
+  }
+}
+
 /// Operations over several drafts at once.
 extension ImportStore {
   /// Makes the changes from `old` to `new` on each draft, see
@@ -114,23 +140,30 @@ extension ImportStore {
   }
 
   /// Replaces a draft of several files by one draft per file, each titled
-  /// after its file and otherwise with the same metadata.
-  public func split(_ id: UUID) async throws -> [PendingImport] {
+  /// after its file and otherwise with the same metadata, or with what the
+  /// drafts had before they were combined if `combination` tells.
+  public func split(
+    _ id: UUID, restoring combination: ImportCombination? = nil
+  ) async throws -> [PendingImport] {
     let draft = try await imports([id])[0]
     guard draft.files.count > 1 else { throw ImportBatchError.nothingToDo }
     // Without a batch of its own the parts become one.
     let batchID = draft.record.batchId ?? UUID()
     var parts: [PendingImport] = []
     do {
-      for file in draft.files {
+      for (index, file) in draft.files.enumerated() {
         var record = PendingImportRecord(
           serverId: draft.record.serverId, origin: draft.record.origin,
           sourceApp: draft.record.sourceApp, batchId: batchID,
           batchPosition: draft.record.batchPosition, metadata: draft.record.metadata,
           createdAt: draft.record.createdAt)
-        record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
-        // An archive serial number belongs to one document.
-        if !parts.isEmpty { record.metadata.asn = nil }
+        if let combination, combination.parts.count == draft.files.count {
+          record.metadata = combination.part(index, after: draft.record.metadata)
+        } else {
+          record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
+          // An archive serial number belongs to one document.
+          if index > 0 { record.metadata.asn = nil }
+        }
         parts.append(
           PendingImport(record: record, files: try files.adopt([file], importID: record.id)))
       }
