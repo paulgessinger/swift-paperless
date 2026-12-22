@@ -3,6 +3,8 @@ import GRDB
 
 public enum PendingImportError: Error, Equatable {
   case notFound(UUID)
+  /// The import is not in the state the write requires.
+  case unexpectedState(UUID, PendingImportRecord.State)
 }
 
 /// The import queue's rows. Async only, like every table but `server`.
@@ -62,11 +64,25 @@ extension Database {
   /// Deletes and inserts imports in one transaction: creating drafts, and
   /// replacing some by others made of the same files. File rows of a deleted
   /// import go with it.
+  ///
+  /// With `requiring`, every import to delete must exist and be in that
+  /// state; otherwise ``PendingImportError`` is thrown and nothing changes.
   public func replacePendingImports(
-    deleting: [UUID] = [], inserting: [PendingImport]
+    deleting: [UUID] = [], inserting: [PendingImport],
+    requiring state: PendingImportRecord.State? = nil
   ) async throws {
     try await wrappingAsync("replacePendingImports") {
-      try await writer.write { db in
+      try await writer.write { db -> Result<Void, any Error> in
+        if let state {
+          for id in deleting {
+            guard let record = try PendingImportRecord.fetchOne(db, key: id) else {
+              return .failure(PendingImportError.notFound(id))
+            }
+            guard record.state == state else {
+              return .failure(PendingImportError.unexpectedState(id, record.state))
+            }
+          }
+        }
         _ = try PendingImportRecord.deleteAll(db, keys: deleting)
         for pending in inserting {
           try pending.record.insert(db)
@@ -74,8 +90,9 @@ extension Database {
             try file.insert(db)
           }
         }
+        return .success(())
       }
-    }
+    }.get()
   }
 
   /// Reads the rows, applies `body` to each and writes them back, in one
@@ -140,14 +157,20 @@ extension Database {
     }
   }
 
-  /// Deletes the imports and, by cascade, their file rows.
-  /// - Returns: the ids that existed.
+  /// Deletes the imports and, by cascade, their file rows. With `states`,
+  /// only those in one of them.
+  /// - Returns: the deleted ids.
   @discardableResult
-  public func deletePendingImports(ids: [UUID]) async throws -> [UUID] {
+  public func deletePendingImports(
+    ids: [UUID], inStates states: Set<PendingImportRecord.State>? = nil
+  ) async throws -> [UUID] {
     try await wrappingAsync("deletePendingImports") {
       try await writer.write { db in
-        let existing = try UUID.fetchAll(
-          db, PendingImportRecord.filter(keys: ids).select(Column("id")))
+        var request = PendingImportRecord.filter(keys: ids)
+        if let states {
+          request = request.filter(states.map(\.rawValue).contains(Column("state")))
+        }
+        let existing = try UUID.fetchAll(db, request.select(Column("id")))
         _ = try PendingImportRecord.deleteAll(db, keys: existing)
         return existing
       }
@@ -167,6 +190,19 @@ extension Database {
         let ids = try UUID.fetchAll(db, request.select(Column("id")))
         _ = try request.deleteAll(db)
         return ids
+      }
+    }
+  }
+
+  /// Stamps the consumed imports the user has not seen yet as seen.
+  public func markConsumedPendingImportsSeen(at date: Date) async throws {
+    try await wrappingAsync("markConsumedPendingImportsSeen") {
+      try await writer.write { db in
+        _ =
+          try PendingImportRecord
+          .filter(Column("state") == PendingImportRecord.State.consumed.rawValue)
+          .filter(Column("seen_at") == nil)
+          .updateAll(db, Column("seen_at").set(to: date.timeIntervalSinceReferenceDate))
       }
     }
   }
