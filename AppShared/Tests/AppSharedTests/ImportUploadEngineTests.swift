@@ -16,34 +16,41 @@ struct EngineHarness {
   let transport = StubImportTransport()
   let otherTransport = StubImportTransport()
   let online = OSAllocatedUnfairLock(initialState: true)
+  let transfers: StubImportTransfers?
   let engine: ImportUploadEngine
 
   var store: ImportStore { imports.store }
   var server: UUID { imports.server }
 
-  init() throws {
+  /// - Parameter background: whether uploads go through ``transfers``.
+  init(background: Bool = false) throws {
     let clock = clock
+    transfers = background ? StubImportTransfers() : nil
+    transport.state.withLock { $0.makesRequests = background }
     imports = try ImportHarness(now: { clock.now })
     engine = Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
-      otherTransport: otherTransport)
+      otherTransport: otherTransport, transfers: transfers)
   }
 
   /// Another engine over the same rows, as a second process would run one.
-  func secondEngine() -> ImportUploadEngine {
+  func secondEngine(recoversInterrupted: Bool = true) -> ImportUploadEngine {
     Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
-      otherTransport: otherTransport)
+      otherTransport: otherTransport, transfers: transfers,
+      recoversInterrupted: recoversInterrupted)
   }
 
   private static func makeEngine(
     imports: ImportHarness, clock: TestClock, online: OSAllocatedUnfairLock<Bool>,
-    transport: StubImportTransport, otherTransport: StubImportTransport
+    transport: StubImportTransport, otherTransport: StubImportTransport,
+    transfers: StubImportTransfers?, recoversInterrupted: Bool = true
   ) -> ImportUploadEngine {
     let server = imports.server
     return ImportUploadEngine(
       store: imports.store,
       transport: { $0 == server ? transport : otherTransport },
+      transfers: transfers, recoversInterrupted: recoversInterrupted,
       isOnline: { online.withLock { $0 } },
       now: { clock.now })
   }
@@ -362,25 +369,35 @@ struct ImportUploadEngineTests {
     #expect(try await harness.record(pending.id).state == .accepted)
   }
 
-  @Test("After a relaunch, an interrupted upload the server does not have is not resent")
-  func recoveryDoesNotResend() async throws {
+  @Test("After a relaunch, an interrupted upload the server does not have is sent again")
+  func recoveryResends() async throws {
     let harness = try EngineHarness()
     let pending = try await harness.interrupted()
 
     await harness.run()
-    await harness.run()
 
-    let record = try await harness.record(pending.id)
-    #expect(record.state == .failed)
-    #expect(record.errorKind == .unknownOutcome)
-    #expect(record.serverReached == true)
-    #expect(harness.transport.uploads.isEmpty)
+    #expect(try await harness.record(pending.id).state == .accepted)
+    #expect(harness.transport.uploads.map(\.filename) == ["a.pdf"])
+    #expect(harness.transport.state.withLock { $0.lookups } > 0)
+  }
+
+  @Test("The Share Extension leaves interrupted uploads to the app")
+  func extensionDoesNotRecover() async throws {
+    let harness = try EngineHarness()
+    let pending = try await harness.interrupted()
+    let engine = harness.secondEngine(recoversInterrupted: false)
+
+    await engine.kick()
+    await engine.waitUntilIdle()
+
+    #expect(try await harness.record(pending.id).state == .uploading)
+    #expect(harness.transport.state.withLock { $0.lookups } == 0)
   }
 
   @Test("An upload another process is still sending is left alone")
   func recoverySkipsLiveUploads() async throws {
     let harness = try EngineHarness()
-    let pending = try await harness.interrupted(age: 30)
+    let pending = try await harness.interrupted(age: 10)
 
     await harness.run()
 
@@ -399,7 +416,7 @@ struct ImportUploadEngineTests {
 
     harness.transport.state.withLock { $0.lookupError = nil }
     await harness.run()
-    #expect(try await harness.record(pending.id).state == .failed)
+    #expect(try await harness.record(pending.id).state == .accepted)
   }
 
   @Test("Several images go up as one PDF named after the title")

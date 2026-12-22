@@ -71,9 +71,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    // Before anything asks for the stack: this process owns the library's
-    // background download session.
-    AppStackHolder.buildsFileDownloader = true
+    // Before anything asks for the stack: this process owns the background
+    // sessions of the library's downloads and of uploads.
+    AppStackHolder.ownsBackgroundSessions = true
     let suspension = AppStackHolder.suspension
     suspension.attach(
       isInBackground: application.applicationState == .background,
@@ -118,10 +118,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     return .portrait
   }
 
-  /// iOS relaunched or woke the app for the library download session's
-  /// events. Building the stack recreates the session under its identifier,
-  /// which delivers the finished tasks to the downloader; it calls the handler
-  /// once it has filed them and refilled its window. Without a stack (the
+  /// iOS relaunched or woke the app for a background session's events. Building
+  /// the stack recreates the session under its identifier, which delivers the
+  /// finished tasks. The handler is called once they are dealt with and what
+  /// comes next is handed to the session: by the downloader for the library's
+  /// files, by the import queue for uploads. Without a stack (the
   /// database would not open) the handler is called now, and the session
   /// delivers the events again when it is next created.
   func application(
@@ -129,16 +130,26 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     handleEventsForBackgroundURLSession identifier: String,
     completionHandler: @escaping () -> Void
   ) {
-    guard identifier == LibraryFileDownloader.sessionIdentifier else {
-      completionHandler()
-      return
-    }
     MainActor.assumeIsolated {
-      guard let downloader = (try? AppStackHolder.shared())?.fileDownloader else {
-        completionHandler()
+      let stack = try? AppStackHolder.shared()
+      switch identifier {
+      case LibraryFileDownloader.sessionIdentifier:
+        guard let downloader = stack?.fileDownloader else { break }
+        downloader.backgroundEventsCompletion = completionHandler
         return
+      case ImportUploadSession.sessionIdentifier:
+        guard let queue = stack?.importQueue, let session = stack?.importUploadSession else {
+          break
+        }
+        Task {
+          await queue.handleBackgroundEvents(of: session)
+          completionHandler()
+        }
+        return
+      default:
+        break
       }
-      downloader.backgroundEventsCompletion = completionHandler
+      completionHandler()
     }
   }
 

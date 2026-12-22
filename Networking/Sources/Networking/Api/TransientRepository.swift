@@ -274,6 +274,10 @@ extension TransientRepository: Repository {
     return nil
   }
 
+  public func uploadRequest(
+    document _: ProtoDocument, file _: URL, filename _: String, body _: URL
+  ) async throws -> URLRequest? { nil }
+
   public func documentID(checksum _: String) async throws -> UInt? { nil }
 
   public func create(document: ProtoDocument, file _: URL, filename _: String) async throws {
