@@ -204,7 +204,7 @@ struct ImportActivityTests {
     await harness.run()
     harness.clock.advance(ImportTaskReconciler.unconfirmedAfter - 0.2)
     let model = ImportActivityModel(store: harness.store, now: { harness.clock.now })
-    await model.refresh()
+    try await model.refresh()
     #expect(model.snapshot[.processing].map(\.id) == [id])
 
     harness.clock.advance(1)
@@ -221,7 +221,7 @@ struct ImportActivityTests {
     _ = try await harness.drafts("a.pdf")
     #expect(model.snapshot[.drafts].isEmpty)
 
-    await model.refresh()
+    try await model.refresh()
 
     #expect(model.snapshot[.drafts].count == 1)
   }

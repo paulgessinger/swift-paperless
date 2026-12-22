@@ -72,7 +72,7 @@ struct ImportQueueLifecycle: ViewModifier {
         guard phase == .active else { return }
         Task {
           // The Share Extension's rows are not in this process's observation.
-          await stack.importActivity?.refresh()
+          try? await stack.importActivity?.refresh()
           await stack.importQueue?.resume()
         }
       }

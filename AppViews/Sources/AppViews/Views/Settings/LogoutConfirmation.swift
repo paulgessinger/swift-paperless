@@ -29,6 +29,7 @@ private struct LogoutConfirmation: ViewModifier {
 
   @Environment(ConnectionManager.self) private var connectionManager
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
+  @EnvironmentObject private var errorController: ErrorController
 
   @State private var isPresented = false
 
@@ -51,10 +52,15 @@ private struct LogoutConfirmation: ViewModifier {
       .onChange(of: isRequested) { _, requested in
         guard requested else { return }
         Task {
-          // What the Share Extension saved is not observed.
-          await activity?.refresh()
-          isPresented = true
-          isRequested = false
+          defer { isRequested = false }
+          do {
+            // What the Share Extension saved is not observed.
+            try await activity?.refresh()
+            isPresented = true
+          } catch {
+            // Without the count the question could leave out what is deleted.
+            errorController.push(error: error)
+          }
         }
       }
       .confirmationDialog(title, isPresented: $isPresented, titleVisibility: .visible) {

@@ -115,7 +115,7 @@ public final class ShareImportModel {
     waiting = Task {
       await queue.waitForUploads()
       // The engine's last state change may not have reached the observation.
-      await activity.refresh()
+      try? await activity.refresh()
       guard !Task.isCancelled else { return }
       isUploading = false
       guard summary.isComplete, case .status = phase else { return }
