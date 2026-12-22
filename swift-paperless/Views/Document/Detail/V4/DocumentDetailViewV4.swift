@@ -122,6 +122,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
   @Environment(\.dismiss) private var dismiss
   @Environment(ConnectionManager.self) private var connectionManager
+  /// The session of the sheet this view is shown in, if it is in one.
+  @Environment(DocumentEditSession.self) private var sheetEditSession: DocumentEditSession?
 
   /// A document opened from this one where there is no navigation path.
   @State private var pushedDocument: Document?
@@ -719,25 +721,69 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  /// Fills the width the metadata buttons leave free, at their height. Shows a
+  /// spinner in place of its label while saving.
+  private func saveButton(_ session: DocumentEditSession) -> some View {
+    Button {
+      Task { await session.save(in: store, reportingTo: errorController) }
+    } label: {
+      Label(localized: .app(.save), systemImage: "checkmark")
+        .font(.headline)
+        .lineLimit(1)
+        .foregroundStyle(.white)
+        .opacity(session.isSaving ? 0 : 1)
+        .overlay {
+          if session.isSaving {
+            ProgressView()
+              .tint(.white)
+              .transition(.opacity)
+          }
+        }
+        .animation(.easeOut(duration: 0.15), value: session.isSaving)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.capsule)
+        .backport.glassEffect(
+          .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
+    }
+    .buttonStyle(.plain)
+    .allowsHitTesting(!session.isSaving)
+  }
+
   @ViewBuilder
   private var metadataBar: some View {
-    GlassEffectContainerCompat {
-      HStack {
-        metadataActionButtons
+    let showsSave = sheetEditSession.map { $0.hasUnsavedChanges || $0.isSaving } ?? false
+    HStack {
+      if let sheetEditSession, showsSave {
+        saveButton(sheetEditSession)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      .apply {
-        if #unavailable(iOS 26.0) {
-          $0.background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-              .fill(.thinMaterial)
+
+      GlassEffectContainerCompat {
+        HStack {
+          metadataActionButtons
+        }
+        .apply {
+          if #unavailable(iOS 26.0) {
+            $0.background {
+              RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.thinMaterial)
+            }
+          } else {
+            $0
           }
-        } else {
-          $0
         }
       }
+      .fixedSize(horizontal: true, vertical: false)
     }
+    // The save button takes the height of the buttons beside it.
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .trailing)
     .padding()
+    // Shoots up with a slight overshoot, and drops away without one.
+    .animation(
+      showsSave ? .spring(duration: 0.25, bounce: 0.2) : .spring(duration: 0.16, bounce: 0),
+      value: showsSave)
   }
 
   @ViewBuilder
@@ -1170,6 +1216,10 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
     .fullScreenCover(isPresented: $showPreview) {
       previewContent
+    }
+
+    .onAppear {
+      if let sheetEditSession { viewModel.join(sheetEditSession) }
     }
 
     .task {
