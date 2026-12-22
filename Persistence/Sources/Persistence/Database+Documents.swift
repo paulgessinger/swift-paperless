@@ -671,8 +671,9 @@ extension Database {
       basis: nil, stamp: .completed)
   }
 
-  /// When this query's order was last filled to completion, or `nil` if it never
-  /// was (or was truncated since by a page-1 replace).
+  /// When this query's order was last completed (by a fill or a kept saved
+  /// view's sync), or `nil` if it never was (or was truncated since by a
+  /// page-1 replace).
   public func queryFillCompletedAt(queryKey: QueryKey, serverID: UUID) async throws -> Date? {
     try await wrappingAsync("queryFillCompletedAt") {
       try await writer.read { try Self.fetchFilledAt($0, queryKey: queryKey, serverID: serverID) }
@@ -845,15 +846,18 @@ extension Database {
 
   /// What a `query_meta` write does to the `filled_at` stamp.
   ///
-  /// The stamp means *"the fill that owns this key paged it to the end"*, so a
-  /// fill interrupted on page 2 doesn't read as complete.
+  /// The stamp means *"the cached order holds this query's full membership"*
+  /// (either a fill paged it to the end, or a kept saved view's sync wrote the
+  /// full order after fetching its rows), so an interrupted fill doesn't read
+  /// as complete.
   enum FillStamp {
     /// Page 1 of a fill has just deleted the key's whole order, so it is
     /// known-incomplete until the fill says otherwise.
     case cleared
     /// A later page, or a membership rewrite — leave whatever is recorded.
     case unchanged
-    /// The fill's paging loop reached the end of the query.
+    /// The fill paged to the end, or a kept view's sync wrote the full order
+    /// after fetching its rows.
     case completed
   }
 

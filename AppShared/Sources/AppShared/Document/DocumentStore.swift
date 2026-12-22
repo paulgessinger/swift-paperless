@@ -136,6 +136,13 @@ public final class DocumentStore: Sendable {
     return OfflineStatus(database: backend.database, serverID: backend.serverID)
   }
 
+  /// Live per-view download progress and sync errors for the *Kept offline*
+  /// list, without starting the full ``OfflineStatus`` observations.
+  public func makeKeptOfflineViewProgress() -> KeptOfflineViewProgress? {
+    guard let backend = session?.backend else { return nil }
+    return KeptOfflineViewProgress(database: backend.database, serverID: backend.serverID)
+  }
+
   /// The active server's upload defaults; `nil` without a server, or if they
   /// can't be read.
   public func loadUploadDefaults() async -> UploadDefaults? {
@@ -219,12 +226,31 @@ public final class DocumentStore: Sendable {
     keptOfflineViewIDs.contains(savedViewID)
   }
 
-  /// The kept saved views that keep `documentID` on the device, sorted by name.
+  /// The active server's saved views kept offline, sorted by localized name
+  /// with id breaking ties.
+  public var keptOfflineSavedViews: [(id: UInt, savedView: SavedView?)] {
+    keptOfflineViewIDs
+      .map { (id: $0, savedView: savedViews[$0]) }
+      .sorted { lhs, rhs in
+        let leftName = lhs.savedView?.name ?? ""
+        let rightName = rhs.savedView?.name ?? ""
+        let order = leftName.localizedStandardCompare(rightName)
+        if order != .orderedSame { return order == .orderedAscending }
+        return lhs.id < rhs.id
+      }
+  }
+
+  /// The kept saved views that keep `documentID` on the device, sorted by
+  /// localized name with id breaking ties.
   public func keptOfflineViews(for documentID: UInt) -> [SavedView] {
     guard let ids = projection?.keptOfflineViewsByDocument[documentID], !ids.isEmpty else {
       return []
     }
-    return ids.compactMap { savedViews[$0] }.sorted { $0.name < $1.name }
+    return ids.compactMap { savedViews[$0] }.sorted { lhs, rhs in
+      let order = lhs.name.localizedStandardCompare(rhs.name)
+      if order != .orderedSame { return order == .orderedAscending }
+      return lhs.id < rhs.id
+    }
   }
 
   /// Whether a document is kept through any kept saved view (including one
@@ -236,12 +262,35 @@ public final class DocumentStore: Sendable {
   /// Human-readable note naming the kept saved view(s) keeping `documentID`,
   /// or `nil` if no kept saved view includes it.
   public func keptOfflineBySavedViewsDescription(for documentID: UInt) -> String? {
-    guard isKeptOfflineBySavedView(documentID) else { return nil }
-    let names = keptOfflineViews(for: documentID).map(\.name)
-    if names.isEmpty {
+    guard let ids = projection?.keptOfflineViewsByDocument[documentID], !ids.isEmpty else {
+      return nil
+    }
+    let resolved: [(id: UInt, name: String?)] =
+      ids
+      .map { (id: $0, name: savedViews[$0]?.name) }
+      .sorted { lhs, rhs in
+        switch (lhs.name, rhs.name) {
+        case (let l?, let r?):
+          let order = l.localizedStandardCompare(r)
+          if order != .orderedSame { return order == .orderedAscending }
+          return lhs.id < rhs.id
+        case (.some, nil): return true
+        case (nil, .some): return false
+        case (nil, nil): return lhs.id < rhs.id
+        }
+      }
+    if resolved.count == 1 {
+      if let name = resolved[0].name {
+        return String(localized: .app(.keptOfflineBySavedView(name)))
+      }
       return String(localized: .app(.keptOfflineByUnknownSavedView))
     }
-    return String(localized: .app(.keptOfflineBySavedView(names.formatted(.list(type: .and)))))
+    let fallback = String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
+    let formattedNames =
+      resolved
+      .map { $0.name ?? fallback }
+      .formatted(.list(type: .and))
+    return String(localized: .app(.keptOfflineBySavedViews(formattedNames)))
   }
 
   /// Whether a document stays on the device, kept on its own or by a kept

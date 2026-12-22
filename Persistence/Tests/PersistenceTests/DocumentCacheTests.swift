@@ -391,6 +391,25 @@ struct DocumentCacheTests {
     #expect(try await database.queryFillCompletedAt(queryKey: key, serverID: server) != nil)
   }
 
+  @Test("replaceQueryOrder with markComplete still marks the order stale when deletion log evicted")
+  func replaceQueryOrderMarkCompleteWithEvictedDeletionLog() async throws {
+    let server = UUID()
+    let database = try database(server)
+    let key = QueryKey(sentinel: "kept-view")
+    try await database.upsertDocuments([doc(1, "A"), doc(2, "B")], serverID: server)
+
+    let basis = try await database.queryWriteBasis(queryKey: key, serverID: server)
+    let flood = (UInt(1000)...UInt(1000 + DocumentDeletionLog.defaultCapacity))
+    try await database.deleteDocuments(serverID: server, removedIDs: Array(flood))
+
+    try await database.replaceQueryOrder(
+      queryKey: key, serverID: server, orderedIDs: [1, 2], basis: basis, markComplete: true)
+
+    let status = try await database.queryStatus(queryKey: key, serverID: server)
+    #expect(status.isComplete)
+    #expect(status.orderStale)
+  }
+
   // MARK: - Order staleness
 
   @Test("markQueriesOrderStale flips the flag only for queries containing the doc")

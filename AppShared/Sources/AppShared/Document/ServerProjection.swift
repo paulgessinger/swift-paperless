@@ -67,9 +67,6 @@ public final class ServerProjection {
   /// the document menus.
   public private(set) var keptOfflineViewsByDocument: [UInt: Set<UInt>] = [:]
 
-  /// The documents a kept saved view keeps, for the list's badge.
-  public var keptOfflineViewMemberIDs: Set<UInt> { Set(keptOfflineViewsByDocument.keys) }
-
   /// The documents whose current archive is on the device, for the list's
   /// badge.
   public private(set) var downloadedDocumentIDs: Set<UInt> = []

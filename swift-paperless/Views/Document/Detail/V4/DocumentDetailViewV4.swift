@@ -1005,6 +1005,19 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  private func toggleKeptOffline() {
+    let documentID = viewModel.document.id
+    let kept = store.isKeptOffline(documentID)
+    Task {
+      do {
+        try await store.setKeptOffline(documentID, !kept)
+      } catch {
+        Logger.shared.error("Keeping a document offline failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
   var body: some View {
     Group {
       if usesInspectorLayout {
@@ -1025,39 +1038,18 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         if let keptByView {
           Menu {
             Text(keptByView)
-            Button {
-              Task {
-                do {
-                  try await store.setKeptOffline(viewModel.document.id, !kept)
-                } catch {
-                  Logger.shared.error("Keeping a document offline failed: \(error)")
-                  errorController.push(error: error)
-                }
-              }
-            } label: {
+            Button(action: toggleKeptOffline) {
               Label(
                 localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
                 systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
               )
             }
           } label: {
-            Label(
-              localized: .app(.keptOffline),
-              systemImage: "arrow.down.circle.fill"
-            )
-            .labelStyle(.iconOnly)
+            Label(keptByView, systemImage: "arrow.down.circle.fill")
+              .labelStyle(.iconOnly)
           }
         } else {
-          Button {
-            Task {
-              do {
-                try await store.setKeptOffline(viewModel.document.id, !kept)
-              } catch {
-                Logger.shared.error("Keeping a document offline failed: \(error)")
-                errorController.push(error: error)
-              }
-            }
-          } label: {
+          Button(action: toggleKeptOffline) {
             Label(
               localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
               systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"

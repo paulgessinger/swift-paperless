@@ -34,6 +34,8 @@ struct KeptOfflineViewTests {
     try await database.keepOfflineView(serverID: server, savedViewID: 1, at: date(3))
     #expect(
       try await database.keptOfflineViews(serverID: server).map(\.savedViewID) == [1, 2])
+    #expect(try await database.isKeptOfflineView(serverID: server, savedViewID: 1))
+    #expect(try await !database.isKeptOfflineView(serverID: server, savedViewID: 99))
     try await database.replaceKeptOfflineViewMembers(
       serverID: server, savedViewID: 1, documentIDs: [5])
 
@@ -41,6 +43,7 @@ struct KeptOfflineViewTests {
     try await database.releaseOfflineView(serverID: server, savedViewID: 1)
 
     #expect(try await database.keptOfflineViews(serverID: server).map(\.savedViewID) == [2])
+    #expect(try await !database.isKeptOfflineView(serverID: server, savedViewID: 1))
     #expect(try await !database.isKept(serverID: server, documentID: 5))
   }
 

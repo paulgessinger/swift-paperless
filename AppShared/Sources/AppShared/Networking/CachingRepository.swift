@@ -1807,7 +1807,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     return try await syncKeptOfflineView(view) + (try await fetchKeptRows())
   }
 
-  /// The members and the cached list of one kept view, from one id request.
+  /// The members, rows, and cached list of one kept view, from one id request.
   private func syncKeptOfflineView(_ view: SavedView) async throws -> Int {
     let filter = FilterState(savedView: view)
     let key = QueryKey(serverID: serverID, filter: filter)
@@ -1816,14 +1816,36 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let ids = try await wrapped.orderedDocumentIDs(filter: filter)
     let joined = try await database.replaceKeptOfflineViewMembers(
       serverID: serverID, savedViewID: view.id, documentIDs: ids)
+    // If the user released the view while `orderedDocumentIDs` was in flight,
+    // `replaceKeptOfflineViewMembers` wrote nothing — don't fetch rows or stamp
+    // the list complete.
+    guard try await database.isKeptOfflineView(serverID: serverID, savedViewID: view.id) else {
+      return 0
+    }
+    // Fetch missing rows *before* stamping the cached order complete: if the
+    // fetch fails partway through, the list stays unstamped so offline browsing
+    // does not trust an order full of skeletons.
+    let missing = try await database.documentIDsWithoutRows(serverID: serverID, among: ids)
+    var fetched = 0
+    if !missing.isEmpty {
+      Logger.sync.info(
+        "Reconcile: fetching \(missing.count, privacy: .public) kept view document(s) without a row"
+      )
+      fetched = try await fetchRows(ids: missing)
+    }
+    // Re-check after the row fetches in case the view was released meanwhile.
+    guard try await database.isKeptOfflineView(serverID: serverID, savedViewID: view.id) else {
+      return joined + fetched
+    }
     // The list is what browsing the view offline reads; the members alone keep
     // its documents. A fill writing the list now writes it in full. Stamp it
-    // complete so a kept view never opened online still reads as whole offline.
+    // complete now that every row has been fetched so a kept view never opened
+    // online still reads as whole offline.
     if !isFilling(key) {
       _ = try await replaceQueryOrderOwningKey(
         key, orderedIDs: ids, basis: basis, markComplete: true)
     }
-    return joined
+    return joined + fetched
   }
 
   /// Fetch every kept document, for any reason, that has no cached row.

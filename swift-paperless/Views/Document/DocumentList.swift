@@ -65,9 +65,10 @@ struct DocumentList: View {
   var selectedDocumentID: UInt?
 
   @State private var viewModel: DocumentListViewModel
-  /// Live per-view download progress, observed only while the *Kept offline*
-  /// list is on screen.
-  @State private var offlineStatus: OfflineStatus?
+  /// Live per-view download progress and sync errors, observed only while the
+  /// *Kept offline* list is on screen. Passed directly into each view row so
+  /// download ticks do not re-evaluate `DocumentList.body` or document rows.
+  @State private var viewProgress: KeptOfflineViewProgress?
 
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.scenePhase) private var scenePhase
@@ -80,12 +81,11 @@ struct DocumentList: View {
     let serverID: UUID?
   }
 
-  /// Kept saved views, sorted by name, shown above individually kept documents
-  /// in the *Kept offline* view.
-  private var keptOfflineViews: [(id: UInt, savedView: SavedView?)] {
-    store.keptOfflineViewIDs
-      .map { (id: $0, savedView: store.savedViews[$0]) }
-      .sorted { ($0.savedView?.name ?? "") < ($1.savedView?.name ?? "") }
+  /// Namespaced scroll targets so saved-view and document IDs never collide
+  /// inside the shared `ScrollViewReader`.
+  private enum ListScrollTarget: Hashable {
+    case savedView(UInt)
+    case document(UInt)
   }
 
   /// Whether the *Kept offline* list should show its kept saved views section.
@@ -406,10 +406,11 @@ struct DocumentList: View {
             List {
               if showsKeptOfflineViews {
                 Section {
-                  ForEach(keptOfflineViews, id: \.id) { view in
+                  ForEach(store.keptOfflineSavedViews, id: \.id) { view in
                     KeptOfflineSavedViewRow(
+                      viewID: view.id,
                       savedView: view.savedView,
-                      progress: offlineStatus?.keptOfflineViewProgress[view.id] ?? .zero,
+                      viewProgress: viewProgress,
                       onOpen: {
                         guard let savedView = view.savedView else { return }
                         withAnimation {
@@ -427,6 +428,7 @@ struct DocumentList: View {
                         }
                       }
                     )
+                    .id(ListScrollTarget.savedView(view.id))
                   }
                 } header: {
                   Text(.app(.savedViews))
@@ -462,7 +464,7 @@ struct DocumentList: View {
                           .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                       }
                     }
-                    .id(entry.id)
+                    .id(ListScrollTarget.document(entry.id))
 
                     .alignmentGuide(.listRowSeparatorLeading) { _ in 15 }
 
@@ -483,9 +485,17 @@ struct DocumentList: View {
             // A switch to or from a local view keeps the other list's scroll
             // offset otherwise.
             .onChange(of: viewModel.documentsLocalView) {
-              guard let first = viewModel.documents.first else { return }
+              let target: ListScrollTarget? =
+                if showsKeptOfflineViews, let firstView = store.keptOfflineSavedViews.first {
+                  .savedView(firstView.id)
+                } else if let firstDoc = viewModel.documents.first {
+                  .document(firstDoc.id)
+                } else {
+                  nil
+                }
+              guard let target else { return }
               withAnimation {
-                proxy.scrollTo(first.id, anchor: .top)
+                proxy.scrollTo(target, anchor: .top)
               }
             }
             // Pinned below the filter bar: the rows scroll under it, so the
@@ -510,7 +520,7 @@ struct DocumentList: View {
             .onChange(of: selectedDocumentID, initial: true) { _, id in
               guard let id else { return }
               withAnimation {
-                proxy.scrollTo(id, anchor: .center)
+                proxy.scrollTo(ListScrollTarget.document(id), anchor: .center)
               }
             }
           }
@@ -596,7 +606,7 @@ struct DocumentList: View {
       id: KeptOfflineStatusTaskKey(
         isKeptOffline: viewModel.scope == .keptOffline, serverID: store.activeServerID)
     ) {
-      offlineStatus = viewModel.scope == .keptOffline ? store.makeOfflineStatus() : nil
+      viewProgress = viewModel.scope == .keptOffline ? store.makeKeptOfflineViewProgress() : nil
     }
 
     .onAppear {
@@ -634,20 +644,54 @@ private struct KeepOfflineMenuButton: View {
 }
 
 /// One kept saved view in the *Kept offline* list: opens the view on tap and
-/// lets the user stop keeping it via swipe or context menu.
+/// lets the user stop keeping it via swipe or context menu. Reads its live
+/// progress from `viewProgress` so download ticks only invalidate this row.
 private struct KeptOfflineSavedViewRow: View {
+  let viewID: UInt
   let savedView: SavedView?
-  let progress: LibraryFileProgress
+  let viewProgress: KeptOfflineViewProgress?
   let onOpen: () -> Void
   let onStopKeeping: () -> Void
 
-  private var subtitle: String {
-    String(
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  private var title: String {
+    savedView?.name ?? String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
+  }
+
+  private var progress: LibraryFileProgress? {
+    viewProgress?.progressByView?[viewID]
+  }
+
+  private var syncError: QuerySyncError? {
+    savedView.flatMap { viewProgress?.syncError(for: $0) }
+  }
+
+  private var progressText: String? {
+    guard let progress else { return nil }
+    return String(
       localized: .settings(
         .offlineSyncKeptOfflineFiles(
           progress.downloadedFiles.formatted(),
           progress.totalDocuments.formatted(),
           progress.downloadedBytes.formatted(.byteCount(style: .file)))))
+  }
+
+  private var accessibilityValueText: String {
+    var parts: [String] = []
+    if let progress {
+      parts.append(
+        String(
+          localized: .app(
+            .keptOfflineSavedViewProgressAccessibility(
+              progress.downloadedFiles,
+              progress.totalDocuments,
+              progress.downloadedBytes.formatted(.byteCount(style: .file))))))
+    }
+    if let syncError {
+      parts.append(syncError.message)
+    }
+    return parts.joined(separator: ", ")
   }
 
   var body: some View {
@@ -660,18 +704,24 @@ private struct KeptOfflineSavedViewRow: View {
           .accessibilityHidden(true)
 
         VStack(alignment: .leading, spacing: 2) {
-          Text(
-            savedView?.name
-              ?? String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
-          )
-          .font(.body)
-          .foregroundStyle(.primary)
-          .lineLimit(1)
+          Text(title)
+            .font(.body)
+            .foregroundStyle(.primary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-          Text(subtitle)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
+          if let progressText {
+            Text(progressText)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .monospacedDigit()
+          }
+
+          if let syncError {
+            Label(syncError.message, systemImage: "exclamationmark.triangle.fill")
+              .font(.caption)
+              .foregroundStyle(.orange)
+              .lineLimit(2)
+          }
         }
 
         Spacer(minLength: 8)
@@ -688,6 +738,8 @@ private struct KeptOfflineSavedViewRow: View {
     }
     .buttonStyle(.plain)
     .disabled(savedView == nil)
+    .accessibilityLabel(title)
+    .accessibilityValue(accessibilityValueText)
     .swipeActions(edge: .trailing) {
       Button(role: .destructive, action: onStopKeeping) {
         Label(
