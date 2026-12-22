@@ -3366,7 +3366,7 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidligere år"
+            "value" : "Forrige år"
           }
         },
         "de" : {
@@ -3688,13 +3688,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u mois"
+                  "value" : "Il y a moins de %u mois"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u mois"
+                  "value" : "Il y a moins de %u mois"
                 }
               }
             }
@@ -3849,13 +3849,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u semaine"
+                  "value" : "Il y a moins de %u semaine"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u semaines"
+                  "value" : "Il y a moins de %u semaines"
                 }
               }
             }
@@ -4010,13 +4010,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u année"
+                  "value" : "Il y a moins de %u an"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u années"
+                  "value" : "Il y a moins de %u ans"
                 }
               }
             }
@@ -14570,7 +14570,7 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Søg efter score"
+            "value" : "Søgescore"
           }
         },
         "de" : {
