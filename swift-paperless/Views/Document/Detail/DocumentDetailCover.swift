@@ -17,13 +17,13 @@ enum DocumentDetailCoverSwitch {
 
 extension DocumentEditSession {
   /// Saves and shows a failure, unless the save was cancelled.
-  /// - Returns: Whether everything is saved.
+  /// - Returns: Whether everything is saved, edits made in the meantime included.
   @discardableResult
   func save(in store: DocumentStore, reportingTo errorController: ErrorController) async -> Bool {
     do {
       try await save(in: store)
       Haptics.shared.notification(.success)
-      return true
+      return !hasUnsavedChanges
     } catch  where error.isCancellationError {
       return false
     } catch {

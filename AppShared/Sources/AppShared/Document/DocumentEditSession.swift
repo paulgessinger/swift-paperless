@@ -83,6 +83,17 @@ public final class DocumentEditSession {
     saveTask?.cancel()
   }
 
+  /// Drops the edits to every document. Does nothing while a save is running.
+  public func discard() {
+    guard !isSaving else { return }
+    for id in drafts.keys { drafts[id]?.discard() }
+  }
+
+  /// Drops the edits to one document, such as one that was deleted.
+  public func discard(_ id: UInt) {
+    drafts[id]?.discard()
+  }
+
   private func save(_ id: UInt, in store: DocumentStore) async throws {
     guard let draft = drafts[id] else { return }
     let updated: Document

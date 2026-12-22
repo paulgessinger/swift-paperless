@@ -121,6 +121,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(\.isSplitViewDetail) private var isSplitViewDetail
   @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.onTint) private var onTint
   @Environment(ConnectionManager.self) private var connectionManager
   /// The session of the sheet this view is shown in, if it is in one.
   @Environment(DocumentEditSession.self) private var sharedEditSession: DocumentEditSession?
@@ -217,14 +218,23 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private func deleteDocument() {
+    let id = viewModel.document.id
     Task { @MainActor in
       do {
         try await store.deleteDocument(viewModel.savedDocument)
+        sharedEditSession?.discard(id)
         deleted = true
         Haptics.shared.impact(style: .rigid)
         try await Task.sleep(for: .seconds(0.2))
         if let navPath {
-          navPath.wrappedValue = []
+          if sharedEditSession?.hasUnsavedChanges == true {
+            // The document this one was opened from has edits: go back to it.
+            navPath.wrappedValue.removeAll {
+              if case .detail(let document) = $0 { document.id == id } else { false }
+            }
+          } else {
+            navPath.wrappedValue = []
+          }
         } else if isPushedWithoutPath {
           dismiss()
         }
@@ -722,20 +732,34 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   /// Fills the width the metadata buttons leave free, at their height. Shows a
-  /// spinner in place of its label while saving.
+  /// spinner in place of its label while saving. A long press offers the
+  /// alternatives to saving and staying.
   private func saveButton(_ session: DocumentEditSession) -> some View {
-    Button {
-      Task { await session.save(in: store, reportingTo: errorController) }
+    Menu {
+      Button {
+        Task {
+          if await session.save(in: store, reportingTo: errorController) {
+            navPath?.wrappedValue = []
+          }
+        }
+      } label: {
+        Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
+      }
+      Button(role: .destructive) {
+        session.discard()
+      } label: {
+        Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
+      }
     } label: {
       Label(localized: .app(.save), systemImage: "checkmark")
         .font(.headline)
         .lineLimit(1)
-        .foregroundStyle(.white)
+        .foregroundStyle(onTint)
         .opacity(session.isSaving ? 0 : 1)
         .overlay {
           if session.isSaving {
             ProgressView()
-              .tint(.white)
+              .tint(onTint)
               .transition(.opacity)
           }
         }
@@ -745,6 +769,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         .contentShape(.capsule)
         .backport.glassEffect(
           .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
+    } primaryAction: {
+      Task { await session.save(in: store, reportingTo: errorController) }
     }
     .buttonStyle(.plain)
     .allowsHitTesting(!session.isSaving)

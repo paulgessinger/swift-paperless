@@ -104,6 +104,58 @@ import Testing
     #expect(await updates.count == 1)
   }
 
+  @Test("Discarding drops the edits to every document")
+  func discardsEdits() async throws {
+    let harness = try await makeHarness(remote: [document(1), document(2)])
+    let session = DocumentEditSession(collectsEdits: true)
+    for id in [1, 2] as [UInt] {
+      session.open(document(id))
+      try await session.edit(id, in: harness.store) { $0.title = "edited" }
+    }
+
+    session.discard()
+
+    #expect(!session.hasUnsavedChanges)
+    #expect(session.draft(for: 1)?.edited == document(1))
+    #expect(session.draft(for: 2)?.edited == document(2))
+    #expect(await updates.count == 0)
+  }
+
+  @Test("Discarding one document keeps the edits to the others")
+  func discardsOneDocument() async throws {
+    let harness = try await makeHarness(remote: [document(1)])
+    let session = DocumentEditSession(collectsEdits: true)
+    for id in [1, 2] as [UInt] {
+      session.open(document(id))
+      try await session.edit(id, in: harness.store) { $0.title = "edited" }
+    }
+
+    session.discard(2)
+
+    #expect(session.draft(for: 1)?.edited.title == "edited")
+    // The server doesn't have document 2, so a request for it would fail.
+    try await session.save(in: harness.store)
+    #expect(!session.hasUnsavedChanges)
+    #expect(await updates.count == 1)
+  }
+
+  @Test("An edit made during a save stays unsaved")
+  func editDuringSave() async throws {
+    let harness = try await makeHarness(remote: [document(1)])
+    let session = DocumentEditSession(collectsEdits: true)
+    session.open(document(1))
+    try await session.edit(1, in: harness.store) { $0.title = "edited" }
+    harness.transient.onRequest = { request in
+      guard request == "updateDocument" else { return }
+      try? await session.edit(1, in: harness.store) { $0.asn = 7 }
+    }
+
+    try await session.save(in: harness.store)
+
+    #expect(session.hasUnsavedChanges)
+    #expect(session.draft(for: 1)?.changes == [.asn])
+  }
+
   @Test("Opening a document again keeps its edits")
   func reopenKeepsEdits() async throws {
     let harness = try await makeHarness(remote: [])
