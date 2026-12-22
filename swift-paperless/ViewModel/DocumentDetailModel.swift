@@ -136,7 +136,21 @@ class DocumentDetailModel {
   @ObservationIgnored
   var connection: Connection?
 
-  var document: Document
+  /// Holds the edits to the document: this screen's own session, which saves each
+  /// edit right away, unless it joins the one of the sheet it is shown in.
+  private(set) var editSession: DocumentEditSession
+
+  /// The document with the edits that aren't saved yet. Change it with ``edit(_:)``.
+  var document: Document { editSession.draft(for: initialDocument.id)?.edited ?? initialDocument }
+
+  /// The document as the server has it. Setting it keeps the edits.
+  var savedDocument: Document {
+    get { editSession.draft(for: initialDocument.id)?.saved ?? initialDocument }
+    set { editSession.receive(newValue) }
+  }
+
+  @ObservationIgnored
+  private let initialDocument: Document
 
   /// The first `loadDocument` has ended, either way. A successful one stored
   /// the document's text, usually without changing `document.modified`.
@@ -172,7 +186,14 @@ class DocumentDetailModel {
   ) {
     self.store = store
     self.connection = connection
-    self.document = document
+    initialDocument = document
+    editSession = DocumentEditSession(collectsEdits: false)
+    editSession.open(document)
+  }
+
+  func join(_ session: DocumentEditSession) {
+    session.open(savedDocument)
+    editSession = session
   }
 
   /// Permissions live in `ui_settings`, which the detail view never fetches on
@@ -303,9 +324,8 @@ class DocumentDetailModel {
   }
 
   /// The quiet (open-path) form of `loadSuggestions()`: suggestions are an
-  /// edit-sheet enrichment. `updateDocument()` calls the throwing
-  /// `loadSuggestions()` directly, where the error propagates into the edit-save
-  /// flow; here a failure is logged and only surfaced when `onError` is supplied.
+  /// edit-sheet enrichment, so a failure is logged and only surfaced when
+  /// `onError` is supplied.
   private func loadSuggestionsQuietly(onError: (@MainActor @Sendable (any Error) -> Void)?) async {
     do {
       try await loadSuggestions()
@@ -368,7 +388,7 @@ class DocumentDetailModel {
   }
 
   func loadDocument(onError: (@MainActor @Sendable (any Error) -> Void)? = nil) async {
-    let priorDocument = document
+    let priorDocument = savedDocument
     // Not awaited: showing the document must not wait on the writer.
     Task { [store] in await store.recordOpened(priorDocument) }
 
@@ -387,7 +407,7 @@ class DocumentDetailModel {
     var accessRejected = false
     do {
       if let updated = try await store.document(id: document.id) {
-        document = updated
+        savedDocument = updated
         if let duplicates = updated.duplicates {
           self.duplicates = duplicates
         }
@@ -551,31 +571,20 @@ class DocumentDetailModel {
     suggestions = try await store.repository.suggestions(documentId: document.id)
   }
 
-  func updateDocument() async throws {
-    let updated = try await store.updateDocument(document)
-    TelemetryService.record(.documentEdit)
-    ReviewPrompt.current.recordSignificantEvent()
-    self.document = updated
-    try await loadSuggestions()
-  }
-
-  /// Saves the document with `change` applied. The document keeps its values if
-  /// that fails: every save sends all of them, so a leftover edit would go out
-  /// with the next one.
-  func updateDocument(_ change: (inout Document) -> Void) async throws {
-    var changed = document
-    change(&changed)
-    document = try await store.updateDocument(changed)
-    TelemetryService.record(.documentEdit)
-    try await loadSuggestions()
+  /// Applies `change` to the document. In a session that collects edits this
+  /// returns without a request; otherwise it saves, and undoes the change if
+  /// that fails.
+  func edit(_ change: (inout Document) -> Void) async throws {
+    try await editSession.edit(initialDocument.id, in: store, change)
+    if !editSession.collectsEdits { Haptics.shared.notification(.success) }
   }
 
   var userCanChange: Bool {
-    store.userCanChange(document: document)
+    store.userCanChange(document: savedDocument)
   }
 
   var userCanView: Bool {
-    store.userCanView(document: document)
+    store.userCanView(document: savedDocument)
   }
 
   var documentUrl: URL? {

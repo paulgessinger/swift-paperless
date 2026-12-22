@@ -628,30 +628,24 @@ public final class DocumentStore: Sendable {
     imagePipeline.loadImage(with: request) { _ in }
   }
 
-  public func updateDocument(_ document: Document) async throws -> Document {
-    Logger.shared.info("Updating document with ID \(document.id, privacy: .public)")
+  /// Writes the draft's changed attributes in one request, and nothing if there
+  /// are none. The inbox tags go with it if the server setting asks for that.
+  public func updateDocument(_ draft: DocumentDraft) async throws -> Document {
+    let id = draft.saved.id
+    Logger.shared.info("Updating document with ID \(id, privacy: .public)")
     return try await performing(.change, on: .document) {
-      events.emit(.changed(document: document))
+      guard draft.hasChanges else { return draft.saved }
+      events.emit(.changed(document: draft.edited))
 
-      var document = document
-
+      var draft = draft
       if settings.documentEditing.removeInboxTags {
         Logger.shared.debug("Removing inbox tags from document as per setting")
-        let inboxTags = tags.values.filter(\.isInboxTag)
-        for tag in inboxTags {
-          document.tags.removeAll(where: { $0 == tag.id })
-        }
-      }
-
-      // paperless-ngx rejects any `set_permissions` key from a non-owner, even
-      // unchanged; a nil value leaves it out. The full_perms response restores it.
-      if let currentUser, !currentUser.canChangePermissions(of: document) {
-        document.permissions = nil
+        draft.edited.tags.removeAll { tags[$0]?.isInboxTag == true }
       }
 
       // The repository write-throughs the confirmed value to the DB; the list/detail
       // observations repaint it in place (no in-memory dict to update).
-      let updated = try await repository.update(document: document)
+      let updated = try await repository.update(document: draft.edited, changing: draft.changes)
       events.emit(.changeReceived(document: updated))
       return updated
     }

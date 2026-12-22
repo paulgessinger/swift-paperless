@@ -224,7 +224,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   private func deleteDocument() {
     Task { @MainActor in
       do {
-        try await store.deleteDocument(viewModel.document)
+        try await store.deleteDocument(viewModel.savedDocument)
         deleted = true
         Haptics.shared.impact(style: .rigid)
         try await Task.sleep(for: .seconds(0.2))
@@ -350,7 +350,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private var editAccessory: EditableAspect.Accessory {
-    store.userCanChange(document: viewModel.document) ? .edit : .locked
+    store.userCanChange(document: viewModel.savedDocument) ? .edit : .locked
   }
 
   /// A field that has no editor in the panel.
@@ -406,7 +406,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       },
       transitionID: .tags,
       namespace: namespace,
-      enabled: store.userCanChange(document: viewModel.document)
+      enabled: store.userCanChange(document: viewModel.savedDocument)
     )
     .accessibilityElement(children: .contain)
     .accessibilityLabel(Text(.app(.tags)))
@@ -436,7 +436,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         label: aspectLabel(
           id: { if case .user(let id) = document.owner { return id } else { return nil } }(),
           in: store.users),
-        accessory: store.userCanChangePermissions(document: document) ? .edit : .locked)
+        accessory: store.userCanChangePermissions(document: viewModel.savedDocument)
+          ? .edit : .locked)
     case .field(.added):
       infoAspect(
         field,
@@ -535,7 +536,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
   @ViewBuilder
   private var readOnlyExplanation: some View {
-    let document = viewModel.document
+    let document = viewModel.savedDocument
     if !store.userCanChange(document: document) {
       let reason: LocalizedStringResource =
         if !store.permissions.test(.change, for: .document) {
@@ -696,7 +697,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       namespace: namespace
     )
 
-    let canDelete = store.userCanDelete(document: viewModel.document)
+    let canDelete = store.userCanDelete(document: viewModel.savedDocument)
 
     BottomBarButton(
       label: deleted ? .app(.documentDeleted) : .app(.delete),
@@ -867,7 +868,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         transitionID: .title,
         namespace: namespace,
         action: { activeFieldEdit = .title },
-        enabled: store.userCanChange(document: viewModel.document)
+        enabled: store.userCanChange(document: viewModel.savedDocument)
       )
       .editPopover(
         forFieldEdit: .title,
@@ -1128,20 +1129,20 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     } content: { sheet in
       switch sheet {
       case .metadata:
-        DocumentMetadataView(document: $viewModel.document, metadata: $viewModel.metadata)
+        DocumentMetadataView(document: $viewModel.savedDocument, metadata: $viewModel.metadata)
           .environment(store)
           .environmentObject(errorController)
           .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
 
       case .notes:
-        DocumentNoteView(document: $viewModel.document)
+        DocumentNoteView(document: $viewModel.savedDocument)
           .environment(store)
           .environmentObject(errorController)
           .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
 
       case .content:
         DocumentContentView(
-          document: $viewModel.document, isDocumentLoaded: viewModel.isDocumentLoaded
+          document: $viewModel.savedDocument, isDocumentLoaded: viewModel.isDocumentLoaded
         )
         .environment(store)
         .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
@@ -1206,7 +1207,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       guard case .changeReceived(let updated) = event,
         updated.id == viewModel.document.id
       else { return }
-      viewModel.document = updated
+      viewModel.savedDocument = updated
     }
   }
 }

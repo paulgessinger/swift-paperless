@@ -187,7 +187,8 @@ struct ApiDocumentTest {
       view: Permissions.Set(users: [1], groups: [2]),
       change: Permissions.Set(users: [3], groups: [4]))
 
-    let json = try JSONEncoder().encode(ApiDocumentUpdate(from: document))
+    let json = try JSONEncoder().encode(
+      ApiDocumentUpdate(from: document, changing: Set(DocumentAttribute.allCases)))
 
     struct Helper: Decodable {
       var set_permissions: Permissions
@@ -291,43 +292,60 @@ struct ApiDocumentTest {
     document[keyPath: component.keyPath] = nil
 
     let json = try #require(
-      String(data: JSONEncoder().encode(ApiDocumentUpdate(from: document)), encoding: .utf8))
+      String(
+        data: JSONEncoder().encode(
+          ApiDocumentUpdate(from: document, changing: Set(DocumentAttribute.allCases))),
+        encoding: .utf8))
     let ex = try Regex("\"\(component.rawValue)\": ?null")
 
     let match = try ex.firstMatch(in: json)
     #expect(match != nil)
   }
 
+  @Test("An update carries only the changed attributes")
+  func testUpdateOnlyChanged() throws {
+    let document = Document(id: 123, title: "hallo", created: .now, tags: [1])
+    let json = try JSONEncoder().encode(
+      ApiDocumentUpdate(from: document, changing: [.title, .correspondent]))
+    let object = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+
+    #expect(object.keys.sorted() == ["correspondent", "title"])
+    #expect(object["title"] as? String == "hallo")
+    #expect(object["correspondent"] is NSNull)
+  }
+
   @MainActor
-  @Test("An unknown custom field value leaves the key out of the update", arguments: [false, true])
-  func testUnknownCustomFieldOmitted(unknown: Bool) throws {
+  @Test("Changed custom fields are sent whole, or not at all if one is unknown")
+  func testCustomFieldsUpdate() throws {
     var document = Document(id: 123, title: "hallo", created: .now, tags: [])
     document.customFields = CustomFieldRawEntryList([
       CustomFieldRawEntry(field: 1, value: .string("kept")),
-      CustomFieldRawEntry(field: 2, value: unknown ? .unknown : .integer(5)),
+      CustomFieldRawEntry(field: 2, value: .integer(5)),
     ])
-    // The encoder `update(document:)` sends with.
+    // The encoder `update(document:changing:)` sends with.
     let repository = ApiRepository(
       connection: Connection(
         url: URL(string: "https://example.com")!, token: "t", identityName: nil),
       mode: .release, contentStore: nil, urlSession: URLSession(configuration: .ephemeral))
 
-    let json = try repository.encoder.encode(ApiDocumentUpdate(from: document))
+    let json = try repository.encoder.encode(
+      ApiDocumentUpdate(from: document, changing: [.customFields]))
     let object = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+    #expect((object["custom_fields"] as? [[String: Any]])?.count == 2)
 
-    #expect(object["title"] as? String == "hallo")
-    if unknown {
-      #expect(object.keys.contains("custom_fields") == false)
-    } else {
-      let fields = try #require(object["custom_fields"] as? [[String: Any]])
-      #expect(fields.count == 2)
+    document.customFields.values[1].value = .unknown
+    // Another attribute can still be saved.
+    _ = try repository.encoder.encode(ApiDocumentUpdate(from: document, changing: [.title]))
+    #expect(throws: (any Error).self) {
+      try repository.encoder.encode(ApiDocumentUpdate(from: document, changing: [.customFields]))
     }
   }
 
   @Test("Test owner encoding none")
   func testOwnerEncoding() throws {
     let document = Document(id: 123, title: "hallo", created: .now, tags: [], owner: .none)
-    let json = try JSONEncoder().encode(ApiDocumentUpdate(from: document))
+    let json = try JSONEncoder().encode(
+      ApiDocumentUpdate(from: document, changing: Set(DocumentAttribute.allCases)))
     let s = try #require(String(data: json, encoding: .utf8))
     #expect(s.contains("\"owner\":null"))
   }
@@ -335,7 +353,8 @@ struct ApiDocumentTest {
   @Test("Test owner encoding unset")
   func testOwnerEncodingUnset() throws {
     let document = Document(id: 123, title: "hallo", created: .now, tags: [], owner: .unset)
-    let json = try JSONEncoder().encode(ApiDocumentUpdate(from: document))
+    let json = try JSONEncoder().encode(
+      ApiDocumentUpdate(from: document, changing: Set(DocumentAttribute.allCases)))
     let s = try #require(String(data: json, encoding: .utf8))
     #expect(s.contains("\"owner\":null"))
   }
@@ -345,7 +364,8 @@ struct ApiDocumentTest {
     let data = try #require(testData("Data/Document/full.json"))
     let document = try decoder.decode(ApiDocument.self, from: data).domain
 
-    let encoded = try JSONEncoder().encode(ApiDocumentUpdate(from: document))
+    let encoded = try JSONEncoder().encode(
+      ApiDocumentUpdate(from: document, changing: Set(DocumentAttribute.allCases)))
     let s = try #require(String(data: encoded, encoding: .utf8))
     #expect(s.contains("\"created\":\"2024-12-21\""))
   }

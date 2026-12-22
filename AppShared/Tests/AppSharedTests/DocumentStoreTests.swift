@@ -284,9 +284,30 @@ struct DocumentStoreTests {
       settings: UISettingsSettings(
         documentEditing: UISettingsDocumentEditing(removeInboxTags: removeInboxTags)))
 
-    let updated = try await harness.store.updateDocument(document(10, tags: [1, 2]))
+    try await harness.transient.update(document: document(10, tags: [1, 2]))
+    var draft = DocumentDraft(document(10, tags: [1, 2]))
+    draft.edited.title = "edited"
 
+    let updated = try await harness.store.updateDocument(draft)
+
+    #expect(updated.title == "edited")
     #expect(updated.tags == (removeInboxTags ? [2] : [1, 2]))
+  }
+
+  @Test("updateDocument leaves what the draft didn't change as the server has it")
+  func updateDocumentWritesOnlyChanges() async throws {
+    let harness = try await StoreHarness.make()
+    var remote = document(10, tags: [3])
+    remote.correspondent = 5
+    try await harness.transient.update(document: remote)
+    var draft = DocumentDraft(document(10, tags: [1]))
+    draft.edited.title = "edited"
+
+    let updated = try await harness.store.updateDocument(draft)
+
+    #expect(updated.title == "edited")
+    #expect(updated.tags == [3])
+    #expect(updated.correspondent == 5)
   }
 
   @Test("updateDocument emits .changed before the write and .changeReceived after it")
@@ -294,7 +315,11 @@ struct DocumentStoreTests {
     let harness = try await StoreHarness.make()
     let events = harness.store.events.subscribe()
 
-    let updated = try await harness.store.updateDocument(document(10))
+    try await harness.transient.update(document: document(10))
+    var draft = DocumentDraft(document(10))
+    draft.edited.title = "edited"
+
+    let updated = try await harness.store.updateDocument(draft)
 
     var iterator = events.makeAsyncIterator()
     guard case .changed(let sent) = await iterator.next() else {
@@ -316,7 +341,7 @@ struct DocumentStoreTests {
     let events = harness.store.events.subscribe()
 
     await #expect(throws: PermissionsError.self) {
-      try await harness.store.updateDocument(document(10))
+      try await harness.store.updateDocument(DocumentDraft(document(10)))
     }
 
     // Nothing was emitted: the refusal comes before `.changed`.
