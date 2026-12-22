@@ -478,59 +478,6 @@
         }
       }
     },
-    "descriptionUnavailableOnCreate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Brugerdefinerede felter** kan ikke tilføjes på nuværende tidspunkt, fordi din version af serversoftwaren ikke understøtter det endnu. Du kan opdatere serversoftwaren til en nyere version!"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Benutzerdefinierte Felder** können in diesem Stadium nicht hinzugefügt werden, da deine Version der Serversoftware dies noch nicht unterstützt. Du kannst die Serversoftware auf eine neuere Version aktualisieren!"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Custom fields** can not be added at this stage, because your version of the server software does not support it yet. You can update the server software to a newer version!"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les **champs personnalisés** ne peuvent pas être ajoutés à ce stade, car votre version du logiciel du serveur ne les prend pas encore en charge. Vous pouvez mettre à jour le logiciel du serveur vers une version plus récente !"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I **campi personalizzati** non possono essere aggiunti in questa fase, perché la versione del software del server non li supporta ancora. È possibile aggiornare il software del server a una versione più recente!"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Aangepaste velden** kunnen in dit stadium niet worden toegevoegd, omdat uw versie van de serversoftware dit nog niet ondersteunt. U kunt de serversoftware bijwerken naar een nieuwere versie!"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Pola dodatkowe** nie mogą być dodane na tym etapie, ponieważ twoja wersja oprogramowania serwera jeszcze ich nie obsługuje. Możesz zaktualizować oprogramowanie serwera do nowszej wersji!"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Özel alanlar** bu aşamada eklenemez, çünkü sunucu yazılımınızın sürümü henüz bunu desteklemiyor. Sunucu yazılımını daha yeni bir sürüme güncelleyebilirsiniz!"
-          }
-        }
-      }
-    },
     "documentLinkEmptyLabel" : {
       "extractionState" : "manual",
       "localizations" : {
