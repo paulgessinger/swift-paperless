@@ -90,55 +90,42 @@ extension ApiDocumentDuplicate {
 
 // MARK: - Wire type for updating documents
 //
-// `@NullCodable` makes the server actually unset a foreign key when we send
-// Swift `nil` (a missing key is treated as "unchanged" by paperless-ngx,
-// while `null` means "clear"). `@DateOnlyCodable` keeps `created` as YYYY-MM-DD.
+// Carries only the attributes that changed. A missing key leaves the server's
+// value alone, while `null` clears it, so a clearable attribute is an optional
+// `NullCodable`: `nil` is left out, `NullCodable(nil)` is sent as `null`.
+// `DateOnlyCodable` keeps `created` as YYYY-MM-DD.
 
-struct ApiDocumentUpdate: Codable, Sendable {
-  var id: UInt
-  var title: String
-
-  @NullCodable var archive_serial_number: UInt?
-
-  @NullCodable var document_type: UInt?
-
-  @NullCodable var correspondent: UInt?
-
-  @DateOnlyCodable var created: Date
-
-  var tags: [UInt]
-
-  @NullCodable var storage_path: UInt?
-
-  var owner: Owner
-
-  @NullCodable var page_count: Int?
-
-  /// Left out when `nil`, which keeps the server's values; `null` or a partial
-  /// list would delete them.
+struct ApiDocumentUpdate: Encodable, Sendable {
+  var title: String?
+  var archive_serial_number: NullCodable<UInt>?
+  var document_type: NullCodable<UInt>?
+  var correspondent: NullCodable<UInt>?
+  var created: DateOnlyCodable?
+  var tags: [UInt]?
+  var storage_path: NullCodable<UInt>?
+  var owner: Owner?
+  /// Always the whole list: the server deletes the fields missing from it.
+  /// Encoding throws if it holds a value the app could not read.
   var custom_fields: CustomFieldRawEntryList?
   var set_permissions: Permissions?
 }
 
 extension ApiDocumentUpdate {
-  init(from document: Document) {
-    self.init(
-      id: document.id,
-      title: document.title,
-      archive_serial_number: document.asn,
-      document_type: document.documentType,
-      correspondent: document.correspondent,
-      created: document.created,
-      tags: document.tags,
-      storage_path: document.storagePath,
-      owner: document.owner,
-      page_count: document.pageCount,
-      // A value the app could not read can't be sent back, so the fields are
-      // left out. That never drops an edit: the custom fields sheet blocks
-      // saving while any value is unknown.
-      custom_fields: document.customFields.hasUnknown ? nil : document.customFields,
-      set_permissions: document.permissions
-    )
+  init(from document: Document, changing attributes: Set<DocumentAttribute>) {
+    for attribute in attributes {
+      switch attribute {
+      case .title: title = document.title
+      case .asn: archive_serial_number = NullCodable(wrappedValue: document.asn)
+      case .documentType: document_type = NullCodable(wrappedValue: document.documentType)
+      case .correspondent: correspondent = NullCodable(wrappedValue: document.correspondent)
+      case .created: created = DateOnlyCodable(wrappedValue: document.created)
+      case .tags: tags = document.tags
+      case .storagePath: storage_path = NullCodable(wrappedValue: document.storagePath)
+      case .owner: owner = document.owner
+      case .permissions: set_permissions = document.permissions
+      case .customFields: custom_fields = document.customFields
+      }
+    }
   }
 }
 

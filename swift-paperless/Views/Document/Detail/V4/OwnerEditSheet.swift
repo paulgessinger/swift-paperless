@@ -33,48 +33,15 @@ struct OwnerEditSheet: View {
   }
 
   private func save() {
-    var expectedVisibilityChange = false
-    var expectedEditabilityChange = false
-
-    if let user = store.currentUser {
-      expectedVisibilityChange = user.canView(viewModel.document) && !user.canView(document)
-      expectedEditabilityChange = user.canChange(viewModel.document) && !user.canChange(document)
-    }
-
     Task {
       do {
         saving = true
-        try await viewModel.updateDocument { $0 = document }
-        Haptics.shared.notification(.success)
+        try await viewModel.edit {
+          $0.owner = document.owner
+          $0.permissions = document.permissions
+        }
         saving = false
         dismiss()
-      } catch let RequestError.unexpectedStatusCode(code, detail) where code == .notFound {
-        if expectedVisibilityChange {
-          Logger.shared.info(
-            "Document update resulted in \(code.rawValue, privacy: .public) as expected due to permission change"
-          )
-          viewModel.document = document
-          Haptics.shared.notification(.success)
-          dismiss()
-        } else {
-          let error = RequestError.unexpectedStatusCode(code: code, detail: detail)
-          Logger.shared.error("Error updating document: \(error)")
-          errorController.push(mutationError: error)
-        }
-        saving = false
-      } catch let RequestError.forbidden(body) {
-        if expectedEditabilityChange {
-          Logger.shared.info(
-            "Document update resulted in forbidden as expected due to permission change")
-          viewModel.document = document
-          Haptics.shared.notification(.success)
-          dismiss()
-        } else {
-          let error = RequestError.forbidden(detail: body)
-          Logger.shared.error("Error updating document: \(error)")
-          errorController.push(mutationError: error)
-        }
-        saving = false
       } catch {
         saving = false
         Logger.shared.error("Error updating document: \(error)")

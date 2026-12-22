@@ -75,7 +75,7 @@ struct CustomFieldsEditSheet: View {
     Task {
       do {
         saving = true
-        try await viewModel.updateDocument {
+        try await viewModel.edit {
           // Only the single field, so that a newer value of another field stays.
           if let singleField {
             $0.customFields.copyEntry(for: singleField, from: customFields)
@@ -83,7 +83,6 @@ struct CustomFieldsEditSheet: View {
             $0.customFields = customFields
           }
         }
-        Haptics.shared.notification(.success)
         saving = false
         dismiss()
       } catch {

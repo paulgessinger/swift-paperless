@@ -161,9 +161,23 @@ public class TransientRepository {
 extension TransientRepository: Repository {
   // MARK: - Documents
 
+  /// Puts the whole document in place, adding it if it's new.
+  @discardableResult
   public func update(document: Document) async throws -> Document {
     documents[document.id] = document
     return document
+  }
+
+  public func update(document: Document, changing attributes: Set<DocumentAttribute>) async throws
+    -> Document
+  {
+    await onRequest?("updateDocument")
+    guard var stored = documents[document.id] else {
+      throw RequestError.unexpectedStatusCode(code: .notFound, body: Data())
+    }
+    stored.copy(attributes, from: document)
+    documents[document.id] = stored
+    return stored
   }
 
   public func removeInboxTags(documentID: UInt) async throws -> Document {

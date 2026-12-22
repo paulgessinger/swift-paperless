@@ -118,17 +118,13 @@ struct TagsEditSheet: View {
 
   private func save() {
     Task {
-      let originalTags = viewModel.document.tags
       do {
         saving = true
-        viewModel.document.tags = tagIds
-        try await viewModel.updateDocument()
-        Haptics.shared.notification(.success)
+        try await viewModel.edit { $0.tags = tagIds }
         saving = false
         dismiss()
       } catch {
         saving = false
-        viewModel.document.tags = originalTags
         errorController.push(mutationError: error)
       }
     }
