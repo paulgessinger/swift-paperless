@@ -6,12 +6,30 @@
 import AppShared
 import Persistence
 import SwiftUI
+import os
 
-/// The server a share uploads to.
+/// The server a share uploads to, and a menu to pick another one where there
+/// are several.
 struct ShareServerPill: View {
-  let label: String
+  let model: ShareImportModel
 
-  var body: some View {
+  @Environment(ConnectionManager.self) private var connectionManager
+  @EnvironmentObject private var errorController: ErrorController
+
+  private var hasChoice: Bool { connectionManager.connections.count > 1 }
+
+  private func select(_ connection: StoredConnection) {
+    Task {
+      do {
+        try await model.switchServer(to: connection)
+      } catch {
+        Logger.shared.error("Moving a share to another server failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
+  private var pill: some View {
     HStack(spacing: 10) {
       Image(systemName: "server.rack")
         .foregroundStyle(.secondary)
@@ -21,17 +39,45 @@ struct ShareServerPill: View {
           .fontWeight(.semibold)
           .textCase(.uppercase)
           .foregroundStyle(.secondary)
-        Text(label)
+        let title = connectionManager.title(of: model.server)
+        Text(title.name ?? title.address)
           .font(.subheadline)
+          .foregroundStyle(.primary)
           .lineLimit(1)
           .truncationMode(.middle)
       }
       Spacer(minLength: 0)
+      if model.isSwitchingServer {
+        ProgressView()
+      } else if hasChoice {
+        Image(systemName: "chevron.up.chevron.down")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 10)
-    .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .background(
+      Color(uiColor: .quaternarySystemFill),
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .contentShape(.rect)
     .accessibilityElement(children: .combine)
+  }
+
+  var body: some View {
+    if hasChoice {
+      Menu {
+        ConnectionSelectionViews(
+          connectionManager: connectionManager, selected: model.server.id, onSelect: select)
+      } label: {
+        pill
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint(Text(.settings(.chooseServerAccessibilityLabel)))
+    } else {
+      pill
+    }
   }
 }
 
@@ -224,19 +270,29 @@ public struct ShareImportView: View {
   }
 
   public var body: some View {
+    content
+      // An edit or upload now would be for the old server.
+      .allowsHitTesting(!model.isSwitchingServer)
+  }
+
+  @ViewBuilder
+  private var content: some View {
     switch model.phase {
     case .editing(.single(let session)):
       AddDocumentSheet(
         session: session, onSaved: { model.didSave([$0.id]) }, onClose: model.editingFinished
       ) {
-        ShareServerPill(label: model.serverLabel)
+        ShareServerPill(model: model)
       }
+      // The sheet keeps the session it was made with.
+      .id(session.id)
     case .editing(.bulk(let editor)):
       ImportBulkEditSheet(
         editor: editor, onSaved: { model.didSave($0.map(\.id)) }, onClose: model.editingFinished
       ) {
-        ShareServerPill(label: model.serverLabel)
+        ShareServerPill(model: model)
       }
+      .id(editor.id)
     case .status:
       if let editor = model.singleEditor, model.saved.count == 1 {
         ShareSingleStatusView(model: model, editor: editor)

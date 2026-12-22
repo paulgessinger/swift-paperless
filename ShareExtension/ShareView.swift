@@ -98,7 +98,7 @@ struct ShareView: View {
       }
       phase = .ready(
         ShareImportModel(
-          queue: queue, store: store, activity: activity, serverLabel: stored.label,
+          queue: queue, store: store, activity: activity, server: stored,
           drafts: drafts, close: callback))
     } catch {
       Logger.shared.error("Unable to take the shared items: \(error)")
