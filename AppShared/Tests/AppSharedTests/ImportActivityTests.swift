@@ -163,7 +163,7 @@ struct ImportActivityTests {
 
     // A hanging upload shows its progress.
     harness.transport.script(.hang)
-    try await harness.store.enqueue([drafts[0].id])
+    try await harness.store.enqueue([drafts[0].id], of: harness.server)
     await harness.engine.kick()
     try await waitUntil(
       { model.snapshot[.uploading].first?.progress?.sentBytes == 1 },
@@ -175,7 +175,7 @@ struct ImportActivityTests {
 
     // A 401 parks the next one.
     harness.transport.script(.fail(.unauthorized(detail: "no"), sent: 0))
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
     await harness.run()
     try await waitUntil(
       { model.snapshot[.needsAttention].contains { $0.attention == .signIn } },

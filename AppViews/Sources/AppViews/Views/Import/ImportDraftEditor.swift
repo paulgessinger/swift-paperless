@@ -70,12 +70,11 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
     ImportDefaults.shared.useOriginalFilename = value
   }
 
-  /// Reads the draft again, after it was moved to another server.
-  func reload() async throws {
-    guard let current = try await imports.database.pendingImport(id: pending.id) else { return }
+  /// Shows the draft as it is after it was moved to another server.
+  func adopt(moved record: PendingImportRecord) {
     withAnimation {
-      pending = current
-      document = current.protoDocument
+      pending.record = record
+      document = pending.protoDocument
     }
   }
 
@@ -83,7 +82,9 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
     let metadata = PendingImportMetadata(
       document: document, useOriginalFilename: useOriginalFilename,
       names: ImportElementNames(store: store), previous: pending.record.metadata)
-    pending.record = try await imports.updateMetadata(id: pending.id) { $0 = metadata }
+    pending.record = try await imports.updateMetadata(
+      id: pending.id, of: pending.record.serverId
+    ) { $0 = metadata }
     self.document = document
   }
 }

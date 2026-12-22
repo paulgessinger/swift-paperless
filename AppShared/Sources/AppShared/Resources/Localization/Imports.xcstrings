@@ -711,6 +711,18 @@
         }
       }
     },
+    "draftMoved" : {
+      "comment" : "Error when an open draft can't be saved, because the share sheet moved it to another server meanwhile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This draft was moved to another server. Close it and open it again."
+          }
+        }
+      }
+    },
     "draftsCount" : {
       "comment" : "Title of a row in Uploads, above the name of a server: how many drafts there are for it. A draft is a document kept on the device that has not been uploaded yet. %lld is their number.",
       "extractionState" : "manual",

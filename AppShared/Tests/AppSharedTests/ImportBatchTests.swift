@@ -37,7 +37,8 @@ struct ImportBatchTests {
 
     try await harness.store.applyShared(
       changesFrom: PendingImportMetadata(), to: shared,
-      titles: [drafts[0].id: "First", drafts[2].id: "Third"], drafts: drafts.map(\.id))
+      titles: [drafts[0].id: "First", drafts[2].id: "Third"], drafts: drafts.map(\.id),
+      of: harness.server)
 
     let stored = try await harness.database.pendingImports()
     #expect(stored.map(\.record.metadata.title) == ["First", "b", "Third"])
@@ -107,12 +108,12 @@ struct ImportBatchTests {
   func sharedMetadataNeedsDrafts() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf")
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
 
     await #expect(throws: ImportTransitionError.notADraft(.queued)) {
       try await harness.store.applyShared(
         changesFrom: PendingImportMetadata(), to: PendingImportMetadata(asn: 5),
-        drafts: drafts.map(\.id))
+        drafts: drafts.map(\.id), of: harness.server)
     }
     #expect(try await harness.database.pendingImport(id: drafts[0].id)?.record.metadata.asn == nil)
   }
@@ -123,7 +124,7 @@ struct ImportBatchTests {
     let drafts = try await harness.drafts("a.pdf", "b.pdf")
     let created = Date(timeIntervalSince1970: 1_000_000)
     let element = PendingImportMetadata.Reference(id: 4, name: "Old")
-    try await harness.store.updateMetadata(id: drafts[0].id) {
+    try await harness.store.updateMetadata(id: drafts[0].id, of: harness.server) {
       $0 = PendingImportMetadata(
         title: "A", asn: 7, created: created, correspondent: element, documentType: element,
         storagePath: element, tags: [element],
@@ -143,11 +144,31 @@ struct ImportBatchTests {
       ])
   }
 
+  @Test("A form opened before a draft was moved cannot write to it or save it")
+  func moveEndsOtherEdits() async throws {
+    let harness = try ImportHarness()
+    let id = try await harness.drafts("a.pdf")[0].id
+    let moved = try await harness.store.move([id], to: harness.other, tags: [])
+
+    await #expect(throws: ImportTransitionError.movedToOtherServer) {
+      try await harness.store.updateMetadata(id: id, of: harness.server) { $0.asn = 5 }
+    }
+    await #expect(throws: ImportTransitionError.movedToOtherServer) {
+      try await harness.store.applyShared(
+        changesFrom: PendingImportMetadata(), to: PendingImportMetadata(asn: 5), drafts: [id],
+        of: harness.server)
+    }
+    await #expect(throws: ImportTransitionError.movedToOtherServer) {
+      try await harness.store.enqueue([id], of: harness.server)
+    }
+    #expect(try await harness.database.pendingImport(id: id)?.record == moved[0])
+  }
+
   @Test("Drafts stay on their server if one was saved for upload")
   func moveNeedsDrafts() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf")
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
 
     await #expect(throws: ImportTransitionError.notADraft(.queued)) {
       try await harness.store.move(drafts.map(\.id), to: harness.other, tags: [])
@@ -160,7 +181,7 @@ struct ImportBatchTests {
   func keepOrDiscard() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf", "c.pdf")
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
 
     // "Keep N for later" is leaving them; "Discard N" is this.
     let discarded = try await harness.store.discard(drafts.map(\.id), in: [.draft])
@@ -212,7 +233,8 @@ struct ImportBatchTests {
     var drafts = try await harness.store.createDrafts(
       documents: try images(harness, "p1.jpg", "p2.jpg").map { [$0] },
       serverID: harness.server, origin: .app, metadata: PendingImportMetadata(tags: [inbox]))
-    drafts[1].record = try await harness.store.updateMetadata(id: drafts[1].id) {
+    drafts[1].record = try await harness.store.updateMetadata(id: drafts[1].id, of: harness.server)
+    {
       $0.title = "Second"
       $0.asn = 7
       $0.tags.append(own)
@@ -220,7 +242,7 @@ struct ImportBatchTests {
 
     let combined = try await harness.store.combine(drafts.map(\.id))
     let combination = try #require(ImportCombination(of: drafts, as: combined))
-    try await harness.store.updateMetadata(id: combined.id) {
+    try await harness.store.updateMetadata(id: combined.id, of: harness.server) {
       $0.title = "Both"
       $0.asn = 9
       $0.correspondent = bank
@@ -232,6 +254,37 @@ struct ImportBatchTests {
       parts.map(\.record.metadata) == [
         PendingImportMetadata(title: "p1", asn: 9, correspondent: bank),
         PendingImportMetadata(title: "Second", asn: 7, correspondent: bank, tags: [own]),
+      ])
+  }
+
+  @Test(
+    "Photos moved while combined get back their titles and dates, and nothing of the old server")
+  func splitAfterMove() async throws {
+    let harness = try ImportHarness()
+    let element = PendingImportMetadata.Reference(id: 4, name: "Old")
+    let inbox = PendingImportMetadata.Reference(id: 1, name: "Inbox")
+    let created = Date(timeIntervalSince1970: 1_000_000)
+    var drafts = try await harness.store.createDrafts(
+      documents: try images(harness, "p1.jpg", "p2.jpg").map { [$0] },
+      serverID: harness.server, origin: .app)
+    drafts[1].record = try await harness.store.updateMetadata(
+      id: drafts[1].id, of: harness.server
+    ) {
+      $0 = PendingImportMetadata(
+        title: "Second", asn: 7, created: created, correspondent: element, tags: [element])
+    }
+    let combined = try await harness.store.combine(drafts.map(\.id))
+    var combination = try #require(ImportCombination(of: drafts, as: combined))
+
+    try await harness.store.move([combined.id], to: harness.other, tags: [inbox])
+    combination.move(tags: [inbox])
+    let parts = try await harness.store.split(combined.id, restoring: combination)
+
+    #expect(parts.allSatisfy { $0.record.serverId == harness.other })
+    #expect(
+      parts.map(\.record.metadata) == [
+        PendingImportMetadata(title: "p1", tags: [inbox]),
+        PendingImportMetadata(title: "Second", created: created, tags: [inbox]),
       ])
   }
 
@@ -255,7 +308,7 @@ struct ImportBatchTests {
       try await harness.store.split(pdf.id)
     }
 
-    try await harness.store.enqueue([photos[1].id])
+    try await harness.store.enqueue([photos[1].id], of: harness.server)
     await #expect(throws: PendingImportError.unexpectedState(photos[1].id, .queued)) {
       try await harness.store.combine(photos.map(\.id))
     }

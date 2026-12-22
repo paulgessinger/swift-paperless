@@ -105,13 +105,17 @@ struct ImportStoreTests {
     let harness = try ImportHarness()
     let draft = try await harness.drafts("a.pdf")[0]
 
-    try await harness.store.updateMetadata(id: draft.id) { $0.title = "Renamed" }
+    try await harness.store.updateMetadata(id: draft.id, of: harness.server) {
+      $0.title = "Renamed"
+    }
     #expect(
       try await harness.database.pendingImport(id: draft.id)?.record.metadata.title == "Renamed")
 
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.enqueue([draft.id], of: harness.server)
     await #expect(throws: ImportTransitionError.notADraft(.queued)) {
-      try await harness.store.updateMetadata(id: draft.id) { $0.title = "Too late" }
+      try await harness.store.updateMetadata(id: draft.id, of: harness.server) {
+        $0.title = "Too late"
+      }
     }
   }
 
@@ -119,10 +123,10 @@ struct ImportStoreTests {
   func illegalTransition() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf")
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
 
-    await #expect(throws: ImportTransitionError.illegal(transition: "enqueue", from: .queued)) {
-      try await harness.store.enqueue(drafts.map(\.id))
+    await #expect(throws: ImportTransitionError.notADraft(.queued)) {
+      try await harness.store.enqueue(drafts.map(\.id), of: harness.server)
     }
     #expect(try await harness.state(drafts[0].id) == .draft)
 
@@ -136,7 +140,7 @@ struct ImportStoreTests {
     let harness = try ImportHarness()
     let draft = try await harness.drafts("a.pdf")[0]
     let failure = ImportFailure(kind: .http, status: 500, serverReached: true)
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.enqueue([draft.id], of: harness.server)
     try await harness.store.apply(.beginUpload(filename: "a.pdf"), to: draft.id)
     try await harness.store.apply(.fail(failure), to: draft.id)
 
@@ -148,8 +152,8 @@ struct ImportStoreTests {
 
     try await harness.store.edit(draft.id)
     #expect(try await harness.state(draft.id) == .draft)
-    try await harness.store.updateMetadata(id: draft.id) { $0.title = "Fixed" }
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.updateMetadata(id: draft.id, of: harness.server) { $0.title = "Fixed" }
+    try await harness.store.enqueue([draft.id], of: harness.server)
     #expect(try await harness.database.pendingImport(id: draft.id)?.record.attemptCount == 2)
   }
 
@@ -157,7 +161,7 @@ struct ImportStoreTests {
   func discard() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf", "c.pdf")
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
 
     let ids = [drafts[0].id, drafts[1].id, UUID()]
     #expect(try await harness.store.discard(ids, in: [.failed]).isEmpty)

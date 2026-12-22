@@ -25,6 +25,8 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   public let isNew: Bool
 
   public private(set) var drafts: [PendingImport]
+  /// The server the drafts are edited for.
+  @ObservationIgnored private var serverID: UUID
   /// What the drafts have in common. Its title is not used.
   public var document: ProtoDocument
   /// `document` as it is stored on the drafts: what edits are compared with.
@@ -47,6 +49,7 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     self.store = store
     self.isNew = isNew
     self.drafts = drafts
+    serverID = drafts[0].record.serverId
     stored = Self.commonDocument(of: drafts)
     document = stored
   }
@@ -129,34 +132,34 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     }
     try await imports.applyShared(
       changesFrom: metadata(stored), to: metadata(document), titles: editedTitles,
-      drafts: ids)
+      drafts: ids, of: serverID)
     try await reload()
   }
 
-  /// Reads the drafts again and drops those that are no longer drafts.
+  /// Reads the drafts again and drops those that are no longer drafts of the
+  /// server.
   public func reload() async throws {
-    adopt(try await currentDrafts())
-  }
-
-  private func currentDrafts() async throws -> [PendingImport] {
     var current: [PendingImport] = []
     for id in ids {
       if let pending = try await imports.database.pendingImport(id: id),
-        pending.record.state == .draft
+        pending.record.state == .draft, pending.record.serverId == serverID
       {
         current.append(pending)
       }
     }
-    return current
+    adopt(current)
   }
 
-  /// ``reload()`` after the drafts were moved to another server. What they were
-  /// before they were combined refers to the old one.
-  func reloadMoved() async throws {
-    let drafts = try await currentDrafts()
+  /// Shows the drafts as they are after they were moved to another server.
+  /// - Parameters:
+  ///   - records: one for each of ``ids``, in that order.
+  ///   - tags: what the move replaced their tags by.
+  func adopt(moved records: [PendingImportRecord], tags: [PendingImportMetadata.Reference]) {
+    guard let first = records.first else { return }
+    serverID = first.serverId
+    combination?.move(tags: tags)
     withAnimation {
-      combination = nil
-      adopt(drafts)
+      adopt(zip(drafts, records).map { PendingImport(record: $1, files: $0.files) })
     }
   }
 
@@ -190,7 +193,7 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   /// Saves every draft for upload.
   public func saveAll() async throws {
     try await persist()
-    try await queue.save(ids)
+    try await queue.save(ids, of: serverID)
   }
 
   /// Deletes one draft and keeps editing the others, with what was edited so

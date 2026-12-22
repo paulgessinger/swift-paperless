@@ -57,16 +57,11 @@ public final class ShareImportModel {
     self.activity = activity
     self.server = server
     self.close = close
-    phase = .status
-    edit(drafts)
-    activity.start()
-  }
-
-  private func edit(_ drafts: [PendingImport]) {
     let presentation = ImportEditPresentation.make(
       drafts: drafts, isNew: true, queue: queue, store: store)
     singleEditor = if case .single(let session) = presentation { session.editor } else { nil }
     phase = presentation.map { .editing($0) } ?? .status
+    activity.start()
   }
 
   /// Moves the drafts to `target`, for this share only: the app stays on its
@@ -87,19 +82,23 @@ public final class ShareImportModel {
       try await editor.persist()
       ids = editor.ids
     }
+    // Leaves the store on the old server if it throws.
+    try await store.activate(connection: target)
+    let tags = await store.importDefaults().tags
+    let moved: [PendingImportRecord]
     do {
-      try await store.activate(connection: target)
-      try await queue.store.move(ids, to: target.id, tags: store.importDefaults().tags)
+      moved = try await queue.store.move(ids, to: target.id, tags: tags)
     } catch {
-      // The drafts are still for the old server, and so has to be the store.
+      // The drafts are still for the old server, and so should the store be.
+      // Its session was in use a moment ago, so this is not expected to fail.
       try? await store.activate(connection: server)
       throw error
     }
     server = target
     Task { try? await store.sync() }
     switch presentation {
-    case .single(let session): try await session.editor.reload()
-    case .bulk(let editor): try await editor.reloadMoved()
+    case .single(let session): session.editor.adopt(moved: moved[0])
+    case .bulk(let editor): editor.adopt(moved: moved, tags: tags)
     }
   }
 

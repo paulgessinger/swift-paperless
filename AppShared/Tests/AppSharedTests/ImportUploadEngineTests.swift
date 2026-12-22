@@ -65,7 +65,7 @@ struct EngineHarness {
       let draft = try await imports.store.createDrafts(
         documents: [[try imports.source(name, bytes: 100)]], serverID: serverID ?? server,
         origin: .app)[0]
-      try await store.enqueue([draft.id])
+      try await store.enqueue([draft.id], of: serverID ?? server)
       clock.advance(1)
       ids.append(draft.id)
     }
@@ -522,8 +522,10 @@ struct ImportUploadEngineTests {
           ImportSource(url: try ImportFixtures.image("p2.png", type: .png, in: fixtures)),
         ]
       ], serverID: harness.server, origin: .app)[0]
-    try await harness.store.updateMetadata(id: draft.id) { $0.title = "Lease 2026" }
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.updateMetadata(id: draft.id, of: harness.server) {
+      $0.title = "Lease 2026"
+    }
+    try await harness.store.enqueue([draft.id], of: harness.server)
 
     await harness.run()
 
@@ -539,7 +541,7 @@ struct ImportUploadEngineTests {
     let draft = try await harness.store.createDrafts(
       documents: [[try harness.imports.source("a.pdf"), try harness.imports.source("b.txt")]],
       serverID: harness.server, origin: .app)[0]
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.enqueue([draft.id], of: harness.server)
 
     await harness.run()
 
