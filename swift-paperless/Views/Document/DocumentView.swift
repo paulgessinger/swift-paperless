@@ -846,6 +846,9 @@ struct DocumentView: View {
           let urls = try await ImportIntake.files(from: selectedPhotos)
           selectedPhotos = []
           await beginImport(urls)
+          if let directory = urls.first?.deletingLastPathComponent() {
+            try? FileManager.default.removeItem(at: directory)
+          }
         } catch {
           preparingImport = false
           Logger.shared.error("Got error when creating PDF from photos: \(error)")

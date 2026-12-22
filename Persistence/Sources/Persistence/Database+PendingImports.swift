@@ -58,14 +58,6 @@ extension Database {
     }
   }
 
-  /// How many imports per server hold files that exist only on this device
-  /// (``PendingImportRecord/State/unsent``): what removing the server deletes.
-  public func unsentPendingImportCounts() async throws -> [UUID: Int] {
-    try await wrappingAsync("unsentPendingImportCounts") {
-      try await writer.read(Self.fetchUnsentPendingImportCounts)
-    }
-  }
-
   // MARK: - Writes
 
   /// Deletes and inserts imports in one transaction: creating drafts, and
@@ -152,23 +144,6 @@ extension Database {
     }.get()[0]
   }
 
-  /// Replaces an import's file rows, for a reorder or a removed page.
-  public func setPendingImportFiles(
-    _ files: [PendingImportFileRecord], importID: UUID
-  ) async throws {
-    try await wrappingAsync("setPendingImportFiles") {
-      try await writer.write { db in
-        _ =
-          try PendingImportFileRecord
-          .filter(Column("import_id") == importID)
-          .deleteAll(db)
-        for file in files {
-          try file.insert(db)
-        }
-      }
-    }
-  }
-
   /// Deletes the imports and, by cascade, their file rows. With `states`,
   /// only those in one of them.
   /// - Returns: the deleted ids.
@@ -229,11 +204,6 @@ extension Database {
         .removeDuplicates())
   }
 
-  /// Live ``unsentPendingImportCounts()``.
-  public func observeUnsentPendingImportCounts() -> AsyncThrowingStream<[UUID: Int], Error> {
-    stream(ValueObservation.tracking(Self.fetchUnsentPendingImportCounts).removeDuplicates())
-  }
-
   // MARK: - Query bodies
 
   private static func updatePendingImports(
@@ -286,16 +256,5 @@ extension Database {
       .fetchAll(db)
     let byImport = Dictionary(grouping: files, by: \.importId)
     return records.map { PendingImport(record: $0, files: byImport[$0.id] ?? []) }
-  }
-
-  private static func fetchUnsentPendingImportCounts(_ db: GRDB.Database) throws -> [UUID: Int] {
-    let rows = try Row.fetchAll(
-      db,
-      PendingImportRecord
-        .filter(PendingImportRecord.State.unsent.map(\.rawValue).contains(Column("state")))
-        .select(Column("server_id"), count(Column("id")).forKey("count"))
-        .group(Column("server_id")))
-    return Dictionary(
-      uniqueKeysWithValues: rows.map { ($0["server_id"] as UUID, $0["count"] as Int) })
   }
 }

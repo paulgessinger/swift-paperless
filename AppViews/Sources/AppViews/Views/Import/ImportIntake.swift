@@ -65,6 +65,7 @@ public enum ImportIntake {
 
   /// Writes the picked photos to temporary files in their original encoding,
   /// to be copied by ``createDrafts(from:securityScoped:origin:sourceApp:combineImages:queue:store:)``.
+  /// They share a directory, which the caller removes.
   public static func files(from photos: [PhotosPickerItem]) async throws -> [URL] {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("photo-import-\(UUID().uuidString)", isDirectory: true)

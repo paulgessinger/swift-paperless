@@ -57,9 +57,11 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public func updateDocument(_ change: (inout ProtoDocument) -> Void) async throws {
     var changed = document
     change(&changed)
+    let hadCreated = document.created != nil
+    let hasCreated = changed.created != nil
     try await persist(changed, useOriginalFilename: useOriginalFilename)
     // Removing or setting the date is remembered for the next import.
-    ImportDefaults.shared.includesCreated = changed.created != nil
+    if hasCreated != hadCreated { ImportDefaults.shared.includesCreated = hasCreated }
   }
 
   public func setUseOriginalFilename(_ value: Bool) async throws {

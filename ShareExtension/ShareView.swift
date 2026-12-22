@@ -23,7 +23,8 @@ struct ShareView: View {
     case loading
     case ready(ShareImportModel)
     case invalidAttachment
-    /// The database is not the one the app reads: nothing could be saved.
+    /// Nothing can be saved: the database is not the one the app reads, or the
+    /// server's session could not be built.
     case unavailable
   }
 
@@ -82,6 +83,7 @@ struct ShareView: View {
       }
     } catch {
       Logger.api.error("Could not build repository for active connection: \(error)")
+      phase = .unavailable
       errorController.push(error: error)
       return
     }
