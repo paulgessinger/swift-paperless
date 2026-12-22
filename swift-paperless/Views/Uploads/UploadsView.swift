@@ -19,17 +19,15 @@ struct UploadsView: View {
   @Environment(\.importQueue) private var queue
   @EnvironmentObject private var errorController: ErrorController
 
-  /// The drafts open in the add document sheet.
-  @State private var editSession: ImportEditSession?
-
-  /// Opens imports of the active server in the add document sheet.
+  /// Opens imports of the active server in their form, on top of the list.
   private func edit(_ ids: [UUID]) {
     guard let queue else { return }
     Task {
       do {
-        let drafts = try await ImportEditSession.drafts(ids, queue: queue)
-        editSession = drafts.first.map {
-          ImportEditSession(queue: queue, store: store, draft: $0, isNew: false)
+        if let presentation = try await ImportEditPresentation.editing(
+          ids, queue: queue, store: store)
+        {
+          navPath.append(.importEdit(presentation))
         }
       } catch {
         Logger.shared.error("Unable to edit imports: \(error)")
@@ -49,6 +47,8 @@ struct UploadsView: View {
             DocumentDetailView(store: store, document: document, navPath: $navPath)
           case .importDetail(let id):
             ImportDetailView(importID: id, navPath: $navPath, edit: edit)
+          case .importEdit(let presentation):
+            ImportEditSheet(presentation, pushed: true)
           default:
             EmptyView()
           }
@@ -56,9 +56,6 @@ struct UploadsView: View {
     }
     .task {
       store.startTaskPolling()
-    }
-    .sheet(item: $editSession) { session in
-      AddDocumentSheet(session: session)
     }
   }
 }
@@ -81,6 +78,8 @@ private struct UploadsList: View {
 
   @State private var selection = Set<ImportActivityItem.ID>()
   @State private var editMode: EditMode = .inactive
+  /// The drafts whose discarding waits for a confirmation.
+  @State private var discardedGroup: ImportDraftGroup?
 
   private var snapshot: ImportActivitySnapshot {
     activity?.snapshot ?? ImportActivitySnapshot()
@@ -184,7 +183,7 @@ private struct UploadsList: View {
     }
   }
 
-  /// A row that opens a sheet, with the chevron a navigation link would have.
+  /// A row that opens the form of drafts, with the chevron of a navigation link.
   private func formButton(_ ids: [UUID], @ViewBuilder label: () -> some View) -> some View {
     Button {
       edit(ids)
@@ -200,6 +199,53 @@ private struct UploadsList: View {
       }
     }
     .tint(.primary)
+  }
+
+  /// Drafts added together, which open in the bulk edit sheet.
+  private func groupRow(_ group: ImportDraftGroup) -> some View {
+    formButton(group.items.map(\.id)) {
+      ImportDraftGroupRow(group: group)
+    }
+    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+      // Not the destructive role, which would take the row out before the
+      // confirmation is answered.
+      Button {
+        discardedGroup = group
+      } label: {
+        Label(localized: .imports(.actionDiscardShort), systemImage: "trash")
+      }
+      .tint(.red)
+    }
+    // Anchored to the row it discards.
+    .confirmationDialog(
+      Text(String(localized: .imports(.discardGroupTitle(group.items.count)))),
+      isPresented: Binding(
+        get: { discardedGroup?.id == group.id }, set: { if !$0 { discardedGroup = nil } }),
+      titleVisibility: .visible,
+      presenting: group
+    ) { group in
+      Button(String(localized: .imports(.closeDiscard(group.items.count))), role: .destructive) {
+        discard(group.items.map(\.id))
+      }
+    } message: { _ in
+      Text(.imports(.discardGroupMessage))
+    }
+  }
+
+  /// The drafts, those added together as one row. Selecting takes them apart.
+  @ViewBuilder
+  private var draftRows: some View {
+    if editMode == .inactive {
+      ForEach(ImportDraftGroup.groups(of: drafts)) { group in
+        if group.items.count > 1 {
+          groupRow(group)
+        } else {
+          row(group.items[0])
+        }
+      }
+    } else {
+      ForEach(drafts) { row($0) }
+    }
   }
 
   @ViewBuilder
@@ -251,7 +297,11 @@ private struct UploadsList: View {
         let items = items(in: section)
         if !items.isEmpty {
           Section {
-            ForEach(items) { row($0) }
+            if section == .drafts {
+              draftRows
+            } else {
+              ForEach(items) { row($0) }
+            }
           } header: {
             Text(header(section))
           } footer: {
@@ -275,6 +325,10 @@ private struct UploadsList: View {
         }
       }
     }
+  }
+
+  private var selectedDrafts: [UUID] {
+    drafts.map(\.id).filter(selection.contains)
   }
 
   private var dismissable: [ImportActivityItem] {
@@ -339,6 +393,16 @@ private struct UploadsList: View {
             }
           }
           .disabled(selected.isEmpty)
+        }
+      }
+
+      if editMode == .active, !selectedDrafts.isEmpty {
+        ToolbarItem(placement: .bottomBar) {
+          Button(String(localized: .imports(.bulkTitleDrafts(selectedDrafts.count)))) {
+            edit(selectedDrafts)
+            editMode = .inactive
+            selection = []
+          }
         }
       }
 

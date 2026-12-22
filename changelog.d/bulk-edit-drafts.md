@@ -1,0 +1,4 @@
+- Several photos can be added as one PDF or as separate documents, and the choice can be changed while they are drafts
+- Several documents added at once, or several drafts selected in Uploads, can be edited together: fields set once apply to all of them, and each can be opened to change it on its own
+- In the list of documents to upload together, each document has a menu to open, preview, rename or remove it, also by touching and holding it
+- When documents edited together have different values in a field, it shows Varies, and each document in the list shows what it will be uploaded with

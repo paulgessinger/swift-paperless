@@ -325,16 +325,19 @@ public struct DocumentTagsSection: View {
   let transitionID: TransitionID?
   let namespace: Namespace.ID?
   let enabled: Bool
+  let emptyText: LocalizedStringResource
 
+  /// - Parameter emptyText: shown when there are no tags.
   public init(
     tags: [Tag?], action: (() -> Void)?, transitionID: TransitionID?, namespace: Namespace.ID?,
-    enabled: Bool = true
+    enabled: Bool = true, emptyText: LocalizedStringResource = .app(.createDocumentNoTags)
   ) {
     self.tags = tags
     self.action = action
     self.transitionID = transitionID
     self.namespace = namespace
     self.enabled = enabled
+    self.emptyText = emptyText
   }
 
   public var body: some View {
@@ -346,7 +349,7 @@ public struct DocumentTagsSection: View {
           tags: tags, action: nil,
           content: {
             if tags.isEmpty {
-              Text(.app(.createDocumentNoTags))
+              Text(emptyText)
                 .foregroundStyle(.secondary)
             }
             Image(systemName: enabled ? "pencil" : "lock.fill")
