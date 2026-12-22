@@ -4,8 +4,6 @@
 //
 
 import AppShared
-import ImageIO
-import PDFKit
 import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
@@ -27,8 +25,9 @@ public struct ImportPagePreview: View {
 
   private enum Content {
     case loading
-    case pages(PDFDocument)
+    case pages([ImportPreviewPage])
     case thumbnail(UIImage?)
+    case tooLarge
   }
 
   let files: [File]
@@ -43,24 +42,20 @@ public struct ImportPagePreview: View {
     self.files = files
   }
 
-  /// Images become pages of one preview document, so several of them page
-  /// the same way a PDF does.
   private static func load(_ files: [File]) async -> Content {
     let urls = files.map(\.url)
+    guard ImportMemory.allows(.preview, on: urls) else { return .tooLarge }
     let types = urls.map { UTType(filenameExtension: $0.pathExtension) }
+    var pages: [ImportPreviewPage] = []
     if urls.count == 1, types[0]?.conforms(to: .pdf) == true {
-      if let document = await ImportPreviewDocuments.load(urls[0]) {
-        return .pages(document)
-      }
-    } else if !urls.isEmpty, types.allSatisfy({ $0?.conforms(to: .image) == true }) {
-      let images = await Task.detached { urls.compactMap(downsampled) }.value
-      let document = PDFDocument()
-      for image in images {
-        if let page = PDFPage(image: image) {
-          document.insert(page, at: document.pageCount)
-        }
-      }
-      if document.pageCount > 0 { return .pages(document) }
+      pages = await ImportPreviewPage.pages(ofPDF: urls[0])
+    } else if types.allSatisfy({ $0?.conforms(to: .image) == true }) {
+      pages = urls.compactMap(ImportPreviewPage.init(image:))
+    }
+    if let first = pages.first {
+      // Ready when the page shows.
+      _ = await ImportPageImages.shared.image(of: first)
+      return .pages(pages)
     }
     guard let url = urls.first else { return .thumbnail(nil) }
     let request = QLThumbnailGenerator.Request(
@@ -69,20 +64,6 @@ public struct ImportPagePreview: View {
     let thumbnail = try? await QLThumbnailGenerator.shared.generateBestRepresentation(
       for: request)
     return .thumbnail(thumbnail?.uiImage)
-  }
-
-  /// A screen-sized, upright copy: the preview does not need the camera's
-  /// full resolution in memory.
-  private nonisolated static func downsampled(_ url: URL) -> UIImage? {
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-    let options: [CFString: Any] = [
-      kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceThumbnailMaxPixelSize: 1600,
-    ]
-    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map {
-      UIImage(cgImage: $0)
-    }
   }
 
   private func open() {
@@ -96,10 +77,13 @@ public struct ImportPagePreview: View {
       Color.clear
         .frame(height: 240)
         .overlay { ProgressView() }
-    case .pages(let document):
-      PDFPagingPreview(
-        document: document, currentPage: $page, transitionID: TransitionID.doc,
-        transitionNamespace: namespace, onTap: open)
+    case .pages(let pages):
+      PagingPreview(
+        pageCount: pages.count, currentPage: $page, transitionID: TransitionID.doc,
+        transitionNamespace: namespace, onTap: open, aspectRatio: { pages[$0].aspectRatio }
+      ) { index in
+        ImportPreviewPageView(page: pages[index])
+      }
     case .thumbnail(let image):
       Button(action: open) {
         Group {
@@ -123,16 +107,18 @@ public struct ImportPagePreview: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(Text(.imports(.previewOpen)))
+    case .tooLarge:
+      ImportTooLargeNotice()
     }
   }
 
   private var indicator: Text? {
     switch content {
-    case .pages(let document):
-      Text(.app(.pageIndicator(page + 1, document.pageCount)))
+    case .pages(let pages):
+      Text(.app(.pageIndicator(page + 1, pages.count)))
     case .thumbnail:
       files.first.map { Text(verbatim: $0.url.pathExtension.uppercased()) }
-    case .loading:
+    case .loading, .tooLarge:
       nil
     }
   }
@@ -162,6 +148,7 @@ public struct ImportPagePreview: View {
       .task(id: files) {
         page = 0
         content = await Self.load(files)
+        if files.count == 1 { await ImportPreviewDocuments.prefetch(files[0].url) }
       }
       .importFilePreview(
         isPresented: $showPreview, files: files, page: $page, sourceID: TransitionID.doc,

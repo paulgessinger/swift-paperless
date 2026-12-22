@@ -49,6 +49,10 @@ public struct AddDocumentSheet<Header: View>: View {
     if let onClose { onClose() } else { dismiss() }
   }
 
+  private var keepForApp: (() -> Void)? {
+    onClose == nil ? nil : { finish() }
+  }
+
   private func save() {
     guard !saving else { return }
     saving = true
@@ -87,12 +91,16 @@ public struct AddDocumentSheet<Header: View>: View {
   }
 
   public var body: some View {
-    if pushed {
-      content
-    } else {
-      NavigationStack { content }
-        .interactiveDismissDisabled(session.isNew)
+    Group {
+      if pushed {
+        content
+      } else {
+        NavigationStack { content }
+          .interactiveDismissDisabled(session.isNew)
+      }
     }
+    // Edits are in the draft already.
+    .environment(\.keepImportsForApp, keepForApp)
   }
 
   private var content: some View {
