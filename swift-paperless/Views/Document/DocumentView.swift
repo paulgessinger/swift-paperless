@@ -99,12 +99,10 @@ struct DocumentView: View {
   @State private var isDataScannerAvailable = false
   @State private var showDocumentScanner = false
   @State private var showNetworkScanner = false
-  @State private var showCreateModal = false
-
-  @StateObject private var importModel = DocumentImportModel()
-  /// What a successful upload from the create sheet counts as.
-  @State private var uploadFeature: TelemetryFeature?
-  /// Whether the open create sheet has uploaded anything.
+  /// The drafts the add document sheet is editing.
+  @State private var importSession: ImportEditSession?
+  @Environment(\.importQueue) private var importQueue
+  /// Whether the open add document sheet has saved anything for upload.
   @State private var uploadedInCreateSheet = false
   /// Bumped when a create sheet that uploaded closes; may ask for a review.
   @State private var reviewTrigger = 0
@@ -126,20 +124,24 @@ struct DocumentView: View {
     _showSettings = showSettings
   }
 
-  /// Opens the create sheet; each document it uploads counts as `feature`.
-  private func presentCreateSheet(counting feature: TelemetryFeature) {
-    uploadFeature = feature
-    showCreateModal = true
-  }
-
-  private func createCallback() {
-    if let uploadFeature { TelemetryService.record(uploadFeature) }
-    ReviewPrompt.current.recordSignificantEvent()
-    uploadedInCreateSheet = true
-    importModel.pop()
-    if importModel.done {
-      showCreateModal = false
-      importModel.totalUrls = 0
+  /// Copies the files into drafts and opens the add document sheet on them.
+  /// The upload itself is counted when the server accepts it.
+  private func beginImport(
+    _ urls: [URL], securityScoped: Bool = false,
+    origin: PendingImportRecord.Origin = .app, sourceApp: String? = nil
+  ) async {
+    do {
+      let drafts = try await ImportIntake.createDrafts(
+        from: urls, securityScoped: securityScoped, origin: origin, sourceApp: sourceApp,
+        queue: importQueue, store: store)
+      guard let importQueue, !drafts.isEmpty else { return }
+      // One at a time: the others stay drafts in Uploads.
+      importSession = drafts.first.map {
+        ImportEditSession(queue: importQueue, store: store, draft: $0)
+      }
+    } catch {
+      Logger.shared.error("Unable to import files: \(error)")
+      errorController.push(error: error)
     }
   }
 
@@ -312,14 +314,6 @@ struct DocumentView: View {
       return String(localized: .app(.savedViewModified(savedView.name)))
     } else {
       return savedView.name
-    }
-  }
-
-  private var createDocumentTitle: String {
-    if importModel.totalUrls > 1 {
-      "\(String(localized: .app(.documentAdd))) (\(importModel.remaining) / \(importModel.totalUrls))"
-    } else {
-      String(localized: .app(.documentAdd))
     }
   }
 
@@ -759,16 +753,14 @@ struct DocumentView: View {
 
     .fileImporter(
       isPresented: $showFileImporter,
-      allowedContentTypes: [.pdf, .image],
+      allowedContentTypes: ImportIntake.fileTypes,
       allowsMultipleSelection: true,
       onCompletion: { result in
         Task { @MainActor in
           switch result {
           case .success(let urls):
             showFileImporter = false
-            await importModel.importFile(
-              result: urls, isSecurityScoped: true, errorController: errorController)
-            presentCreateSheet(counting: .importUploaded)
+            await beginImport(urls, securityScoped: true)
           case .failure(let failure):
             errorController.push(error: failure)
           }
@@ -789,9 +781,7 @@ struct DocumentView: View {
             switch result {
             case .success(let urls):
               showDocumentScanner = false
-              await importModel.importFile(
-                result: urls, isSecurityScoped: false, errorController: errorController)
-              presentCreateSheet(counting: .scanUploaded)
+              await beginImport(urls, origin: .scanner)
             case .failure(let failure):
               errorController.push(error: failure)
             }
@@ -804,18 +794,15 @@ struct DocumentView: View {
     .sheet(isPresented: $showNetworkScanner) {
       NetworkScannerView { url in
         Task { @MainActor in
-          await importModel.importFile(
-            result: [url], isSecurityScoped: false, errorController: errorController)
-          presentCreateSheet(counting: .networkScanUploaded)
+          await beginImport(
+            [url], origin: .scanner, sourceApp: PendingImportRecord.networkScannerSource)
         }
       }
     }
 
     .sheet(
-      isPresented: $showCreateModal,
+      item: $importSession,
       onDismiss: {
-        importModel.reset()
-        uploadFeature = nil
         // Screenshot captures run in preview mode; sync failures mean the
         // user is likely looking at an error.
         if uploadedInCreateSheet, !connectionManager.previewMode, store.syncFailures.isEmpty {
@@ -824,11 +811,10 @@ struct DocumentView: View {
         uploadedInCreateSheet = false
       }
     ) {
-      DocumentModelWrapper(
-        importModel: importModel,
-        callback: createCallback,
-        title: createDocumentTitle
-      )
+      session in
+      AddDocumentSheet(session: session) { _ in
+        uploadedInCreateSheet = true
+      }
       .environment(store)
       .environmentObject(errorController)
     }
@@ -850,12 +836,9 @@ struct DocumentView: View {
 
       Task { @MainActor in
         do {
-          let url = try await createPDFFrom(photos: selectedPhotos)
-          Logger.shared.debug("Have PDF at \(url)")
-          await importModel.importFile(
-            result: [url], isSecurityScoped: false, errorController: errorController)
+          let urls = try await ImportIntake.files(from: selectedPhotos)
           selectedPhotos = []
-          presentCreateSheet(counting: .importUploaded)
+          await beginImport(urls)
         } catch {
           Logger.shared.error("Got error when creating PDF from photos: \(error)")
           errorController.push(error: error)
@@ -870,6 +853,12 @@ struct DocumentView: View {
     }
 
     .onChange(of: routeManager.pendingRoute, initial: true, handlePendingRoute)
+
+    .onAppear {
+      guard routeManager.opensUploads else { return }
+      routeManager.opensUploads = false
+      showUploads = true
+    }
 
     .task {
       do {

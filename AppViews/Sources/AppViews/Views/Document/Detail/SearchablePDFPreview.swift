@@ -1,15 +1,14 @@
 //
 //  SearchablePDFPreview.swift
-//  swift-paperless
+//  AppViews
 //
 
 import AppShared
-import AppViews
 import Common
 import PDFKit
 import SwiftUI
 
-struct SearchablePDFPreview<TrailingContent: View>: View {
+public struct SearchablePDFPreview<TrailingContent: View>: View {
   private struct SearchablePDFView: UIViewRepresentable {
     let document: PDFDocument
     let bottomContentInset: CGFloat
@@ -329,7 +328,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
   // as `EmptyView` (via the convenience init below).
   let trailingContent: TrailingContent
 
-  init(
+  public init(
     document: PDFDocument,
     currentPage: Binding<Int>,
     showsDismissButton: Bool = true,
@@ -392,7 +391,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
               .foregroundStyle(.white)
           }
           .frame(maxHeight: .infinity)
-          .glassEffect(.regular.tint(.accent).interactive(), in: Circle())
+          .glassEffect(.regular.tint(.accentColor).interactive(), in: Circle())
 
           TextField(.app(.search), text: $query)
             .focused($isSearchFieldFocused)
@@ -587,7 +586,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
             } label: {
               Image(systemName: "magnifyingglass")
                 .font(.title2)
-                .foregroundStyle(.accent)
+                .foregroundStyle(Color.accentColor)
             }
 
             Spacer()
@@ -631,7 +630,7 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     SearchablePDFView(
       document: document,
       bottomContentInset: max(bottomBarHeight, 44) + 0,
@@ -962,7 +961,7 @@ private final class PDFFindDelegate: NSObject, PDFDocumentDelegate, @unchecked S
 }
 
 extension SearchablePDFPreview where TrailingContent == EmptyView {
-  init(
+  public init(
     document: PDFDocument,
     currentPage: Binding<Int>,
     showsDismissButton: Bool = true,

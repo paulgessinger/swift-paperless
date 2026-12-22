@@ -109,7 +109,7 @@ public struct TitleEditSheet<Editor: DocumentFieldEditor>: View {
               save()
             }
             .disabled(
-              title.trimmingCharacters(in: .whitespaces).isEmpty
+              (title.trimmingCharacters(in: .whitespaces).isEmpty && !viewModel.allowsEmptyTitle)
                 || title == viewModel.document.title)
           }
         }

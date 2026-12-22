@@ -73,6 +73,30 @@ public enum DetailLayout {
     }
   }
 
+  /// Those of `fields` that can be set while documents are created, in the same
+  /// order. Tags are added if there are any, since they are uploaded whether
+  /// they show or not.
+  /// - Parameters:
+  ///   - documents: how many documents share the fields. An archive serial
+  ///     number belongs to one.
+  ///   - supportsCustomFields: whether the server takes custom fields with an
+  ///     upload.
+  public static func creation(
+    _ fields: [DetailField], documents: Int, supportsCustomFields: Bool, hasTags: Bool
+  ) -> [DetailField] {
+    let result = fields.filter { field in
+      switch field {
+      case .field(.correspondent), .field(.documentType), .field(.created),
+        .field(.storagePath), .field(.tags):
+        true
+      case .field(.asn): documents == 1
+      case .field(.customField), .customFieldsButton: supportsCustomFields
+      case .field: false
+      }
+    }
+    return hasTags && !result.contains(.field(.tags)) ? result + [.field(.tags)] : result
+  }
+
   /// Whether a field takes a full row. Decided by its type, not its value, so
   /// that fields keep their place from one document to the next.
   public static func isWide(_ field: DetailField, customFields: [UInt: CustomField]) -> Bool {

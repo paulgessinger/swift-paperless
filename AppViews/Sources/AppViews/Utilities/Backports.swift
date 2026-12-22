@@ -206,3 +206,23 @@ public struct GlassEffectContainerCompat<Content: View>: View {
     }
   }
 }
+
+extension View {
+  /// Applies `.zoom` navigation transition only on iOS 26+.
+  /// On iOS 18, the zoom transition forces full-screen presentation which breaks sheet detent interaction.
+  public func sheetZoomTransition(sourceID: some Hashable, in namespace: Namespace.ID)
+    -> some View
+  {
+    apply {
+      #if targetEnvironment(macCatalyst)
+        $0
+      #else
+        if #available(iOS 26.0, *) {
+          $0.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+          $0
+        }
+      #endif
+    }
+  }
+}

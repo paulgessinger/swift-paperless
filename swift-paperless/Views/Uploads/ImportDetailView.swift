@@ -16,6 +16,8 @@ import os
 struct ImportDetailView: View {
   let importID: UUID
   @Binding var navPath: [NavigationState]
+  /// Opens imports in the add document sheet.
+  let edit: ([UUID]) -> Void
 
   @Environment(DocumentStore.self) private var store
   @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
@@ -107,7 +109,7 @@ struct ImportDetailView: View {
     case .retry:
       run { try await queue?.retry(importID) }
     case .edit:
-      run { try await queue?.store.edit(importID) }
+      edit([importID])
     case .open(let id):
       open(document: id)
     }
@@ -606,12 +608,16 @@ struct ImportDetailContent: View {
       switch record.state {
       case .failed, .rejected:
         primary(.imports(.actionRetryUpload), .retry)
-        secondary(.imports(.actionEditBeforeRetry), .edit)
+        if isActiveServer {
+          secondary(.imports(.actionEditBeforeRetry), .edit)
+        }
         destructive(.imports(.actionDiscard), .discard)
-      case .draft, .uploading:
+      case .uploading:
         destructive(.imports(.actionDiscard), .discard)
-      case .queued:
-        secondary(.imports(.actionEdit), .edit)
+      case .draft, .queued:
+        if isActiveServer {
+          secondary(.imports(.actionEdit), .edit)
+        }
         destructive(.imports(.actionDiscard), .discard)
       case .accepted, .consumed:
         EmptyView()
