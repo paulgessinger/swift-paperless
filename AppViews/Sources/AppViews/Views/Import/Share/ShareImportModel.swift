@@ -27,8 +27,10 @@ public final class ShareImportModel {
   public let queue: ImportQueue
   public let store: DocumentStore
   public let activity: ImportActivityModel
-  /// The name of the server the drafts are for.
-  public let serverLabel: String
+  /// The server the drafts are for.
+  public private(set) var server: StoredConnection
+  /// The drafts are being moved to another server.
+  public private(set) var isSwitchingServer = false
   @ObservationIgnored private let close: () -> Void
 
   public private(set) var phase: Phase
@@ -45,20 +47,56 @@ public final class ShareImportModel {
   ///   - drafts: the share's items, at least one.
   ///   - close: ends the extension's request.
   public init(
-    queue: ImportQueue, store: DocumentStore, activity: ImportActivityModel, serverLabel: String,
+    queue: ImportQueue, store: DocumentStore, activity: ImportActivityModel,
+    server: StoredConnection,
     drafts: [PendingImport], close: @escaping () -> Void
   ) {
     precondition(!drafts.isEmpty)
     self.queue = queue
     self.store = store
     self.activity = activity
-    self.serverLabel = serverLabel
+    self.server = server
     self.close = close
+    phase = .status
+    edit(drafts)
+    activity.start()
+  }
+
+  private func edit(_ drafts: [PendingImport]) {
     let presentation = ImportEditPresentation.make(
       drafts: drafts, isNew: true, queue: queue, store: store)
-    if case .single(let session) = presentation { singleEditor = session.editor }
+    singleEditor = if case .single(let session) = presentation { session.editor } else { nil }
     phase = presentation.map { .editing($0) } ?? .status
-    activity.start()
+  }
+
+  /// Moves the drafts to `target`, for this share only: the app stays on its
+  /// server. What was picked from the old server's elements is dropped, and
+  /// the new server's default tags are set.
+  public func switchServer(to target: StoredConnection) async throws {
+    guard case .editing(let presentation) = phase, !isSwitchingServer, target.id != server.id
+    else { return }
+    isSwitchingServer = true
+    defer { isSwitchingServer = false }
+    let ids: [UUID]
+    switch presentation {
+    case .single(let session):
+      ids = [session.editor.id]
+    case .bulk(let editor):
+      // The titles as edited so far.
+      try await editor.persist()
+      ids = editor.ids
+    }
+    do {
+      try await store.activate(connection: target)
+      try await queue.store.move(ids, to: target.id, tags: store.importDefaults().tags)
+    } catch {
+      // The drafts are still for the old server, and so has to be the store.
+      try? await store.activate(connection: server)
+      throw error
+    }
+    server = target
+    Task { try? await store.sync() }
+    edit(try await ImportEditSession.drafts(ids, queue: queue))
   }
 
   public var summary: ImportShareSummary {

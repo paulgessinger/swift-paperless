@@ -143,6 +143,19 @@ public final class DocumentStore: Sendable {
     return await UploadDefaults.load(database: backend.database, serverID: backend.serverID)
   }
 
+  /// The names of the active server's tags, read from the database: ``tags``
+  /// is still empty right after ``activate(connection:reload:)``.
+  func storedTagNames() async -> [UInt: String] {
+    guard let backend = session?.backend else { return [:] }
+    do {
+      let tags = try await backend.database.elements(TagRecord.self, serverID: backend.serverID)
+      return Dictionary(uniqueKeysWithValues: tags.map { ($0.id, $0.name) })
+    } catch {
+      Logger.shared.error("Could not read the tags: \(error)")
+      return [:]
+    }
+  }
+
   /// The field keys picked for `surface` on the active server, in display order;
   /// `nil` for the default.
   public func fieldSelection(for surface: FieldSurface) -> [String]? {
