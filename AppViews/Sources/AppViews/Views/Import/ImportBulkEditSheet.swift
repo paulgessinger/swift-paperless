@@ -160,8 +160,8 @@ public struct ImportBulkEditSheet<Header: View>: View {
 
   private func title(of draft: PendingImport) -> Binding<String> {
     Binding(
-      get: { editor.titles[draft.id] ?? "" },
-      set: { editor.titles[draft.id] = $0 })
+      get: { editor.title(of: draft) },
+      set: { editor.setTitle($0, of: draft) })
   }
 
   /// One field a document will be uploaded with, as a chip in its row.

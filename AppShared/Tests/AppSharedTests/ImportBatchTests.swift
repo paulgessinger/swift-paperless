@@ -203,6 +203,38 @@ struct ImportBatchTests {
     #expect(parts.allSatisfy(harness.exists))
   }
 
+  @Test("Splitting gives each draft back what it had, with the changes made while combined")
+  func splitRestores() async throws {
+    let harness = try ImportHarness()
+    let bank = PendingImportMetadata.Reference(id: 4, name: "Bank")
+    let inbox = PendingImportMetadata.Reference(id: 1, name: "Inbox")
+    let own = PendingImportMetadata.Reference(id: 2, name: "Own")
+    var drafts = try await harness.store.createDrafts(
+      documents: try images(harness, "p1.jpg", "p2.jpg").map { [$0] },
+      serverID: harness.server, origin: .app, metadata: PendingImportMetadata(tags: [inbox]))
+    drafts[1].record = try await harness.store.updateMetadata(id: drafts[1].id) {
+      $0.title = "Second"
+      $0.asn = 7
+      $0.tags.append(own)
+    }
+
+    let combined = try await harness.store.combine(drafts.map(\.id))
+    let combination = try #require(ImportCombination(of: drafts, as: combined))
+    try await harness.store.updateMetadata(id: combined.id) {
+      $0.title = "Both"
+      $0.asn = 9
+      $0.correspondent = bank
+      $0.tags = []
+    }
+    let parts = try await harness.store.split(combined.id, restoring: combination)
+
+    #expect(
+      parts.map(\.record.metadata) == [
+        PendingImportMetadata(title: "p1", asn: 9, correspondent: bank),
+        PendingImportMetadata(title: "Second", asn: 7, correspondent: bank, tags: [own]),
+      ])
+  }
+
   @Test("Combining refuses other files, other servers and imports already saved")
   func combineRefusals() async throws {
     let harness = try ImportHarness()
