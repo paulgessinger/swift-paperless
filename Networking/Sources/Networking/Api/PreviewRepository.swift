@@ -308,6 +308,9 @@ public class PreviewRepository: Repository {
     document _: ProtoDocument, file _: URL, filename _: String,
     progress _: (@Sendable (Int64, Int64) -> Void)?
   ) async throws -> UUID? { nil }
+  public func uploadRequest(
+    document _: ProtoDocument, file _: URL, filename _: String, body _: URL
+  ) async throws -> URLRequest? { nil }
   public func documentID(checksum _: String) async throws -> UInt? { nil }
 
   public func storedDownload(document _: Document, original _: Bool) async -> URL? { nil }

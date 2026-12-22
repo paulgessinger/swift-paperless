@@ -22,6 +22,9 @@ final class StubImportTransport: ImportTransport, Sendable {
     var tasks: [PaperlessTask] = []
     var tasksByUUID: [UUID: PaperlessTask] = [:]
     var lookupError: RequestError?
+    var requestError: RequestError?
+    /// Whether uploads are left to an ``ImportUploadTransfers``.
+    var makesRequests = false
     var lookups = 0
     var running = 0
     var maxRunning = 0
@@ -77,6 +80,18 @@ final class StubImportTransport: ImportTransport, Sendable {
     }
   }
 
+  func uploadRequest(
+    document _: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest? {
+    let (makesRequests, error) = state.withLock { ($0.makesRequests, $0.requestError) }
+    guard makesRequests else { return nil }
+    try Data(contentsOf: file).write(to: body)
+    if let error { throw error }
+    var request = URLRequest(url: URL(string: "https://paperless.example.com/")!)
+    request.setValue(filename, forHTTPHeaderField: "X-Filename")
+    return request
+  }
+
   func documentID(checksum: String) async throws -> UInt? {
     try state.withLock { state in
       state.lookups += 1
@@ -98,6 +113,71 @@ final class StubImportTransport: ImportTransport, Sendable {
       if let error = state.lookupError { throw error }
       return state.tasksByUUID[uuid]
     }
+  }
+}
+
+/// Transfers a test ends by hand. Shared by two engines, it is the system's
+/// part of two processes that follow each other.
+actor StubImportTransfers: ImportUploadTransfers {
+  private struct Waiter {
+    var progress: @Sendable (Int64, Int64) -> Void
+    var continuation: CheckedContinuation<UUID?, any Error>
+  }
+
+  private(set) var started: [UUID] = []
+  private(set) var cancelled: [UUID] = []
+  private(set) var bodyExisted = true
+  private var running: [UUID: Int64] = [:]
+  private var ended: [UUID: Result<UUID?, any Error>] = [:]
+  private var waiters: [UUID: Waiter] = [:]
+
+  var waiting: Set<UUID> { Set(waiters.keys) }
+
+  func start(importID: UUID, serverID _: UUID, request _: URLRequest, body: URL) {
+    started.append(importID)
+    bodyExisted = bodyExisted && FileManager.default.fileExists(atPath: body.path)
+    running[importID] = 0
+  }
+
+  /// A transfer an earlier process started, with `sent` of 100 bytes gone.
+  func add(_ importID: UUID, sent: Int64) { running[importID] = sent }
+
+  func importIDs() -> Set<UUID> { Set(running.keys).union(ended.keys) }
+
+  func outcome(
+    of importID: UUID, progress: @escaping @Sendable (Int64, Int64) -> Void
+  ) async throws -> UUID? {
+    if let result = ended.removeValue(forKey: importID) { return try result.get() }
+    guard let sent = running[importID] else { throw ImportTransferInterrupted() }
+    if sent > 0 { progress(sent, 100) }
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation {
+        waiters[importID] = Waiter(progress: progress, continuation: $0)
+        if Task.isCancelled { stopWaiting(importID) }
+      }
+    } onCancel: {
+      Task { await self.stopWaiting(importID) }
+    }
+  }
+
+  private func stopWaiting(_ importID: UUID) {
+    waiters.removeValue(forKey: importID)?.continuation.resume(throwing: CancellationError())
+  }
+
+  func end(_ importID: UUID, _ result: Result<UUID?, any Error>) {
+    running[importID] = nil
+    if let waiter = waiters.removeValue(forKey: importID) {
+      waiter.continuation.resume(with: result)
+    } else {
+      ended[importID] = result
+    }
+  }
+
+  func cancel(importID: UUID) {
+    cancelled.append(importID)
+    running[importID] = nil
+    ended[importID] = nil
+    stopWaiting(importID)
   }
 }
 

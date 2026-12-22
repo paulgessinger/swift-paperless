@@ -46,6 +46,7 @@ struct AppStackTests {
     let serverID = UUID()
     let files = try ImportFixtures.store()
     let stack = AppStack(database: try Database.seeded(serverID: serverID), importFiles: files)
+    #expect(stack.importUploadSession == nil, "only the app process may own the session")
     let store = ImportStore(
       database: stack.database, files: files, allowsInMemoryDatabase: true)
     let source = ImportSource(
@@ -79,11 +80,11 @@ struct AppStackTests {
     let store = try makeStore()
     let stack = AppStack(
       database: try Database.seeded(serverID: serverID), contentStore: store,
-      buildsFileDownloader: true, fileDownloaderSession: StubDownloadURLProtocol.makeSession)
+      ownsBackgroundSessions: true, fileDownloaderSession: StubDownloadURLProtocol.makeSession)
     let downloader = try #require(stack.fileDownloader)
     #expect(stack.sessionRegistry.fileDownloader === downloader)
     #expect(
-      AppStack(database: try Database.seeded(), buildsFileDownloader: true).fileDownloader == nil)
+      AppStack(database: try Database.seeded(), ownsBackgroundSessions: true).fileDownloader == nil)
     await downloader.invalidate()
   }
 
@@ -103,7 +104,7 @@ struct AppStackTests {
         offlineBrowsingMode: "entireLibrary"))
     let store = try makeStore()
     let stack = AppStack(
-      database: database, contentStore: store, buildsFileDownloader: true,
+      database: database, contentStore: store, ownsBackgroundSessions: true,
       fileDownloaderSession: StubDownloadURLProtocol.makeSession)
     let downloader = try #require(stack.fileDownloader)
     let key = ContentStore.Key(serverID: serverID, versionID: 1, kind: .archive)

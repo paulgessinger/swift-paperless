@@ -46,6 +46,9 @@ public struct ImportFileStore: Sendable {
   /// The PDF built from an import's images for an upload.
   static let payloadName = "payload.pdf"
 
+  /// The request body of an upload on the background session.
+  static let uploadBodyName = "upload.multipart"
+
   public let root: URL
 
   /// The store in the app-group container.
@@ -82,6 +85,12 @@ public struct ImportFileStore: Sendable {
   /// the bytes that were sent.
   public func payloadURL(for importID: UUID) -> URL {
     directory(for: importID).appendingPathComponent(Self.payloadName)
+  }
+
+  /// Where the request body of a background upload is kept while it is sent.
+  /// The system reads it after the app is gone, so not a temporary file.
+  public func uploadBodyURL(for importID: UUID) -> URL {
+    directory(for: importID).appendingPathComponent(Self.uploadBodyName)
   }
 
   // MARK: - Writing
@@ -171,6 +180,11 @@ public struct ImportFileStore: Sendable {
   /// Removes the PDF built for an upload, so the next one builds it again.
   public func removePayload(importID: UUID) {
     try? FileManager.default.removeItem(at: payloadURL(for: importID))
+  }
+
+  /// Removes the request body of an upload that ended. Missing is fine.
+  public func removeUploadBody(importID: UUID) {
+    try? FileManager.default.removeItem(at: uploadBodyURL(for: importID))
   }
 
   /// Removes every directory whose import is not in `importIDs`, except those

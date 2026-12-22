@@ -139,6 +139,15 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     }
   }
 
+  public func uploadRequest(
+    document: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest? {
+    try await intercept {
+      try await wrapped.uploadRequest(
+        document: document, file: file, filename: filename, body: body)
+    }
+  }
+
   public func documentID(checksum: String) async throws -> UInt? {
     try await intercept { try await wrapped.documentID(checksum: checksum) }
   }

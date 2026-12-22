@@ -29,6 +29,11 @@ public class NullRepository: Repository {
   ) async throws -> UUID? {
     throw NotImplemented()
   }
+  public func uploadRequest(
+    document _: ProtoDocument, file _: URL, filename _: String, body _: URL
+  ) async throws -> URLRequest? {
+    throw NotImplemented()
+  }
   public func documentID(checksum _: String) async throws -> UInt? { nil }
 
   public func download(

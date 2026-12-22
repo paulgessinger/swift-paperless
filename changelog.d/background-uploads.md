@@ -1,0 +1,2 @@
+- Uploads continue in the background, also after iOS closes the app, and show their progress when you come back
+- An upload that was interrupted is sent again on its own, unless the server already has the document

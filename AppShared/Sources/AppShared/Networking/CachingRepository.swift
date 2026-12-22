@@ -1472,6 +1472,12 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       document: document, file: file, filename: filename, progress: progress)
   }
 
+  public func uploadRequest(
+    document: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest? {
+    try await wrapped.uploadRequest(document: document, file: file, filename: filename, body: body)
+  }
+
   public func documentID(checksum: String) async throws -> UInt? {
     try await wrapped.documentID(checksum: checksum)
   }

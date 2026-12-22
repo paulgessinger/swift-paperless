@@ -36,6 +36,9 @@ public final class AppStack {
   /// The pending imports. `nil` without a place for their files: the
   /// in-memory fallback, which must not take imports it would lose.
   public let importStore: ImportStore?
+  /// The uploads on the background session. Only in the app process, like
+  /// ``fileDownloader``.
+  public let importUploadSession: ImportUploadSession?
   /// Uploads the queued imports of every server. Idle until its `kick()`.
   public let importEngine: ImportUploadEngine?
   /// Follows the server tasks of accepted imports. Starts when the engine
@@ -68,16 +71,19 @@ public final class AppStack {
   ///     Only the on-disk database may be paired with the app-group store: an
   ///     index that does not outlive the process would judge every file on
   ///     disk unaccounted for.
-  ///   - buildsFileDownloader: whether this process owns the background
-  ///     session; needs a store.
+  ///   - ownsBackgroundSessions: whether this process owns the background
+  ///     sessions: the downloader's, which needs a store, and the uploads',
+  ///     which needs `importFiles`.
   ///   - fileDownloaderSession: a test's session in place of the background one.
+  ///   - importUploadSession: the same for the uploads' session.
   ///   - importFiles: where pending imports keep their files; `nil` takes no
   ///     imports.
   init(
     database: Database, suspension: DatabaseSuspensionController? = nil,
     contentStore: ContentStore? = nil, importFiles: ImportFileStore? = nil,
-    buildsFileDownloader: Bool = false,
-    fileDownloaderSession: ((URLSessionDownloadDelegate) -> URLSession)? = nil
+    ownsBackgroundSessions: Bool = false,
+    fileDownloaderSession: ((URLSessionDownloadDelegate) -> URLSession)? = nil,
+    importUploadSession: ((URLSessionDataDelegate) -> URLSession)? = nil
   ) {
     self.database = database
     let suspension = suspension ?? DatabaseSuspensionController()
@@ -93,7 +99,7 @@ public final class AppStack {
     // registry exists.
     let registryBox = RegistryBox()
     let fileDownloader: LibraryFileDownloader? =
-      if buildsFileDownloader, let contentStore {
+      if ownsBackgroundSessions, let contentStore {
         LibraryFileDownloader(
           database: database, store: contentStore, index: contentReclaimer,
           suspension: suspension,
@@ -133,8 +139,19 @@ public final class AppStack {
     let importWork: ImportUploadEngine.WorkRunner = { work in
       await suspension.performBackgroundWork { await work() }
     }
+    let importUploadSession: ImportUploadSession? =
+      if ownsBackgroundSessions, importStore != nil {
+        ImportUploadSession(
+          identityName: { [database] id in (try? database.connection(id: id))?.identity },
+          makeSession: importUploadSession ?? ImportUploadSession.makeBackgroundSession)
+      } else {
+        nil
+      }
+    self.importUploadSession = importUploadSession
     let importEngine = importStore.map {
-      ImportUploadEngine(store: $0, transport: importTransport, performWork: importWork)
+      ImportUploadEngine(
+        store: $0, transport: importTransport, transfers: importUploadSession,
+        recoversInterrupted: ownsBackgroundSessions, performWork: importWork)
     }
     self.importEngine = importEngine
     let importReconciler = importStore.map {
@@ -171,7 +188,9 @@ public final class AppStack {
         _ = await suspension.performBackgroundWork {
           await contentReclaimer.run(reason: .connectionRemoved)
         }
-        // Its pending imports cascaded away with the row; their files did not.
+        // Its pending imports cascaded away with the row; their uploads and
+        // files did not.
+        await importEngine?.kick()
         await Self.removeOrphanedImportFiles(importStore)
       }
     }
@@ -260,10 +279,11 @@ private final class RegistryBox {
 /// which run in the app's process.
 @MainActor
 public enum AppStackHolder {
-  /// Whether ``shared()`` builds the library file downloader. The app's
-  /// `AppDelegate` sets it before anything asks for the stack; extensions
-  /// leave it off, so only the app process owns the background session.
-  public static var buildsFileDownloader = false
+  /// Whether ``shared()`` builds the background sessions, for the library's
+  /// downloads and for uploads. The app's `AppDelegate` sets it before
+  /// anything asks for the stack; extensions leave it off, so only the app
+  /// process owns the sessions' identifiers.
+  public static var ownsBackgroundSessions = false
 
   /// Only holds a stack over the on-disk database; the in-memory fallback is not
   /// cached so a transient failure does not outlive its cause.
@@ -282,7 +302,7 @@ public enum AppStackHolder {
     }
     let stack = AppStack(
       database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
-      importFiles: try? ImportFileStore(), buildsFileDownloader: buildsFileDownloader)
+      importFiles: try? ImportFileStore(), ownsBackgroundSessions: ownsBackgroundSessions)
     cached = stack
     return stack
   }

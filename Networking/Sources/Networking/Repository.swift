@@ -49,6 +49,16 @@ public protocol Repository<Documents, Tasks>: Sendable {
     progress: (@Sendable (_ sent: Int64, _ total: Int64) -> Void)?
   ) async throws -> UUID?
 
+  /// The request of an ``upload(document:file:filename:progress:)``, for a
+  /// caller that sends it on a session of its own. Its multipart body is
+  /// written to `body`, replacing a file there. Read the answer with
+  /// ``UploadResponse/taskUUID(data:response:sentVersion:)``.
+  ///
+  /// - Returns: `nil` from a repository that takes documents without a request.
+  func uploadRequest(
+    document: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest?
+
   /// The id of the document whose original file has `checksum`, as the server
   /// computes it (MD5 before paperless-ngx 3.0, SHA-256 from it), or `nil`.
   func documentID(checksum: String) async throws -> UInt?

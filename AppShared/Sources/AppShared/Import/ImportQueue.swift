@@ -24,6 +24,15 @@ public final class ImportQueue: Sendable {
     await reconciler.follow()
   }
 
+  /// Records what the system did with the uploads while the app was not
+  /// running, and hands it the next ones. Returns in time for the app to give
+  /// back the launch it got for it.
+  public func handleBackgroundEvents(of session: ImportUploadSession) async {
+    await session.waitForBackgroundEvents(limit: .seconds(5))
+    await resume()
+    await engine.waitUntilIdle(limit: .seconds(10))
+  }
+
   /// Saves drafts for upload and starts uploading.
   public func save(_ ids: [UUID]) async throws {
     try await store.enqueue(ids)

@@ -722,16 +722,11 @@ extension ApiRepository: Repository {
     progress: (@Sendable (Int64, Int64) -> Void)?
   ) async throws -> UUID? {
     Logger.networking.notice("Uploading document")
-    var request = try request(.createDocument())
-    let fields = try createFields(for: document)
-
     let body = FileManager.default.temporaryDirectory
       .appendingPathComponent("upload-\(UUID().uuidString).multipart")
     defer { try? FileManager.default.removeItem(at: body) }
-    let contentType = try await Self.writeUploadBody(
-      fields: fields, file: file, filename: filename, to: body)
-    request.httpMethod = "POST"
-    request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+    let request = try await makeUploadRequest(
+      document: document, file: file, filename: filename, body: body)
 
     let transferCategory = NetworkTransfer.category
     let data: Data
@@ -750,23 +745,25 @@ extension ApiRepository: Repository {
       throw RequestError.normalizingTransportFailure(error, path: NetworkPathProbe.sample())
     }
 
-    guard let response = response as? HTTPURLResponse, let status = response.status else {
-      throw RequestError.invalidResponse
-    }
-    switch status {
-    case .ok:
-      // The body is the task id as a JSON string; servers before the task
-      // API answered "OK".
-      return (try? JSONDecoder().decode(String.self, from: data)).flatMap(UUID.init(uuidString:))
-    case .forbidden:
-      throw RequestError.forbidden(body: data)
-    case .unauthorized:
-      throw RequestError.unauthorized(body: data)
-    case .notAcceptable:
-      throw RequestError.unsupportedVersion(sentVersion: Self.sentApiVersion(in: request))
-    default:
-      throw RequestError.unexpectedStatusCode(code: status, body: data)
-    }
+    return try UploadResponse.taskUUID(
+      data: data, response: response, sentVersion: Self.sentApiVersion(in: request))
+  }
+
+  public func uploadRequest(
+    document: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest? {
+    try await makeUploadRequest(document: document, file: file, filename: filename, body: body)
+  }
+
+  private func makeUploadRequest(
+    document: ProtoDocument, file: URL, filename: String, body: URL
+  ) async throws -> URLRequest {
+    var request = try request(.createDocument())
+    let contentType = try await Self.writeUploadBody(
+      fields: try createFields(for: document), file: file, filename: filename, to: body)
+    request.httpMethod = "POST"
+    request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+    return request
   }
 
   /// Off the main actor: copies the whole file.
