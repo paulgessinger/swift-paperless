@@ -122,7 +122,8 @@ private struct FilterMenu<Content: View>: View {
           if showsChanges, store.permissions.test(.add, for: .savedView) {
             Button {
               let proto = ProtoSavedView(
-                name: "",
+                name: SavedViewTitleSuggester(store: store)
+                  .title(for: filterModel.filterState),
                 sortField: filterModel.filterState.sortField,
                 sortOrder: filterModel.filterState.sortOrder,
                 filterRules: filterModel.filterState.rules(for: store.repository.searchApi)

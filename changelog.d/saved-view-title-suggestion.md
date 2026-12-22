@@ -1,0 +1,1 @@
+- Adding a saved view from the filter menu now suggests a title based on the current filters, which you can edit or clear
