@@ -1,1 +1,0 @@
-- Corrected the Danish and French names of some date filters, and the Danish name for sorting by search score
