@@ -69,19 +69,40 @@ extension Database {
     return stream(observation)
   }
 
-  /// Live set of the documents kept through a kept view, for the list's badge,
-  /// next to the documents kept on their own.
-  public func observeKeptOfflineViewMemberIDs(serverID: UUID)
-    -> AsyncThrowingStream<Set<UInt>, Error>
+  /// Whether a saved view is currently kept offline.
+  public func isKeptOfflineView(serverID: UUID, savedViewID: UInt) async throws -> Bool {
+    try await wrappingAsync("isKeptOfflineView") {
+      try await writer.read { db in
+        try
+          !KeptOfflineViewRecord
+          .filter(Column("server_id") == serverID && Column("saved_view_id") == savedViewID)
+          .isEmpty(db)
+      }
+    }
+  }
+
+  /// Live map from document id to the kept saved-view ids that keep it, for
+  /// badges and the document menus.
+  public func observeKeptOfflineViewsByDocument(serverID: UUID)
+    -> AsyncThrowingStream<[UInt: Set<UInt>], Error>
   {
     let observation =
       ValueObservation
-      .tracking { db in
-        try KeptOfflineRecord
-          .filter(Column("server_id") == serverID)
-          .filter(Column("saved_view_id") != KeptOfflineRecord.onItsOwn)
-          .select(Column("document_id"), as: UInt.self)
-          .fetchSet(db)
+      .tracking { db -> [UInt: Set<UInt>] in
+        let rows = try Row.fetchAll(
+          db,
+          sql: """
+            SELECT document_id, saved_view_id FROM kept_offline
+            WHERE server_id = ? AND saved_view_id != \(KeptOfflineRecord.onItsOwn)
+            """,
+          arguments: [serverID])
+        var result: [UInt: Set<UInt>] = [:]
+        for row in rows {
+          let documentID: UInt = row["document_id"]
+          let savedViewID: UInt = row["saved_view_id"]
+          result[documentID, default: []].insert(savedViewID)
+        }
+        return result
       }
       .removeDuplicates()
     return stream(observation)

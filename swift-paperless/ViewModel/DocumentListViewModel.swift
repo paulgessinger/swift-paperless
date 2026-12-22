@@ -717,7 +717,8 @@ class DocumentListViewModel {
     isFollowingReplacement = false
     replacementStoppedShort = false
     isCacheComplete = false
-    awaitingFill = true
+    // Local views are served straight from the database and never filled.
+    awaitingFill = !isLocalView
     lastOrderMark = nil
     staleResyncTask?.cancel()
     staleResyncTask = nil

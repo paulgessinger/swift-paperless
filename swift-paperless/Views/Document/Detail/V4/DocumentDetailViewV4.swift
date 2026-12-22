@@ -1005,6 +1005,19 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  private func toggleKeptOffline() {
+    let documentID = viewModel.document.id
+    let kept = store.isKeptOffline(documentID)
+    Task {
+      do {
+        try await store.setKeptOffline(documentID, !kept)
+      } catch {
+        Logger.shared.error("Keeping a document offline failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
   var body: some View {
     Group {
       if usesInspectorLayout {
@@ -1021,21 +1034,28 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         let kept = store.isKeptOffline(viewModel.document.id)
-        Button {
-          Task {
-            do {
-              try await store.setKeptOffline(viewModel.document.id, !kept)
-            } catch {
-              Logger.shared.error("Keeping a document offline failed: \(error)")
-              errorController.push(error: error)
+        let keptByView = store.keptOfflineBySavedViewsDescription(for: viewModel.document.id)
+        if let keptByView {
+          Menu {
+            Text(keptByView)
+            Button(action: toggleKeptOffline) {
+              Label(
+                localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+                systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+              )
             }
+          } label: {
+            Label(keptByView, systemImage: "arrow.down.circle.fill")
+              .labelStyle(.iconOnly)
           }
-        } label: {
-          Label(
-            localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
-            systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
-          )
-          .labelStyle(.iconOnly)
+        } else {
+          Button(action: toggleKeptOffline) {
+            Label(
+              localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+              systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+            )
+            .labelStyle(.iconOnly)
+          }
         }
       }
       ToolbarItem(placement: .topBarTrailing) {

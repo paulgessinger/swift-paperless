@@ -96,13 +96,21 @@ struct DocumentStoreTests {
     try await harness.store.setKeptOffline(savedView: view, true)
 
     #expect(await harness.store.cachedDocumentCount(savedView: view) == 1)
+    let viewKey = QueryKey(serverID: harness.serverID, filter: FilterState(savedView: view))
+    #expect(
+      try await harness.database.queryStatus(queryKey: viewKey, serverID: harness.serverID)
+        .isComplete)
 
     try await waitUntil(
       { harness.store.isKeptOffline(savedView: view.id) }, "the projection never saw the view")
     #expect(try await harness.database.document(serverID: harness.serverID, id: 1) != nil)
     try await waitUntil({ harness.store.isOnDevice(1) }, "the projection never saw the member")
     #expect(!harness.store.isKeptOffline(1))
+    #expect(harness.store.isKeptOfflineBySavedView(1))
+    #expect(harness.store.keptOfflineViews(for: 1).map(\.id) == [view.id])
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 1)?.contains(view.name) == true)
     #expect(!harness.store.isOnDevice(2))
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 2) == nil)
     try await waitUntil(
       { StubDownloadURLProtocol.requests.count == 2 }, "the member's files were never requested")
     #expect(
@@ -123,7 +131,130 @@ struct DocumentStoreTests {
     try await waitUntil(
       { !harness.store.isKeptOffline(savedView: view.id) }, "the projection kept the view")
     try await waitUntil({ !harness.store.isOnDevice(1) }, "the member stayed on the device")
+    #expect(harness.store.keptOfflineViews(for: 1).isEmpty)
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 1) == nil)
     await harness.fileDownloader?.invalidate()
+  }
+
+  @Test(
+    "A kept view is not marked complete when fetching its rows fails",
+    .bug("https://github.com/paulgessinger/swift-paperless/issues/1000", id: 1000))
+  func keepSavedViewRowFetchFailureLeavesOrderIncomplete() async throws {
+    let harness = try await StoreHarness.make()
+    var doc = document(1)
+    doc.title = "invoice a"
+    doc.modified = Date(timeIntervalSince1970: 500)
+    _ = try await harness.transient.update(document: doc)
+    let view = try await harness.transient.create(
+      savedView: ProtoSavedView(
+        name: "invoices",
+        filterRules: [
+          try #require(FilterRule(ruleType: .title, value: .string(value: "invoice")))
+        ]))
+    try await harness.database.upsertElement(
+      view, of: SavedViewRecord.self, serverID: harness.serverID)
+    harness.transient.documentsByIDError = URLError(.networkConnectionLost)
+
+    await #expect(throws: URLError.self) {
+      try await harness.store.setKeptOffline(savedView: view, true)
+    }
+
+    let key = QueryKey(serverID: harness.serverID, filter: FilterState(savedView: view))
+    let status = try await harness.database.queryStatus(queryKey: key, serverID: harness.serverID)
+    #expect(!status.isComplete)
+    #expect(try await harness.database.document(serverID: harness.serverID, id: 1) == nil)
+  }
+
+  @Test(
+    "A kept view released mid-sync is not written or stamped complete",
+    .bug("https://github.com/paulgessinger/swift-paperless/issues/1000", id: 1000))
+  func keepSavedViewReleasedMidSyncWritesNothing() async throws {
+    let harness = try await StoreHarness.make()
+    var doc = document(1)
+    doc.title = "invoice a"
+    doc.modified = Date(timeIntervalSince1970: 500)
+    _ = try await harness.transient.update(document: doc)
+    let view = try await harness.transient.create(
+      savedView: ProtoSavedView(
+        name: "invoices",
+        filterRules: [
+          try #require(FilterRule(ruleType: .title, value: .string(value: "invoice")))
+        ]))
+    try await harness.database.upsertElement(
+      view, of: SavedViewRecord.self, serverID: harness.serverID)
+    let database = harness.database
+    let serverID = harness.serverID
+    harness.transient.onRequest = { request in
+      guard request == "fetch" else { return }
+      try? await database.releaseOfflineView(serverID: serverID, savedViewID: view.id)
+    }
+
+    try await harness.store.setKeptOffline(savedView: view, true)
+
+    let key = QueryKey(serverID: harness.serverID, filter: FilterState(savedView: view))
+    let status = try await harness.database.queryStatus(queryKey: key, serverID: harness.serverID)
+    #expect(!status.isComplete)
+    #expect(status.totalCount == nil)
+    #expect(try await harness.database.document(serverID: harness.serverID, id: 1) == nil)
+  }
+
+  @Test("Multiple kept saved views, uncached view names, and individual pins combine cleanly")
+  func keptOfflineDescriptionsAndSorting() async throws {
+    let harness = try await StoreHarness.make(documents: [document(1)])
+    let viewB = SavedView(id: 2, name: "Taxes", filterRules: [])
+    let viewA = SavedView(id: 1, name: "Anna", filterRules: [])
+    try await harness.database.upsertElement(
+      viewB, of: SavedViewRecord.self, serverID: harness.serverID)
+    try await harness.database.upsertElement(
+      viewA, of: SavedViewRecord.self, serverID: harness.serverID)
+
+    // Keep viewA, viewB, and an uncached view 99, plus an individual pin on doc 1.
+    for id: UInt in [2, 1, 99] {
+      try await harness.database.keepOfflineView(serverID: harness.serverID, savedViewID: id)
+      try await harness.database.replaceKeptOfflineViewMembers(
+        serverID: harness.serverID, savedViewID: id, documentIDs: [1])
+    }
+    try await harness.store.setKeptOffline(1, true)
+
+    try await waitUntil(
+      {
+        harness.store.keptOfflineViewIDs == [1, 2, 99]
+          && harness.store.isKeptOffline(1)
+          && harness.store.keptOfflineViews(for: 1).map(\.id) == [1, 2]
+      }, "projection did not reflect all kept views and individual pin")
+
+    // Uncached view sorts first by empty name, then localized name order with id tie-break.
+    #expect(harness.store.keptOfflineSavedViews.map(\.id) == [99, 1, 2])
+    let multiDescription = try #require(harness.store.keptOfflineBySavedViewsDescription(for: 1))
+    #expect(multiDescription.contains("Anna"))
+    #expect(multiDescription.contains("Taxes"))
+    #expect(
+      multiDescription.contains(
+        String(localized: .settings(.offlineSyncKeptOfflineUnknownView))))
+
+    // Progress observer populates initial read and surfaces query sync errors.
+    let progress = try #require(harness.store.makeKeptOfflineViewProgress())
+    try await waitUntil(
+      { progress.progressByView?[1]?.totalDocuments == 1 },
+      "kept view progress never reported initial read")
+    let keyA = QueryKey(serverID: harness.serverID, filter: FilterState(savedView: viewA))
+    try await harness.database.recordQuerySyncError(
+      serverID: harness.serverID, queryKey: keyA.rawValue, savedViewName: viewA.name,
+      message: "Server error")
+    try await waitUntil(
+      { progress.syncError(for: viewA)?.message == "Server error" },
+      "kept view progress never saw sync error")
+
+    // Release two views: only view 99 (uncached) remains → unknown-view description.
+    try await harness.store.stopKeepingOffline(savedViewID: 1)
+    try await harness.store.stopKeepingOffline(savedViewID: 2)
+    try await waitUntil(
+      { harness.store.keptOfflineViewIDs == [99] }, "released views stayed in projection")
+    #expect(harness.store.isKeptOffline(1))
+    #expect(harness.store.isKeptOfflineBySavedView(1))
+    #expect(
+      harness.store.keptOfflineBySavedViewsDescription(for: 1)
+        == String(localized: .app(.keptOfflineByUnknownSavedView)))
   }
 
   @Test("A thumbnail request is keyed by the session's server and the document's version")

@@ -8812,56 +8812,218 @@
         }
       }
     },
-    "keptOfflineEmptyMessage" : {
-      "comment" : "Empty state of the Kept offline view, below the title; 'Keep offline' is the action's name",
+    "keptOfflineBySavedView" : {
+      "comment" : "Shown in a document's offline menu when a single kept saved view keeps it on the device. %@ is the saved view's name",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brug Behold offline på et dokument for at hente det og beholde det på denne enhed."
+            "value" : "Gemt offline via gemt visning “%@”"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende „Offline behalten“ bei einem Dokument, um es herunterzuladen und auf diesem Gerät zu behalten."
+            "value" : "Offline behalten durch gespeicherte Ansicht „%@“"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use Keep offline on a document to download it and keep it on this device."
+            "value" : "Kept offline by saved view “%@”"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez Conserver hors ligne sur un document pour le télécharger et le conserver sur cet appareil."
+            "value" : "Conservé hors ligne par la vue enregistrée « %@ »"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa Mantieni offline su un documento per scaricarlo e conservarlo su questo dispositivo."
+            "value" : "Mantenuto offline dalla vista salvata «%@»"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gebruik Offline bewaren bij een document om het te downloaden en op dit apparaat te bewaren."
+            "value" : "Offline bewaard door opgeslagen weergave “%@”"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Użyj opcji Zachowaj offline przy dokumencie, aby go pobrać i zachować na tym urządzeniu."
+            "value" : "Zachowany offline przez zapisany widok „%@”"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir dokümanı indirip bu cihazda tutmak için Çevrimdışı tut seçeneğini kullanın."
+            "value" : "“%@” kayıtlı görünümü tarafından çevrimdışı tutuluyor"
+          }
+        }
+      }
+    },
+    "keptOfflineBySavedViews" : {
+      "comment" : "Shown in a document's offline menu when multiple kept saved views keep it on the device. %@ is a formatted list of the saved views' names",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemt offline via gemte visninger: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline behalten durch gespeicherte Ansichten: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept offline by saved views: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservé hors ligne par les vues enregistrées : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenuto offline dalle viste salvate: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline bewaard door opgeslagen weergaven: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zachowany offline przez zapisane widoki: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kayıtlı görünümler tarafından çevrimdışı tutuluyor: %@"
+          }
+        }
+      }
+    },
+    "keptOfflineByUnknownSavedView" : {
+      "comment" : "Shown in a document's offline menu when a kept saved view keeps it on the device, while that saved view's name is not cached yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemt offline via en gemt visning"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline behalten durch eine gespeicherte Ansicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept offline by a saved view"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservé hors ligne par une vue enregistrée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenuto offline da una vista salvata"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline bewaard door een opgeslagen weergave"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zachowany offline przez zapisany widok"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kayıtlı görünüm tarafından çevrimdışı tutuluyor"
+          }
+        }
+      }
+    },
+    "keptOfflineEmptyMessage" : {
+      "comment" : "Empty state of the Kept offline view, below the title; 'Keep offline' is the action's name on a document or saved view",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brug Behold offline på et dokument eller en gemt visning for at hente og beholde dokumenter på denne enhed."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende „Offline behalten“ bei einem Dokument oder einer gespeicherten Ansicht, um Dokumente herunterzuladen und auf diesem Gerät zu behalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Keep offline on a document or saved view to download and keep documents on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez Conserver hors ligne sur un document ou une vue enregistrée pour télécharger et conserver des documents sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Mantieni offline su un documento o una vista salvata per scaricare e conservare i documenti su questo dispositivo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruik Offline bewaren bij een document of opgeslagen weergave om documenten te downloaden en op dit apparaat te bewaren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyj opcji Zachowaj offline przy dokumencie lub zapisanym widoku, aby pobrać i zachować dokumenty na tym urządzeniu."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokümanları indirip bu cihazda tutmak için bir doküman veya kayıtlı görünümde Çevrimdışı tut seçeneğini kullanın."
           }
         }
       }
@@ -8916,6 +9078,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Çevrimdışı tutulan doküman yok"
+          }
+        }
+      }
+    },
+    "keptOfflineSavedViewProgressAccessibility" : {
+      "comment" : "VoiceOver value for a kept saved view row in the Kept offline list. %1$lld is how many documents are downloaded, %2$lld is the total number of documents in the view, %3$@ is the formatted storage size",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld af %2$lld dokumenter hentet, %3$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Dokumenten heruntergeladen, %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld documents downloaded, %3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld sur %2$lld documents téléchargés, %3$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld di %2$lld documenti scaricati, %3$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld van %2$lld documenten gedownload, %3$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pobrano %1$lld z %2$lld dokumentów, %3$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld dokümandan %1$lld tanesi indirildi, %3$@"
           }
         }
       }

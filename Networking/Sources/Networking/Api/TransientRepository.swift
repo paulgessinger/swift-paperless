@@ -49,6 +49,9 @@ public class TransientRepository {
   /// When set, ``documents(modifiedAfter:)`` throws it.
   public var modifiedAfterError: (any Error)?
 
+  /// When set, ``documents(ids:)`` throws it.
+  public var documentsByIDError: (any Error)?
+
   /// Answers ``fetchContents(ids:)``; without it nothing is kept.
   public var onFetchContents: (@Sendable ([UInt]) async throws -> Set<UInt>)?
 
@@ -181,6 +184,7 @@ extension TransientRepository: Repository {
     // After the read: a test stalling here holds an answer taken before
     // whatever it does meanwhile.
     await onRequest?("documentsByID")
+    if let documentsByIDError { throw documentsByIDError }
     return found
   }
 
