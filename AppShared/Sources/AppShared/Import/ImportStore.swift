@@ -128,15 +128,17 @@ public final class ImportStore: Sendable {
   /// Takes a queued import to send it, through
   /// ``ImportTransition/beginUpload(filename:)``. Throws
   /// ``PendingImportError/serverBusy`` while any process sends another import
-  /// of its server, which is for as long as that one's last heartbeat is not
-  /// older than `staleAfter`.
+  /// of its server, which is for as long as that one's last heartbeat is less
+  /// than `staleAfter` from now. One from further in the future is from before
+  /// the clock was set back, and does not count.
   @discardableResult
   public func beginUpload(
     _ id: UUID, filename: String, staleAfter: TimeInterval
   ) async throws -> PendingImportRecord {
     let now = now()
     return try await database.claimPendingImport(
-      id: id, busyAfter: now.addingTimeInterval(-staleAfter)
+      id: id,
+      unlessBusyIn: now.addingTimeInterval(-staleAfter)...now.addingTimeInterval(staleAfter)
     ) { record in
       try ImportStateMachine.apply(.beginUpload(filename: filename), to: &record, now: now)
     }

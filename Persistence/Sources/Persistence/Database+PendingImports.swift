@@ -40,7 +40,7 @@ extension Database {
   /// The queued import of a server that was saved first, of those in `ids` if
   /// given.
   public func nextQueuedPendingImport(
-    serverID: UUID, among ids: Set<UUID>? = nil
+    serverID: UUID, among ids: Set<UUID>? = nil, except passed: Set<UUID> = []
   ) async throws -> PendingImport? {
     try await wrappingAsync("nextQueuedPendingImport") {
       try await writer.read { db in
@@ -48,6 +48,7 @@ extension Database {
           PendingImportRecord
           .filter(Column("server_id") == serverID)
           .filter(Column("state") == PendingImportRecord.State.queued.rawValue)
+          .filter(!passed.contains(Column("id")))
         if let ids {
           request = request.filter(keys: ids)
         }
@@ -119,12 +120,12 @@ extension Database {
   }
 
   /// ``updatePendingImport(id:_:)``, unless another import of the same server is
-  /// `uploading` with a heartbeat after `cutoff`: then
+  /// `uploading` with a heartbeat in `fresh`: then
   /// ``PendingImportError/serverBusy`` is thrown. The check and the write share
   /// a transaction, so two processes cannot both pass it.
   @discardableResult
   public func claimPendingImport(
-    id: UUID, busyAfter cutoff: Date,
+    id: UUID, unlessBusyIn fresh: ClosedRange<Date>,
     _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
   ) async throws -> PendingImportRecord {
     try await wrappingAsync("claimPendingImport") {
@@ -136,7 +137,11 @@ extension Database {
           PendingImportRecord
           .filter(Column("server_id") == record.serverId)
           .filter(Column("state") == PendingImportRecord.State.uploading.rawValue)
-          .filter(Column("heartbeat_at") > cutoff.timeIntervalSinceReferenceDate)
+          .filter(
+            (fresh.lowerBound
+              .timeIntervalSinceReferenceDate...fresh.upperBound
+              .timeIntervalSinceReferenceDate).contains(Column("heartbeat_at"))
+          )
           .filter(Column("id") != id)
         guard try others.isEmpty(db) else { return .failure(PendingImportError.serverBusy) }
         return try Self.updatePendingImports(db, ids: [id], body)

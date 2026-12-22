@@ -16,10 +16,6 @@ import os
 /// | `FAILURE`, `REVOKED` | `rejected`, kind `processing` |
 /// | pending, started, retrying, or not found | stays `accepted` |
 ///
-/// A task the import only adopted, see ``ImportTransition/adopt(taskUUID:)``, may
-/// be another upload's. When it ends, the file's checksum tells: the import is
-/// `consumed` with the document found, or else queued again.
-///
 /// An import that stays `accepted` is never uploaded again from here. One
 /// whose task still has no end after ``unconfirmedAfter`` is "unconfirmed":
 /// it is shown to the user, and ``follow()`` stops waiting for it.
@@ -29,7 +25,6 @@ public actor ImportTaskReconciler {
 
   private let store: ImportStore
   private let transport: @Sendable (UUID) async throws -> any ImportTransport
-  private let requeued: @Sendable () async -> Void
   private let performWork: ImportUploadEngine.WorkRunner
   private let now: @Sendable () -> Date
   private let pollInterval: Duration
@@ -37,18 +32,15 @@ public actor ImportTaskReconciler {
   private var following: Task<Void, Never>?
   private var followAgain = false
 
-  /// - Parameter requeued: called when an import went back to the queue.
   public init(
     store: ImportStore,
     transport: @escaping @Sendable (UUID) async throws -> any ImportTransport,
-    requeued: @escaping @Sendable () async -> Void = {},
     performWork: @escaping ImportUploadEngine.WorkRunner = { await $0() },
     pollInterval: Duration = .seconds(3),
     now: @escaping @Sendable () -> Date = { .now }
   ) {
     self.store = store
     self.transport = transport
-    self.requeued = requeued
     self.performWork = performWork
     self.pollInterval = pollInterval
     self.now = now
@@ -147,19 +139,6 @@ public actor ImportTaskReconciler {
     guard let taskUUID = pending.record.taskUuid,
       let task = try await transport.task(uuid: taskUUID)
     else { return false }
-
-    if pending.record.errorKind == .unknownOutcome {
-      guard !task.isActive, task.status != .UNKNOWN,
-        let payload = store.files.existingPayload(for: pending)
-      else { return false }
-      if let documentID = try await transport.documentID(of: payload) {
-        return await apply(.consume(documentID: documentID, duplicateOf: nil), to: pending.id)
-      }
-      let failure = ImportFailure(kind: .unknownOutcome, serverReached: true)
-      guard await apply(.postpone(failure), to: pending.id) else { return false }
-      await requeued()
-      return true
-    }
 
     switch task.status {
     case .SUCCESS:
