@@ -9,7 +9,9 @@ import Common
 import DataModel
 import SwiftUI
 
-/// Prototype switch: open a document as a zooming sheet instead of pushing it. Compact width only.
+/// Debug switch: collect the edits to a document until they are saved together,
+/// and on compact width open it as a zooming sheet. When off, each edit is saved
+/// on its own and a document is pushed.
 enum DocumentDetailCoverPrototype {
   static let storageKey = "DebugDocumentDetailCover"
   static let defaultValue = true
@@ -41,13 +43,12 @@ struct DocumentDetailCover: View {
   let store: DocumentStore
   let document: Document
   @Binding var navPath: [NavigationState]
-  /// Follows whether closing the sheet would lose edits. The presenter resets it
-  /// when the sheet is gone.
-  @Binding var hasUnsavedChanges: Bool
+  /// Owned by the presenter, so that the edits outlast the sheet when a size
+  /// class change moves the document to the split view.
+  let editSession: DocumentEditSession
   let namespace: Namespace.ID
 
   @EnvironmentObject private var errorController: ErrorController
-  @State private var editSession = DocumentEditSession(collectsEdits: true)
 
   private var isDirty: Bool { editSession.hasUnsavedChanges || editSession.isSaving }
 
@@ -116,6 +117,5 @@ struct DocumentDetailCover: View {
     .environment(editSession)
     .backport.navigationTransitionZoom(sourceID: document.id, in: namespace)
     .interactiveDismissDisabled(isDirty)
-    .onChange(of: isDirty) { hasUnsavedChanges = isDirty }
   }
 }

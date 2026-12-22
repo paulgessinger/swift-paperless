@@ -122,8 +122,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
   @Environment(\.dismiss) private var dismiss
   @Environment(ConnectionManager.self) private var connectionManager
-  /// The session of the sheet this view is shown in, if it is in one.
-  @Environment(DocumentEditSession.self) private var sheetEditSession: DocumentEditSession?
+  /// The session that collects edits where this view is shown, if there is one.
+  @Environment(DocumentEditSession.self) private var sharedEditSession: DocumentEditSession?
 
   /// A document opened from this one where there is no navigation path.
   @State private var pushedDocument: Document?
@@ -721,19 +721,27 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
-  /// Fills the width the metadata buttons leave free, at their height. Shows a
-  /// spinner in place of its label while saving. A long press offers the
-  /// alternatives to saving and staying.
-  private func saveButton(_ session: DocumentEditSession) -> some View {
+  /// Whether the button to save the collected edits is offered.
+  private var showsSave: Bool {
+    sharedEditSession.map { $0.hasUnsavedChanges || $0.isSaving } ?? false
+  }
+
+  /// Fills the space it is offered, or is a circle like the regular-width bar
+  /// buttons if `iconOnly`. Shows a spinner in place of its label while saving.
+  /// A long press offers the alternatives to saving and staying.
+  private func saveButton(_ session: DocumentEditSession, iconOnly: Bool = false) -> some View {
     Menu {
-      Button {
-        Task {
-          if await session.save(in: store, reportingTo: errorController) {
-            navPath?.wrappedValue = []
+      // The split view's detail column has nothing to close.
+      if !isSplitViewDetail {
+        Button {
+          Task {
+            if await session.save(in: store, reportingTo: errorController) {
+              navPath?.wrappedValue = []
+            }
           }
+        } label: {
+          Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
         }
-      } label: {
-        Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
       }
       Button(role: .destructive) {
         session.discard()
@@ -742,7 +750,13 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
     } label: {
       Label(localized: .app(.save), systemImage: "checkmark")
-        .font(.headline)
+        .apply {
+          if iconOnly {
+            $0.labelStyle(.iconOnly).font(.title2.weight(.semibold))
+          } else {
+            $0.font(.headline)
+          }
+        }
         .lineLimit(1)
         .foregroundStyle(.white)
         .opacity(session.isSaving ? 0 : 1)
@@ -754,8 +768,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           }
         }
         .animation(.easeOut(duration: 0.15), value: session.isSaving)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, iconOnly ? 13 : 10)
+        .frame(maxWidth: iconOnly ? nil : .infinity, maxHeight: .infinity)
         .contentShape(.capsule)
         .backport.glassEffect(
           .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
@@ -766,12 +780,21 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .allowsHitTesting(!session.isSaving)
   }
 
+  /// Shoots up with a slight overshoot, and drops away without one.
+  private var saveButtonAnimation: Animation {
+    showsSave ? .spring(duration: 0.25, bounce: 0.2) : .spring(duration: 0.16, bounce: 0)
+  }
+
+  /// The inspector has the save button while it is open.
+  private var showsSaveInBar: Bool {
+    showsSave && !(usesInspectorLayout && showEditInspector)
+  }
+
   @ViewBuilder
   private var metadataBar: some View {
-    let showsSave = sheetEditSession.map { $0.hasUnsavedChanges || $0.isSaving } ?? false
     HStack {
-      if let sheetEditSession, showsSave {
-        saveButton(sheetEditSession)
+      if let sharedEditSession, showsSaveInBar {
+        saveButton(sharedEditSession)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
 
@@ -796,10 +819,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .trailing)
     .padding()
-    // Shoots up with a slight overshoot, and drops away without one.
-    .animation(
-      showsSave ? .spring(duration: 0.25, bounce: 0.2) : .spring(duration: 0.16, bounce: 0),
-      value: showsSave)
+    .animation(saveButtonAnimation, value: showsSaveInBar)
   }
 
   @ViewBuilder
@@ -1027,8 +1047,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           // Inject the metadata/notes/delete trio into the same row as the
           // search button so they share the bar's vertical position.
           HStack {
+            if let sharedEditSession, showsSaveInBar {
+              saveButton(sharedEditSession, iconOnly: true)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             metadataActionButtons
           }
+          .fixedSize()
+          .animation(saveButtonAnimation, value: showsSaveInBar)
         }
       } else if case .loaded(url: _, content: .file(let url)) = viewModel.download {
         QuickLookView(url: url)
@@ -1054,6 +1080,18 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .padding()
       }
       .scrollBounceBehavior(.basedOnSize)
+      .safeAreaInset(edge: .bottom) {
+        VStack {
+          if let sharedEditSession, showsSave {
+            saveButton(sharedEditSession)
+              .frame(height: 50)
+              .padding()
+              .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(saveButtonAnimation, value: showsSave)
+      }
       // Resizable inspector. SwiftUI doesn't expose the user-set width as a
       // binding, so persisting the resize across launches isn't directly
       // possible — exposing min/ideal/max at least lets the user drag.
@@ -1235,7 +1273,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
 
     .onAppear {
-      if let sheetEditSession { viewModel.join(sheetEditSession) }
+      if let sharedEditSession { viewModel.join(sharedEditSession) }
     }
 
     .task {

@@ -1,3 +1,4 @@
-- On iPhone, edits to a document's details are now saved together with one Save button, so you no longer wait after each field, and workflows and storage paths on the server run once instead of after every change
+- Edits to a document's details are now saved together with one Save button, so you no longer wait after each field, and workflows and storage paths on the server run once instead of after every change
+- On iPad, selecting another document while there are unsaved changes asks whether to save or discard them
 - On iPhone, documents open in a sheet that grows out of the thumbnail
-- Touch and hold the Save button of a document to save and close it, or to discard your changes and stay
+- Touch and hold the Save button of a document to discard your changes, or on iPhone to save and close it
