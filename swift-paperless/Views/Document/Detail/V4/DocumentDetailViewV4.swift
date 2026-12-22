@@ -1021,21 +1021,49 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         let kept = store.isKeptOffline(viewModel.document.id)
-        Button {
-          Task {
-            do {
-              try await store.setKeptOffline(viewModel.document.id, !kept)
-            } catch {
-              Logger.shared.error("Keeping a document offline failed: \(error)")
-              errorController.push(error: error)
+        let keptByView = store.keptOfflineBySavedViewsDescription(for: viewModel.document.id)
+        if let keptByView {
+          Menu {
+            Text(keptByView)
+            Button {
+              Task {
+                do {
+                  try await store.setKeptOffline(viewModel.document.id, !kept)
+                } catch {
+                  Logger.shared.error("Keeping a document offline failed: \(error)")
+                  errorController.push(error: error)
+                }
+              }
+            } label: {
+              Label(
+                localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+                systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+              )
             }
+          } label: {
+            Label(
+              localized: .app(.keptOffline),
+              systemImage: "arrow.down.circle.fill"
+            )
+            .labelStyle(.iconOnly)
           }
-        } label: {
-          Label(
-            localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
-            systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
-          )
-          .labelStyle(.iconOnly)
+        } else {
+          Button {
+            Task {
+              do {
+                try await store.setKeptOffline(viewModel.document.id, !kept)
+              } catch {
+                Logger.shared.error("Keeping a document offline failed: \(error)")
+                errorController.push(error: error)
+              }
+            }
+          } label: {
+            Label(
+              localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+              systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+            )
+            .labelStyle(.iconOnly)
+          }
         }
       }
       ToolbarItem(placement: .topBarTrailing) {

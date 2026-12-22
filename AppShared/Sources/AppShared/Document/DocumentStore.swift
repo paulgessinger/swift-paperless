@@ -219,11 +219,36 @@ public final class DocumentStore: Sendable {
     keptOfflineViewIDs.contains(savedViewID)
   }
 
+  /// The kept saved views that keep `documentID` on the device, sorted by name.
+  public func keptOfflineViews(for documentID: UInt) -> [SavedView] {
+    guard let ids = projection?.keptOfflineViewsByDocument[documentID], !ids.isEmpty else {
+      return []
+    }
+    return ids.compactMap { savedViews[$0] }.sorted { $0.name < $1.name }
+  }
+
+  /// Whether a document is kept through any kept saved view (including one
+  /// whose metadata is not cached yet).
+  public func isKeptOfflineBySavedView(_ documentID: UInt) -> Bool {
+    projection?.keptOfflineViewsByDocument[documentID] != nil
+  }
+
+  /// Human-readable note naming the kept saved view(s) keeping `documentID`,
+  /// or `nil` if no kept saved view includes it.
+  public func keptOfflineBySavedViewsDescription(for documentID: UInt) -> String? {
+    guard isKeptOfflineBySavedView(documentID) else { return nil }
+    let names = keptOfflineViews(for: documentID).map(\.name)
+    if names.isEmpty {
+      return String(localized: .app(.keptOfflineByUnknownSavedView))
+    }
+    return String(localized: .app(.keptOfflineBySavedView(names.formatted(.list(type: .and)))))
+  }
+
   /// Whether a document stays on the device, kept on its own or by a kept
   /// saved view: what the list's badge shows. Keeping and releasing a
   /// document only change the first.
   public func isOnDevice(_ documentID: UInt) -> Bool {
-    isKeptOffline(documentID) || projection?.keptOfflineViewMemberIDs.contains(documentID) == true
+    isKeptOffline(documentID) || isKeptOfflineBySavedView(documentID)
   }
 
   /// Where a document's file is, for the list's badge.

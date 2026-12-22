@@ -96,13 +96,21 @@ struct DocumentStoreTests {
     try await harness.store.setKeptOffline(savedView: view, true)
 
     #expect(await harness.store.cachedDocumentCount(savedView: view) == 1)
+    let viewKey = QueryKey(serverID: harness.serverID, filter: FilterState(savedView: view))
+    #expect(
+      try await harness.database.queryStatus(queryKey: viewKey, serverID: harness.serverID)
+        .isComplete)
 
     try await waitUntil(
       { harness.store.isKeptOffline(savedView: view.id) }, "the projection never saw the view")
     #expect(try await harness.database.document(serverID: harness.serverID, id: 1) != nil)
     try await waitUntil({ harness.store.isOnDevice(1) }, "the projection never saw the member")
     #expect(!harness.store.isKeptOffline(1))
+    #expect(harness.store.isKeptOfflineBySavedView(1))
+    #expect(harness.store.keptOfflineViews(for: 1).map(\.id) == [view.id])
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 1)?.contains(view.name) == true)
     #expect(!harness.store.isOnDevice(2))
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 2) == nil)
     try await waitUntil(
       { StubDownloadURLProtocol.requests.count == 2 }, "the member's files were never requested")
     #expect(
@@ -123,6 +131,8 @@ struct DocumentStoreTests {
     try await waitUntil(
       { !harness.store.isKeptOffline(savedView: view.id) }, "the projection kept the view")
     try await waitUntil({ !harness.store.isOnDevice(1) }, "the member stayed on the device")
+    #expect(harness.store.keptOfflineViews(for: 1).isEmpty)
+    #expect(harness.store.keptOfflineBySavedViewsDescription(for: 1) == nil)
     await harness.fileDownloader?.invalidate()
   }
 

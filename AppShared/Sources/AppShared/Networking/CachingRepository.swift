@@ -1817,9 +1817,11 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let joined = try await database.replaceKeptOfflineViewMembers(
       serverID: serverID, savedViewID: view.id, documentIDs: ids)
     // The list is what browsing the view offline reads; the members alone keep
-    // its documents. A fill writing the list now writes it in full.
+    // its documents. A fill writing the list now writes it in full. Stamp it
+    // complete so a kept view never opened online still reads as whole offline.
     if !isFilling(key) {
-      _ = try await replaceQueryOrderOwningKey(key, orderedIDs: ids, basis: basis)
+      _ = try await replaceQueryOrderOwningKey(
+        key, orderedIDs: ids, basis: basis, markComplete: true)
     }
     return joined
   }
@@ -1950,7 +1952,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   ///   first, so the caller skips the view rather than clearing its recorded
   ///   sync error.
   private func replaceQueryOrderOwningKey(
-    _ key: QueryKey, orderedIDs: [UInt], basis: QueryWriteBasis
+    _ key: QueryKey, orderedIDs: [UInt], basis: QueryWriteBasis, markComplete: Bool = false
   ) async throws -> Bool {
     let database = database
     let serverID = serverID
@@ -1964,7 +1966,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     return try await activeFills.withOwnership(of: [key]) {
       guard
         try await database.replaceQueryOrder(
-          queryKey: key, serverID: serverID, orderedIDs: orderedIDs, basis: basis)
+          queryKey: key, serverID: serverID, orderedIDs: orderedIDs, basis: basis,
+          markComplete: markComplete)
       else { throw CancellationError() }
     }
   }

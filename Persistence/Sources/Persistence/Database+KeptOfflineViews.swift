@@ -87,6 +87,33 @@ extension Database {
     return stream(observation)
   }
 
+  /// Live map from document id to the kept saved-view ids that keep it, for
+  /// badges and the document menus.
+  public func observeKeptOfflineViewsByDocument(serverID: UUID)
+    -> AsyncThrowingStream<[UInt: Set<UInt>], Error>
+  {
+    let observation =
+      ValueObservation
+      .tracking { db -> [UInt: Set<UInt>] in
+        let rows = try Row.fetchAll(
+          db,
+          sql: """
+            SELECT document_id, saved_view_id FROM kept_offline
+            WHERE server_id = ? AND saved_view_id != \(KeptOfflineRecord.onItsOwn)
+            """,
+          arguments: [serverID])
+        var result: [UInt: Set<UInt>] = [:]
+        for row in rows {
+          let documentID: UInt = row["document_id"]
+          let savedViewID: UInt = row["saved_view_id"]
+          result[documentID, default: []].insert(savedViewID)
+        }
+        return result
+      }
+      .removeDuplicates()
+    return stream(observation)
+  }
+
   /// The documents a kept view keeps.
   public func keptOfflineViewMemberIDs(serverID: UUID, savedViewID: UInt) async throws -> Set<UInt>
   {

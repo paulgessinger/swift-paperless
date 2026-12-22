@@ -375,6 +375,22 @@ struct DocumentCacheTests {
     #expect(try await database.queryFillCompletedAt(queryKey: key, serverID: server) == stamped)
   }
 
+  @Test("replaceQueryOrder with markComplete marks an unfilled query complete")
+  func replaceQueryOrderCanMarkComplete() async throws {
+    let server = UUID()
+    let database = try database(server)
+    let key = QueryKey(sentinel: "kept-view")
+    try await database.upsertDocuments([doc(1, "A"), doc(2, "B")], serverID: server)
+
+    try await database.replaceQueryOrder(
+      queryKey: key, serverID: server, orderedIDs: [1, 2], basis: .initial, markComplete: true)
+
+    let status = try await database.queryStatus(queryKey: key, serverID: server)
+    #expect(status.totalCount == 2)
+    #expect(status.isComplete)
+    #expect(try await database.queryFillCompletedAt(queryKey: key, serverID: server) != nil)
+  }
+
   // MARK: - Order staleness
 
   @Test("markQueriesOrderStale flips the flag only for queries containing the doc")

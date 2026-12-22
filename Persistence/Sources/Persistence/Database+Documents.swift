@@ -329,11 +329,17 @@ extension Database {
   /// total count only the rest: nothing would ever prune a skeleton row for
   /// one. If the bounded log has evicted deletions since `basis`, the order is
   /// marked stale for a resync.
+  /// - Parameters:
+  ///   - markComplete: pass `true` when the caller knows the rewrite is the
+  ///     query's whole answer (e.g. a kept saved view's sync, which also fetches
+  ///     its rows) so the list reads as complete offline even if it was never
+  ///     paged by a fill.
   /// - Returns: `false`, writing nothing, if a rewrite with a newer basis has
   ///   already landed.
   @discardableResult
   public func replaceQueryOrder(
-    queryKey: QueryKey, serverID: UUID, orderedIDs: [UInt], basis: QueryWriteBasis
+    queryKey: QueryKey, serverID: UUID, orderedIDs: [UInt], basis: QueryWriteBasis,
+    markComplete: Bool = false
   ) async throws -> Bool {
     try await wrappingAsync("replaceQueryOrder") {
       try await writer.write { db in
@@ -357,7 +363,7 @@ extension Database {
         }
         try Self.setQueryMeta(
           db, serverID: serverID, queryKey: queryKey, totalCount: UInt(orderedIDs.count),
-          basis: basis.generation, stamp: .unchanged)
+          basis: basis.generation, stamp: markComplete ? .completed : .unchanged)
         if !deleted.isComplete {
           try Self.markOrderStale(db, queryKey: queryKey, serverID: serverID)
         }

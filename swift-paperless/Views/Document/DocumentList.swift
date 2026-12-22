@@ -65,12 +65,37 @@ struct DocumentList: View {
   var selectedDocumentID: UInt?
 
   @State private var viewModel: DocumentListViewModel
+  /// Live per-view download progress, observed only while the *Kept offline*
+  /// list is on screen.
+  @State private var offlineStatus: OfflineStatus?
 
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.scenePhase) private var scenePhase
   @Environment(NetworkMonitor.self) private var networkMonitor: NetworkMonitor?
 
   private let appSettings = AppSettings.shared
+
+  private struct KeptOfflineStatusTaskKey: Equatable {
+    let isKeptOffline: Bool
+    let serverID: UUID?
+  }
+
+  /// Kept saved views, sorted by name, shown above individually kept documents
+  /// in the *Kept offline* view.
+  private var keptOfflineViews: [(id: UInt, savedView: SavedView?)] {
+    store.keptOfflineViewIDs
+      .map { (id: $0, savedView: store.savedViews[$0]) }
+      .sorted { ($0.savedView?.name ?? "") < ($1.savedView?.name ?? "") }
+  }
+
+  /// Whether the *Kept offline* list should show its kept saved views section.
+  /// Waits for `documentsLocalView` while switching away from another query's
+  /// rows so the section does not briefly appear above those rows.
+  private var showsKeptOfflineViews: Bool {
+    viewModel.scope == .keptOffline
+      && !store.keptOfflineViewIDs.isEmpty
+      && (viewModel.documentsLocalView == .keptOffline || viewModel.documents.isEmpty)
+  }
 
   init(
     store: DocumentStore, onSelect: @escaping (Document) -> Void, filterModel: FilterModel,
@@ -345,7 +370,7 @@ struct DocumentList: View {
           // Still filling (cold cache + a fill in flight, or the server reports
           // a non-empty count): don't flash "No documents" during the fill.
           LoadingDocumentList()
-        case .empty:
+        case .empty where !showsKeptOfflineViews:
           Group {
             if viewModel.scope == .keptOffline {
               KeptOfflineEmptyView()
@@ -376,48 +401,83 @@ struct DocumentList: View {
             }.value
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        case .documents:
+        case .documents, .empty:
           ScrollViewReader { proxy in
             List {
-              Section {
-                ForEach(Array(zip(documents.indices, documents)), id: \.1.id) { idx, entry in
-                  Group {
-                    switch entry {
-                    case .loaded(let document):
-                      Cell(
-                        store: store,
-                        document: document,
-                        onSelect: onSelect,
-                        documentDeleteConfirmation: appSettings.documentDeleteConfirmation,
-                        viewModel: viewModel,
-                        isSelected: document.id == selectedDocumentID
-                      )
-                    case .skeleton(let id):
-                      // Membership is known but the object isn't cached yet
-                      // (offline, or pending the next delta). A non-interactive
-                      // redacted placeholder. `listRowInsets` matches what
-                      // `Cell` sets on the loaded branch — without it a skeleton
-                      // keeps List's default insets *on top of* its own padding
-                      // and sits visibly narrower than its neighbours, which is
-                      // the normal state of a list mid-fill.
-                      DocumentCell(document: .skeletonPlaceholder(id: id), store: store)
-                        .padding(.horizontal)
-                        .padding(.vertical)
-                        .redacted(reason: .placeholder)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    }
+              if showsKeptOfflineViews {
+                Section {
+                  ForEach(keptOfflineViews, id: \.id) { view in
+                    KeptOfflineSavedViewRow(
+                      savedView: view.savedView,
+                      progress: offlineStatus?.keptOfflineViewProgress[view.id] ?? .zero,
+                      onOpen: {
+                        guard let savedView = view.savedView else { return }
+                        withAnimation {
+                          filterModel.show(.init(savedView: savedView))
+                        }
+                      },
+                      onStopKeeping: {
+                        Task {
+                          do {
+                            try await store.stopKeepingOffline(savedViewID: view.id)
+                          } catch {
+                            Logger.shared.error("Stopping kept saved view failed: \(error)")
+                            errorController.push(error: error)
+                          }
+                        }
+                      }
+                    )
                   }
-                  .id(entry.id)
-
-                  .alignmentGuide(.listRowSeparatorLeading) { _ in 15 }
-
-                  .task {
-                    // Pure local windowing: grow the observed prefix. No network.
-                    viewModel.fetchMoreIfNeeded(currentIndex: idx)
-                  }
+                } header: {
+                  Text(.app(.savedViews))
                 }
               }
-              .listSectionSeparator(.hidden)
+
+              if !documents.isEmpty {
+                Section {
+                  ForEach(Array(zip(documents.indices, documents)), id: \.1.id) { idx, entry in
+                    Group {
+                      switch entry {
+                      case .loaded(let document):
+                        Cell(
+                          store: store,
+                          document: document,
+                          onSelect: onSelect,
+                          documentDeleteConfirmation: appSettings.documentDeleteConfirmation,
+                          viewModel: viewModel,
+                          isSelected: document.id == selectedDocumentID
+                        )
+                      case .skeleton(let id):
+                        // Membership is known but the object isn't cached yet
+                        // (offline, or pending the next delta). A non-interactive
+                        // redacted placeholder. `listRowInsets` matches what
+                        // `Cell` sets on the loaded branch — without it a skeleton
+                        // keeps List's default insets *on top of* its own padding
+                        // and sits visibly narrower than its neighbours, which is
+                        // the normal state of a list mid-fill.
+                        DocumentCell(document: .skeletonPlaceholder(id: id), store: store)
+                          .padding(.horizontal)
+                          .padding(.vertical)
+                          .redacted(reason: .placeholder)
+                          .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                      }
+                    }
+                    .id(entry.id)
+
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 15 }
+
+                    .task {
+                      // Pure local windowing: grow the observed prefix. No network.
+                      viewModel.fetchMoreIfNeeded(currentIndex: idx)
+                    }
+                  }
+                } header: {
+                  if showsKeptOfflineViews {
+                    Text(.app(.documents))
+                  }
+                }
+                .listSectionSeparator(showsKeptOfflineViews ? .automatic : .hidden)
+              }
             }
             .listStyle(.plain)
             // A switch to or from a local view keeps the other list's scroll
@@ -532,6 +592,13 @@ struct DocumentList: View {
       await viewModel.load()
     }
 
+    .task(
+      id: KeptOfflineStatusTaskKey(
+        isKeptOffline: viewModel.scope == .keptOffline, serverID: store.activeServerID)
+    ) {
+      offlineStatus = viewModel.scope == .keptOffline ? store.makeOfflineStatus() : nil
+    }
+
     .onAppear {
       viewModel.noteAppeared()
     }
@@ -541,19 +608,98 @@ struct DocumentList: View {
 }
 
 /// "Keep offline" or "Stop keeping offline", reading the state itself so
-/// the row it sits in does not depend on it.
+/// the row it sits in does not depend on it. Notes the keeping saved view(s)
+/// when one or more kept views already keep the document on the device.
 private struct KeepOfflineMenuButton: View {
   let store: DocumentStore
   let documentID: UInt
   let action: () -> Void
 
   var body: some View {
+    let kept = store.isKeptOffline(documentID)
+    let keptByView = store.keptOfflineBySavedViewsDescription(for: documentID)
     Button(action: action) {
-      if store.isKeptOffline(documentID) {
+      if let keptByView {
+        Text(kept ? .app(.stopKeepingOffline) : .app(.keepOffline))
+        Text(keptByView)
+        Image(systemName: kept ? "arrow.down.circle.fill" : "arrow.down.circle")
+      } else if kept {
         Label(
           String(localized: .app(.stopKeepingOffline)), systemImage: "arrow.down.circle.fill")
       } else {
         Label(String(localized: .app(.keepOffline)), systemImage: "arrow.down.circle")
+      }
+    }
+  }
+}
+
+/// One kept saved view in the *Kept offline* list: opens the view on tap and
+/// lets the user stop keeping it via swipe or context menu.
+private struct KeptOfflineSavedViewRow: View {
+  let savedView: SavedView?
+  let progress: LibraryFileProgress
+  let onOpen: () -> Void
+  let onStopKeeping: () -> Void
+
+  private var subtitle: String {
+    String(
+      localized: .settings(
+        .offlineSyncKeptOfflineFiles(
+          progress.downloadedFiles.formatted(),
+          progress.totalDocuments.formatted(),
+          progress.downloadedBytes.formatted(.byteCount(style: .file)))))
+  }
+
+  var body: some View {
+    Button(action: onOpen) {
+      HStack(spacing: 12) {
+        Image(systemName: "arrow.down.circle.fill")
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.white, Color.indigo)
+          .font(.title2)
+          .accessibilityHidden(true)
+
+        VStack(alignment: .leading, spacing: 2) {
+          Text(
+            savedView?.name
+              ?? String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
+          )
+          .font(.body)
+          .foregroundStyle(.primary)
+          .lineLimit(1)
+
+          Text(subtitle)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
+
+        Spacer(minLength: 8)
+
+        if savedView != nil {
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+      }
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(savedView == nil)
+    .swipeActions(edge: .trailing) {
+      Button(role: .destructive, action: onStopKeeping) {
+        Label(
+          String(localized: .app(.stopKeepingSavedViewOffline)),
+          systemImage: "arrow.down.circle")
+      }
+    }
+    .contextMenu {
+      Button(role: .destructive, action: onStopKeeping) {
+        Label(
+          String(localized: .app(.stopKeepingSavedViewOffline)),
+          systemImage: "arrow.down.circle")
       }
     }
   }
