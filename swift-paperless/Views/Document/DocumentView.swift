@@ -536,14 +536,8 @@ struct DocumentView: View {
       }
       .tint(.accentColor)
 
-      .confirmationDialog(
-        String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
-        titleVisibility: .visible
-      ) {
-        Button(String(localized: .app(.logout)), role: .destructive) {
-          connectionManager.logout(animated: true)
-        }
-      }
+      .logoutConfirmation(
+        isRequested: $logoutRequested, animated: true, reviewImports: { showUploads = true })
 
       if isDataScannerAvailable, horizontalSizeClass != .regular {
         Button {
