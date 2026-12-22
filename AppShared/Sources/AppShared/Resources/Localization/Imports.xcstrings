@@ -1011,6 +1011,78 @@
         }
       }
     },
+    "removeServerConfirm" : {
+      "comment" : "Destructive button that removes a server together with the documents on the device that were not uploaded to it yet. %lld is their number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove and delete %lld import"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove and delete %lld imports"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "removeServerMessage" : {
+      "comment" : "Message of the confirmation shown before removing a server. %lld is the number of documents kept on the device that were not uploaded yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document that hasn't been uploaded will be deleted from this device. Documents on the server aren't affected."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents that haven't been uploaded will be deleted from this device. Documents on the server aren't affected."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "removeServerReview" : {
+      "comment" : "Button in the confirmation before removing a server. Opens the Uploads screen, which lists the documents that would be deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review in Uploads"
+          }
+        }
+      }
+    },
+    "removeServerTitle" : {
+      "comment" : "Title of the confirmation shown before removing a server that still has documents waiting on the device. %@ is the server's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@?"
+          }
+        }
+      }
+    },
     "sectionDrafts" : {
       "comment" : "Uploads section header for documents that were added but not saved for upload yet.",
       "extractionState" : "manual",
@@ -1259,6 +1331,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uploads to"
+          }
+        }
+      }
+    },
+    "signInAction" : {
+      "comment" : "Button in the Uploads banner that opens the sign-in for a server whose login has expired.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
+          }
+        }
+      }
+    },
+    "signInBannerMessage" : {
+      "comment" : "Banner in Uploads when the login for a server has expired. %1$lld is the number of documents waiting to be uploaded, %2$@ the server's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld document can't be uploaded until you sign in to %2$@ again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld documents can't be uploaded until you sign in to %2$@ again."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "signInWaitingFooter" : {
+      "comment" : "Footer below the documents that wait for a sign-in before they can be uploaded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads start once you're signed in."
           }
         }
       }
