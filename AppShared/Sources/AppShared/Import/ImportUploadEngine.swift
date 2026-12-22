@@ -25,8 +25,9 @@ import os
 ///
 /// Everything else becomes `failed` and waits. An upload whose answer was
 /// lost, or that was interrupted, is never sent again before the server was
-/// asked whether it arrived: by the file's checksum, then by a recent task
-/// under the upload's filename.
+/// asked whether it arrived, by the file's checksum. A task running under the
+/// upload's filename may be the upload's: the import then waits for its end,
+/// where ``ImportTaskReconciler`` asks for the checksum again.
 public actor ImportUploadEngine {
   public struct Progress: Sendable, Equatable {
     public let importID: UUID
@@ -251,20 +252,19 @@ public actor ImportUploadEngine {
       return await settle(id, serverID: serverID, error: error, bytesSent: 0)
     }
 
-    // An earlier attempt may have arrived. `pending` still holds that
-    // attempt's filename and start, which the claim replaced on the row.
+    // An earlier attempt may have arrived.
     if pending.record.errorKind == .unknownOutcome {
       switch await findArrival(of: pending, payload: payload, transport: transport) {
       case .document(let documentID):
         await apply(.consume(documentID: documentID, duplicateOf: nil), to: id)
         return true
       case .task(let taskUUID):
-        await apply(.accept(taskUUID: taskUUID), to: id)
+        await apply(.adopt(taskUUID: taskUUID), to: id)
         return true
       case .notFound:
-        break
+        guard await apply(.resend(filename: filename), to: id) else { return true }
       case .undetermined(let error):
-        return await settleUndetermined(id, serverID: serverID, error: error)
+        return await settle(id, serverID: serverID, error: error, bytesSent: 0)
       }
     }
 
@@ -371,28 +371,6 @@ public actor ImportUploadEngine {
       await apply(.postpone(failure), to: id)
       return false
     case .fail(let failure):
-      await apply(.fail(failure), to: id)
-      return true
-    }
-  }
-
-  /// Records that the server could not be asked whether an earlier attempt
-  /// arrived. The import keeps its unknown outcome either way, so the
-  /// question is asked again before the next upload.
-  private func settleUndetermined(_ id: UUID, serverID: UUID, error: any Error) async -> Bool {
-    let outcome = ImportUploadOutcome.classify(error, bytesSent: 0)
-    var failure = ImportFailure(kind: .unknownOutcome, serverReached: true)
-    switch outcome {
-    case .postpone(let cause):
-      if cause.kind == .unauthorized {
-        markNeedsSignIn(serverID)
-      }
-      failure.message = cause.message
-      await apply(.postpone(failure), to: id)
-      return false
-    case .fail(let cause):
-      failure.message = cause.message
-      failure.status = cause.status
       await apply(.fail(failure), to: id)
       return true
     }
@@ -506,7 +484,7 @@ public actor ImportUploadEngine {
     case .document(let documentID):
       await apply(.consume(documentID: documentID, duplicateOf: nil), to: id)
     case .task(let taskUUID):
-      await apply(.accept(taskUUID: taskUUID), to: id)
+      await apply(.adopt(taskUUID: taskUUID), to: id)
     case .notFound:
       await apply(.postpone(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
     case .undetermined(let error):
@@ -525,24 +503,34 @@ public actor ImportUploadEngine {
     case undetermined(any Error)
   }
 
-  /// Asks the server, best effort, whether the last upload of `pending`
-  /// arrived: a document with the payload's checksum, or a recent task under
-  /// the upload's filename created since the upload started.
+  /// Asks the server whether the last upload of `pending` arrived: a document
+  /// with the payload's checksum, or a task still running under the upload's
+  /// filename, created since the upload started and not another import's.
+  ///
+  /// The tasks are read first, so the document of one that had ended by then is
+  /// found by its checksum. A task that ended without it was not this upload's,
+  /// or failed, and does not count.
   private func findArrival(
     of pending: PendingImport, payload: URL, transport: any ImportTransport
   ) async -> Arrival {
     do {
-      for checksum in try ImportChecksum.candidates(of: payload) {
-        if let documentID = try await transport.documentID(checksum: checksum) {
-          return .document(documentID)
-        }
+      let tasks = try await transport.recentTasks()
+      if let documentID = try await transport.documentID(of: payload) {
+        return .document(documentID)
       }
       guard let filename = pending.record.uploadFilename,
         let started = pending.record.uploadStartedAt
       else { return .notFound }
       let earliest = started.addingTimeInterval(-Self.taskMatchSlack)
-      let match = try await transport.recentTasks()
-        .filter { $0.taskFileName == filename && ($0.dateCreated ?? .distantPast) >= earliest }
+      let others = Set(
+        try await store.database.pendingImports(serverID: pending.record.serverId)
+          .compactMap(\.record.taskUuid))
+      let match =
+        tasks
+        .filter {
+          $0.isActive && $0.taskFileName == filename && !others.contains($0.taskId)
+            && ($0.dateCreated ?? .distantPast) >= earliest
+        }
         .max { ($0.dateCreated ?? .distantPast) < ($1.dateCreated ?? .distantPast) }
       return match.map { .task($0.taskId) } ?? .notFound
     } catch {

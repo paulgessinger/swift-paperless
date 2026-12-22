@@ -311,6 +311,59 @@ struct ImportUploadEngineTests {
     let record = try await harness.record(id)
     #expect(record.state == .accepted)
     #expect(record.taskUuid == task)
+    // Not certain before the task has ended.
+    #expect(record.errorKind == .unknownOutcome)
+    #expect(harness.transport.uploads.count == 1)
+  }
+
+  @Test("A task that ended, or that another import has, is not taken for a lost upload's")
+  func ignoresOtherTasks() async throws {
+    let harness = try EngineHarness()
+    let taken = UUID()
+    harness.transport.script(.accept(taken), .fail(StubImportTransport.lost, sent: 100))
+    let ids = try await harness.queue("a.pdf", "a.pdf")
+    await harness.run()
+    let started = try #require(try await harness.record(ids[1]).uploadStartedAt)
+    harness.transport.state.withLock {
+      $0.tasks = [
+        PaperlessTask(
+          id: 1, taskId: taken, taskFileName: "a.pdf", dateCreated: started, type: "file",
+          status: .STARTED, acknowledged: false),
+        PaperlessTask(
+          id: 2, taskId: UUID(), taskFileName: "a.pdf", dateCreated: started, type: "file",
+          status: .SUCCESS, acknowledged: false, relatedDocument: "9"),
+      ]
+    }
+
+    try await harness.store.retry(ids[1])
+    await harness.run()
+
+    #expect(try await harness.record(ids[1]).state == .accepted)
+    #expect(try await harness.record(ids[1]).taskUuid != taken)
+    #expect(harness.transport.uploads.count == 3)
+  }
+
+  @Test("An unknown outcome survives a retry that fails before the server was asked")
+  func unknownOutcomeSurvives() async throws {
+    let harness = try EngineHarness()
+    harness.transport.script(.fail(StubImportTransport.lost, sent: 100))
+    let id = try await harness.queue("a.pdf")[0]
+    await harness.run()
+    let pending = try #require(try await harness.imports.database.pendingImport(id: id))
+    let file = harness.store.files.url(for: pending.files[0])
+    let hidden = file.appendingPathExtension("hidden")
+    try FileManager.default.moveItem(at: file, to: hidden)
+    try await harness.store.retry(id)
+    await harness.run()
+    #expect(try await harness.record(id).state == .failed)
+    #expect(try await harness.record(id).errorKind == .unknownOutcome)
+
+    try FileManager.default.moveItem(at: hidden, to: file)
+    harness.transport.state.withLock { $0.documents[try! harness.checksum(of: pending)] = 77 }
+    try await harness.store.retry(id)
+    await harness.run()
+
+    #expect(try await harness.record(id).documentId == 77)
     #expect(harness.transport.uploads.count == 1)
   }
 

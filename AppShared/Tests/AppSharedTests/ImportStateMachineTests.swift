@@ -13,7 +13,8 @@ struct ImportStateMachineTests {
   private static let now = Date(timeIntervalSinceReferenceDate: 5000)
 
   private static let transitions: [ImportTransition] = [
-    .enqueue, .beginUpload(filename: "a.pdf"), .accept(taskUUID: UUID()),
+    .enqueue, .beginUpload(filename: "a.pdf"), .resend(filename: "a.pdf"),
+    .accept(taskUUID: UUID()), .adopt(taskUUID: UUID()),
     .postpone(ImportFailure(kind: .connectivity, serverReached: false)), .fail(failure),
     .consume(documentID: 4, duplicateOf: nil), .reject(failure, duplicateOf: nil), .retry, .edit,
   ]
@@ -81,7 +82,9 @@ struct ImportStateMachineTests {
     #expect(sources(.enqueue) == [.draft])
     #expect(sources(.beginUpload(filename: "")) == [.queued])
     #expect(sources(.accept(taskUUID: nil)) == [.uploading])
-    #expect(sources(.postpone(Self.failure)) == [.uploading])
+    #expect(sources(.resend(filename: "")) == [.uploading])
+    #expect(sources(.adopt(taskUUID: UUID())) == [.uploading])
+    #expect(sources(.postpone(Self.failure)) == [.uploading, .accepted])
     #expect(sources(.fail(Self.failure)) == [.uploading])
     #expect(sources(.consume(documentID: 1, duplicateOf: nil)) == [.uploading, .accepted])
     #expect(sources(.reject(Self.failure, duplicateOf: nil)) == [.accepted])
@@ -116,20 +119,40 @@ struct ImportStateMachineTests {
     #expect(record.errorKind == .unauthorized)
   }
 
-  @Test("Retry and edit keep the last error; the next upload clears it")
+  @Test("Retry and edit keep an unknown outcome, and so does the next upload until it is sent")
   func errorSurvivesRetry() throws {
-    var record = try applying(
-      .fail(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: .uploading)
+    var record = record(.queued)
+    let later = Self.now.addingTimeInterval(60)
+    for transition: ImportTransition in [
+      .beginUpload(filename: "a.pdf"),
+      .fail(ImportFailure(kind: .unknownOutcome, serverReached: true)),
+    ] {
+      try ImportStateMachine.apply(transition, to: &record, now: Self.now)
+    }
 
     try ImportStateMachine.apply(.edit, to: &record, now: Self.now)
     #expect(record.state == .draft)
     try ImportStateMachine.apply(.enqueue, to: &record, now: Self.now)
     #expect(record.errorKind == .unknownOutcome)
 
-    try ImportStateMachine.apply(.beginUpload(filename: "a.pdf"), to: &record, now: Self.now)
+    // Fails before the server was asked about the first attempt.
+    try ImportStateMachine.apply(.beginUpload(filename: "b.pdf"), to: &record, now: later)
+    try ImportStateMachine.apply(
+      .postpone(ImportFailure(kind: .connectivity, message: "offline", serverReached: false)),
+      to: &record, now: later)
+    #expect(record.errorKind == .unknownOutcome)
+    #expect(record.errorMessage == "offline")
+    #expect(record.serverReached == true)
+    #expect(record.uploadFilename == "a.pdf")
+    #expect(record.uploadStartedAt == Self.now)
+
+    try ImportStateMachine.apply(.beginUpload(filename: "b.pdf"), to: &record, now: later)
+    try ImportStateMachine.apply(.resend(filename: "b.pdf"), to: &record, now: later)
     #expect(record.errorKind == nil)
     #expect(record.serverReached == nil)
-    #expect(record.attemptCount == 1)
+    #expect(record.attemptCount == 3)
+    #expect(record.uploadFilename == "b.pdf")
+    #expect(record.uploadStartedAt == later)
   }
 
   @Test("A rejected duplicate records the existing document; a retry clears the task")

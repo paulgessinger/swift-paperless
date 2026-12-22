@@ -138,8 +138,6 @@ public final class ImportStore: Sendable {
   /// Takes a queued, failed or rejected import back to a draft.
   public func edit(_ id: UUID) async throws {
     try await apply(.edit, to: id)
-    // Built from the files as they were; an edit may change them.
-    files.removePayload(importID: id)
   }
 
   /// Deletes imports in any state, with their files. Ids that no longer exist

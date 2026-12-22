@@ -173,6 +173,57 @@ struct ImportTaskReconcilerTests {
     #expect(try await harness.engine.record(id).state == .accepted)
   }
 
+  /// An import whose answer was lost and which adopted a running task.
+  private func adopted(_ harness: Harness) async throws -> (pending: PendingImport, task: UUID) {
+    let task = UUID()
+    let pending = try await harness.engine.interrupted()
+    harness.transport.state.withLock {
+      $0.tasks = [
+        PaperlessTask(
+          id: 1, taskId: task, taskFileName: "a.pdf", dateCreated: pending.record.uploadStartedAt,
+          type: "file", status: .STARTED, acknowledged: false)
+      ]
+    }
+    await harness.engine.run()
+    harness.transport.state.withLock { $0.tasks = [] }
+    #expect(try await harness.engine.record(pending.id).taskUuid == task)
+    return (pending, task)
+  }
+
+  @Test("An adopted task consumes the import only if the document has its checksum")
+  func adoptedTask() async throws {
+    let harness = try Harness()
+    let (pending, task) = try await adopted(harness)
+    harness.setTask(task, .SUCCESS, created: 50)
+    let checksum = try harness.engine.checksum(of: pending)
+    harness.transport.state.withLock { $0.documents[checksum] = 50 }
+
+    await harness.reconciler.reconcile()
+
+    let record = try await harness.engine.record(pending.id)
+    #expect(record.state == .consumed)
+    #expect(record.documentId == 50)
+  }
+
+  @Test("An adopted task of another upload sends the import again and keeps its files")
+  func adoptedForeignTask() async throws {
+    let harness = try Harness()
+    let (pending, task) = try await adopted(harness)
+    harness.setTask(task, .SUCCESS, created: 50)
+
+    await harness.reconciler.reconcile()
+
+    let record = try await harness.engine.record(pending.id)
+    #expect(record.state == .queued)
+    #expect(record.taskUuid == nil)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: harness.engine.store.files.url(for: pending.files[0]).path))
+    await harness.engine.run()
+    #expect(harness.transport.uploads.count == 1)
+    #expect(try await harness.engine.record(pending.id).state == .accepted)
+  }
+
   @Test("Following polls until the task has ended")
   func follow() async throws {
     let harness = try Harness()
