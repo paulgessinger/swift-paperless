@@ -257,13 +257,15 @@ public final class ImportActivityModel {
     }
   }
 
-  /// Reads the imports again, for rows another process wrote.
-  public func refresh() async {
+  /// Reads the imports again, for rows another process wrote. If it throws,
+  /// what was known stays.
+  public func refresh() async throws {
     do {
       imports = try await store.database.pendingImports()
       rebuild()
     } catch {
       Logger.shared.error("Reading the pending imports failed: \(error)")
+      throw error
     }
   }
 
@@ -278,7 +280,7 @@ public final class ImportActivityModel {
   public func markSeen() async {
     do {
       try await store.database.markConsumedPendingImportsSeen(at: now())
-      if observations.isEmpty { await refresh() }
+      if observations.isEmpty { try await refresh() }
     } catch {
       Logger.shared.error("Marking the imports as seen failed: \(error)")
     }

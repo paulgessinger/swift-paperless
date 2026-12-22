@@ -438,7 +438,7 @@ private struct UploadsList: View {
     .refreshable {
       store.startTaskPolling()
       await store.fetchTasks()
-      await activity?.refresh()
+      try? await activity?.refresh()
       await queue?.resume()
     }
 
