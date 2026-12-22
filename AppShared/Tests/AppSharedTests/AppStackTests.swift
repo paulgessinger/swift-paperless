@@ -46,6 +46,7 @@ struct AppStackTests {
     let serverID = UUID()
     let files = try ImportFixtures.store()
     let stack = AppStack(database: try Database.seeded(serverID: serverID), importFiles: files)
+    #expect(stack.importUploadSession == nil, "only the app process may own the session")
     let store = ImportStore(
       database: stack.database, files: files, allowsInMemoryDatabase: true)
     let source = ImportSource(
@@ -79,12 +80,41 @@ struct AppStackTests {
     let store = try makeStore()
     let stack = AppStack(
       database: try Database.seeded(serverID: serverID), contentStore: store,
-      buildsFileDownloader: true, fileDownloaderSession: StubDownloadURLProtocol.makeSession)
+      ownsBackgroundSessions: true, fileDownloaderSession: StubDownloadURLProtocol.makeSession)
     let downloader = try #require(stack.fileDownloader)
     #expect(stack.sessionRegistry.fileDownloader === downloader)
     #expect(
-      AppStack(database: try Database.seeded(), buildsFileDownloader: true).fileDownloader == nil)
+      AppStack(database: try Database.seeded(), ownsBackgroundSessions: true).fileDownloader == nil)
     await downloader.invalidate()
+  }
+
+  @Test("With the cache in memory, the app still uploads in the background but downloads nothing")
+  func inMemoryCacheKeepsUploads() async throws {
+    let database = try Database(
+      path: try ImportFixtures.directory().appendingPathComponent("db.sqlite"),
+      keepsCacheInMemory: true)
+    let serverID = UUID()
+    try database.upsertConnection(
+      ConnectionRecord(
+        id: serverID, url: URL(string: "https://paperless.example.com/api/")!,
+        user: .init(id: 1, isSuperUser: true, username: "preview")))
+    let stack = AppStack(
+      database: database, contentStore: try makeStore(), importFiles: try ImportFixtures.store(),
+      ownsBackgroundSessions: true,
+      importUploadSession: {
+        URLSession(configuration: .ephemeral, delegate: $0, delegateQueue: nil)
+      })
+    #expect(stack.fileDownloader == nil)
+    #expect(stack.importUploadSession != nil)
+
+    let source = ImportSource(
+      url: try ImportFixtures.file("a.pdf", in: try ImportFixtures.directory()))
+    let draft = try #require(
+      try await stack.importStore?.createDrafts(
+        documents: [[source]], serverID: serverID, origin: .app
+      ).first)
+    let onDisk = try Database(path: try #require(database.fileURL))
+    #expect(try await onDisk.pendingImport(id: draft.id) != nil)
   }
 
   @Test("Leaving Entire library calls the server's downloads off and removes the unopened archives")
@@ -103,7 +133,7 @@ struct AppStackTests {
         offlineBrowsingMode: "entireLibrary"))
     let store = try makeStore()
     let stack = AppStack(
-      database: database, contentStore: store, buildsFileDownloader: true,
+      database: database, contentStore: store, ownsBackgroundSessions: true,
       fileDownloaderSession: StubDownloadURLProtocol.makeSession)
     let downloader = try #require(stack.fileDownloader)
     let key = ContentStore.Key(serverID: serverID, versionID: 1, kind: .archive)
