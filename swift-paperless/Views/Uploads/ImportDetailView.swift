@@ -25,7 +25,6 @@ struct ImportDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @EnvironmentObject private var errorController: ErrorController
 
-  @State private var showDiscardConfirmation = false
   /// The document a rejected duplicate was compared with.
   @State private var existing: Document?
   /// The document a finished import became.
@@ -76,22 +75,6 @@ struct ImportDetailView: View {
       else { return }
       added = try? await store.document(id: id)
     }
-    .confirmationDialog(
-      Text(.imports(.discardConfirmTitle)), isPresented: $showDiscardConfirmation,
-      titleVisibility: .visible
-    ) {
-      Button(String(localized: .imports(.actionDiscard)), role: .destructive) {
-        Task {
-          do {
-            try await queue?.discard([importID])
-          } catch {
-            errorController.push(error: error)
-          }
-        }
-      }
-    } message: {
-      Text(.imports(.discardConfirmMessage))
-    }
   }
 
   private func thumbnailURL(_ pending: PendingImport) -> URL? {
@@ -103,9 +86,9 @@ struct ImportDetailView: View {
   private func perform(_ action: ImportDetailContent.Action, pending: PendingImport) {
     switch action {
     case .discard:
-      showDiscardConfirmation = true
+      run { try await queue?.discard([importID], in: PendingImportRecord.State.unsent) }
     case .remove:
-      run { try await queue?.discard([importID]) }
+      run { try await queue?.discard([importID], in: [.accepted, .consumed]) }
     case .retry:
       run { try await queue?.retry(importID) }
     case .edit:
@@ -156,9 +139,9 @@ struct ImportDetailContent: View {
     case retry
     /// Back to a draft.
     case edit
-    /// Asks before deleting an import the server does not have.
+    /// Deletes an import the server does not have.
     case discard
-    /// Removes the record of an import the server has.
+    /// Removes an import that needs nothing more here.
     case remove
     case open(UInt)
   }
@@ -174,6 +157,9 @@ struct ImportDetailContent: View {
   @Environment(DocumentStore.self) private var store
   @Environment(\.displayScale) private var displayScale
   @ScaledMetric(relativeTo: .body) private var stepSymbolSize: CGFloat = 21
+
+  @State private var showDiscardConfirmation = false
+  @State private var showClearConfirmation = false
 
   private var record: PendingImportRecord { pending.record }
   private var reason: ImportFailureReason? { ImportFailureReason(pending) }
@@ -586,15 +572,47 @@ struct ImportDetailContent: View {
     .buttonBorderShape(.capsule)
   }
 
-  private func destructive(_ title: LocalizedStringResource, _ action: Action) -> some View {
+  private var discardButton: some View {
     Button(role: .destructive) {
-      perform(action)
+      showDiscardConfirmation = true
     } label: {
-      Text(title)
+      Text(.imports(.actionDiscard))
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
     }
     .buttonStyle(.borderless)
+    // Anchored to the button that opens it.
+    .confirmationDialog(
+      String(localized: .imports(.discardConfirmTitle)), isPresented: $showDiscardConfirmation,
+      titleVisibility: .visible
+    ) {
+      Button(String(localized: .imports(.actionDiscard)), role: .destructive) {
+        perform(.discard)
+      }
+    } message: {
+      Text(.imports(.discardConfirmMessage))
+    }
+  }
+
+  /// Asks first if the server has not confirmed the import.
+  private var clearButton: some View {
+    Button(String(localized: .imports(.actionRemove))) {
+      if record.state == .consumed {
+        perform(.remove)
+      } else {
+        showClearConfirmation = true
+      }
+    }
+    .confirmationDialog(
+      String(localized: .imports(.clearUnconfirmedTitle)), isPresented: $showClearConfirmation,
+      titleVisibility: .visible
+    ) {
+      Button(String(localized: .imports(.actionRemove)), role: .destructive) {
+        perform(.remove)
+      }
+    } message: {
+      Text(.imports(.clearUnconfirmedMessage))
+    }
   }
 
   @ViewBuilder
@@ -603,7 +621,7 @@ struct ImportDetailContent: View {
       if isActiveServer {
         primary(.imports(.actionOpenExisting(Int(id))), .open(id))
       }
-      destructive(.imports(.actionDiscard), .discard)
+      discardButton
     } else {
       switch record.state {
       case .failed, .rejected:
@@ -611,24 +629,24 @@ struct ImportDetailContent: View {
         if isActiveServer {
           secondary(.imports(.actionEditBeforeRetry), .edit)
         }
-        destructive(.imports(.actionDiscard), .discard)
+        discardButton
       case .uploading:
-        destructive(.imports(.actionDiscard), .discard)
+        discardButton
       case .draft, .queued:
         if isActiveServer {
           secondary(.imports(.actionEdit), .edit)
         }
-        destructive(.imports(.actionDiscard), .discard)
+        discardButton
       case .accepted, .consumed:
         EmptyView()
       }
     }
   }
 
-  /// Whether the server has the import, which leaves only its record here to
-  /// remove.
+  /// Whether the import can be cleared: it is finished, or the server has
+  /// reported no result for too long.
   private var isRemovable: Bool {
-    record.state == .accepted || record.state == .consumed
+    record.state == .consumed || item.attention == .unconfirmed
   }
 
   /// A row of buttons without a card. The vertical inset keeps a capsule out
@@ -679,16 +697,14 @@ struct ImportDetailContent: View {
             ? .imports(.sectionWillSend) : .imports(.sectionSent))
       }
 
-      if !isRemovable {
+      if PendingImportRecord.State.unsent.contains(record.state) {
         buttonSection { actions }
       }
     }
     .toolbar {
       if isRemovable {
         ToolbarItem(placement: .topBarTrailing) {
-          Button(String(localized: .imports(.actionRemove))) {
-            perform(.remove)
-          }
+          clearButton
         }
       }
     }

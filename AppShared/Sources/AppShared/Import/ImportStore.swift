@@ -140,13 +140,19 @@ public final class ImportStore: Sendable {
     try await apply(.edit, to: id)
   }
 
-  /// Deletes imports in any state, with their files. Ids that no longer exist
-  /// are ignored.
-  public func discard(_ ids: [UUID]) async throws {
-    try await database.deletePendingImports(ids: ids)
-    for id in ids {
+  /// Deletes those of `ids` that are in one of `states`, with their files, and
+  /// leaves the others: an import the server took meanwhile is not lost to a
+  /// decision made before.
+  /// - Returns: the discarded ids.
+  @discardableResult
+  public func discard(
+    _ ids: [UUID], in states: Set<PendingImportRecord.State>
+  ) async throws -> [UUID] {
+    let discarded = try await database.deletePendingImports(ids: ids, inStates: states)
+    for id in discarded {
       files.remove(importID: id)
     }
+    return discarded
   }
 
   // MARK: - Maintenance

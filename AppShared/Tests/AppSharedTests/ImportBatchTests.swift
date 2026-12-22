@@ -163,7 +163,7 @@ struct ImportBatchTests {
     try await harness.store.enqueue([drafts[1].id])
 
     // "Keep N for later" is leaving them; "Discard N" is this.
-    let discarded = try await harness.store.discardDrafts(drafts.map(\.id))
+    let discarded = try await harness.store.discard(drafts.map(\.id), in: [.draft])
 
     #expect(Set(discarded) == [drafts[0].id, drafts[2].id])
     #expect(try await harness.database.pendingImports().map(\.id) == [drafts[1].id])

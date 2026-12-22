@@ -483,6 +483,30 @@
         }
       }
     },
+    "clearUnconfirmedMessage" : {
+      "comment" : "Message of the confirmation before an upload is cleared for which the server never reported a result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server hasn't confirmed that it added the document. The copy on this device will be deleted."
+          }
+        }
+      }
+    },
+    "clearUnconfirmedTitle" : {
+      "comment" : "Title of the confirmation before an upload is cleared for which the server never reported a result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear this upload?"
+          }
+        }
+      }
+    },
     "closeContinue" : {
       "comment" : "Button that dismisses the dialog and returns to the add document sheet.",
       "extractionState" : "manual",

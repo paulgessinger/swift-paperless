@@ -146,20 +146,24 @@ private struct UploadsList: View {
     item.pending.record.state == .consumed
   }
 
+  /// What a swipe discards. An upload in flight is stopped on its screen,
+  /// which asks first.
+  private static let discardable = PendingImportRecord.State.unsent.subtracting([.uploading])
+
   private func canDiscard(_ item: ImportActivityItem) -> Bool {
-    PendingImportRecord.State.unsent.contains(item.pending.record.state)
+    Self.discardable.contains(item.pending.record.state)
   }
 
-  /// Acknowledges the items' server tasks and removes finished imports from
-  /// the history.
+  /// Removes finished imports from the history and acknowledges their server
+  /// tasks.
   private func dismiss(_ items: [ImportActivityItem]) async {
     let items = items.filter(canDismiss)
     do {
+      try await queue?.discard(items.map(\.id), in: [.consumed])
       let tasks = items.filter { $0.serverID == store.activeServerID }.compactMap(\.task?.id)
       if !tasks.isEmpty {
         try await store.acknowledge(tasks: tasks)
       }
-      try await queue?.discard(items.map(\.id))
     } catch {
       Logger.shared.error("Error dismissing \(items.count) upload(s): \(error)")
       errorController.push(mutationError: error)
@@ -176,10 +180,10 @@ private struct UploadsList: View {
     }
   }
 
-  private func discard(_ ids: [UUID]) {
+  private func discard(_ ids: [UUID], in states: Set<PendingImportRecord.State>) {
     Task {
       do {
-        try await queue?.discard(ids)
+        try await queue?.discard(ids, in: states)
       } catch {
         errorController.push(error: error)
       }
@@ -228,7 +232,7 @@ private struct UploadsList: View {
       presenting: group
     ) { group in
       Button(String(localized: .imports(.closeDiscard(group.items.count))), role: .destructive) {
-        discard(group.items.map(\.id))
+        discard(group.items.map(\.id), in: [.draft])
       }
     } message: { _ in
       Text(.imports(.discardGroupMessage))
@@ -282,7 +286,7 @@ private struct UploadsList: View {
         }
       } else if canDiscard(item) {
         Button(role: .destructive) {
-          discard([item.id])
+          discard([item.id], in: Self.discardable)
         } label: {
           Label(localized: .imports(.actionDiscardShort), systemImage: "trash")
         }
