@@ -66,13 +66,14 @@ public final class DocumentEditSession {
   public func save(in store: DocumentStore) async throws {
     if let saveTask { return try await saveTask.value }
     let task = Task {
+      // In here, so that it is done before anyone waiting for the task resumes.
+      defer { saveTask = nil }
       for id in drafts.keys.sorted() where drafts[id]?.hasChanges == true {
         try Task.checkCancellation()
         try await save(id, in: store)
       }
     }
     saveTask = task
-    defer { saveTask = nil }
     try await task.value
   }
 

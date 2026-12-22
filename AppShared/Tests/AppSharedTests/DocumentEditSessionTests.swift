@@ -86,6 +86,24 @@ import Testing
     #expect(session.draft(for: 2)?.edited == document(2))
   }
 
+  @Test("Everyone who waited for a save finds it finished")
+  func joinedSaveIsFinished() async throws {
+    let harness = try await makeHarness(remote: [document(1)])
+    let session = DocumentEditSession(collectsEdits: true)
+    session.open(document(1))
+    try await session.edit(1, in: harness.store) { $0.title = "edited" }
+
+    let waiting = (0..<5).map { _ in
+      Task {
+        try await session.save(in: harness.store)
+        return session.isSaving
+      }
+    }
+
+    for task in waiting { #expect(try await !task.value) }
+    #expect(await updates.count == 1)
+  }
+
   @Test("Discarding drops the edits to every document")
   func discardsEdits() async throws {
     let harness = try await makeHarness(remote: [document(1), document(2)])
