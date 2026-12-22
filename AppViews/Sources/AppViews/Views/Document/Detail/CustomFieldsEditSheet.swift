@@ -1,23 +1,22 @@
 //
 //  CustomFieldsEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 06.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct CustomFieldsEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct CustomFieldsEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
 
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.dismiss) private var dismiss
 
-  @State private var document: Document
+  @State private var document: Editor.Subject
   @State private var saving = false
   /// The fields the sheet opened with, the single field included. State, so that a
   /// refresh of the document while the sheet is open doesn't move it.
@@ -27,7 +26,7 @@ struct CustomFieldsEditSheet: View {
 
   /// - Parameter singleField: The only field to show, added to the sheet if the
   ///   document doesn't have it. Only saving adds it to the document.
-  init(viewModel: DocumentDetailModel, singleField: UInt? = nil) {
+  public init(viewModel: Editor, singleField: UInt? = nil) {
     self.viewModel = viewModel
     self.singleField = singleField
     var document = viewModel.document
@@ -54,7 +53,7 @@ struct CustomFieldsEditSheet: View {
     return entry(singleField, in: document) != entry(singleField, in: viewModel.document)
   }
 
-  private func entry(_ field: UInt, in document: Document) -> CustomFieldRawEntry? {
+  private func entry(_ field: UInt, in document: Editor.Subject) -> CustomFieldRawEntry? {
     document.customFields.first { $0.field == field }
   }
 
@@ -93,7 +92,7 @@ struct CustomFieldsEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     NavigationStack {
       CustomFieldsEditView(document: $document, singleField: singleField)
         .disabled(saving)

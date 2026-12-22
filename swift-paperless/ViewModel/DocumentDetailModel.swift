@@ -116,7 +116,7 @@ private final class LoadErrorCollector {
 
 @MainActor
 @Observable
-class DocumentDetailModel {
+class DocumentDetailModel: DocumentFieldEditor {
   var download: DocumentDownloadState = .initial
   var downloadProgress: Double = 0.0
   /// A download is checking a stored preview that is already on screen.

@@ -1,20 +1,19 @@
 //
 //  TagsEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 21.02.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
 private let tagsEditDisplayLimit = 200
 
-struct TagsEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct TagsEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
 
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
@@ -30,7 +29,7 @@ struct TagsEditSheet: View {
   @State private var sortedTags: [Tag] = []
   @Namespace private var tagNamespace
 
-  init(viewModel: DocumentDetailModel) {
+  public init(viewModel: Editor) {
     self.viewModel = viewModel
     let noTags = viewModel.document.tags.isEmpty
     let autoFocus = noTags && AppFeatures.enabled(.autoFocusSearchInDetailSheets)
@@ -184,7 +183,7 @@ struct TagsEditSheet: View {
 
   let animation = Animation.spring(duration: 0.2)
 
-  var body: some View {
+  public var body: some View {
     let available = computeAvailable()
     return NavigationStack {
       ScrollView(.vertical) {
@@ -344,59 +343,4 @@ struct TagsEditSheet: View {
       }
     }
   }
-}
-
-private struct TagsEditSheetPreviewHelper: View {
-  @State private var store = DocumentStore.preview(TransientRepository())
-  @StateObject private var errorController = ErrorController()
-  @State private var viewModel: DocumentDetailModel?
-
-  // Tag names from #754; the last one is wider than an iPhone sheet.
-  private static let tags: [(String, Color)] = [
-    ("Amélioration de l'habitation", .blue),
-    ("Détecteurs de fumée", .blue),
-    ("Toiture", .gray),
-    ("Quincaillerie", .blue),
-    ("Avantages gouvernementaux", .blue),
-    ("Construction", .pink),
-    ("Crédit d'impôt pour personnes handicapées", .blue),
-    ("Taxes", .yellow),
-    ("Crédit d'impôt pour la solidarité et frais médicaux admissibles", .green),
-  ]
-
-  var body: some View {
-    Color.clear
-      .sheet(isPresented: .constant(viewModel != nil)) {
-        if let viewModel {
-          TagsEditSheet(viewModel: viewModel)
-        }
-      }
-      .environment(store)
-      .environmentObject(errorController)
-      .task {
-        do {
-          let repository = store.previewRepository(as: TransientRepository.self)
-          repository.addUser(User(id: 1, isSuperUser: true, username: "preview", groups: []))
-          try repository.login(userId: 1)
-
-          var ids: [UInt] = []
-          for (name, color) in Self.tags {
-            ids.append(
-              try await store.repository.create(tag: ProtoTag(name: name, color: color.hex)).id)
-          }
-          try await store.sync()
-
-          let document = Document(
-            id: 1, title: "Preview document", created: .now,
-            tags: Array(ids.prefix(4)), added: .now, modified: .now)
-          viewModel = DocumentDetailModel(store: store, connection: nil, document: document)
-        } catch {
-          print(error)
-        }
-      }
-  }
-}
-
-#Preview("Long tag names") {
-  TagsEditSheetPreviewHelper()
 }

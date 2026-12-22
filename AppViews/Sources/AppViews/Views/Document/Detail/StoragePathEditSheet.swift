@@ -1,18 +1,21 @@
 //
 //  StoragePathEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 04.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct StoragePathEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct StoragePathEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
+
+  public init(viewModel: Editor) {
+    self.viewModel = viewModel
+  }
 
   @Environment(DocumentStore.self) private var store
 
@@ -40,7 +43,7 @@ struct StoragePathEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     SingleSelectPickerSheet(
       viewModel: viewModel,
       storeKeyPath: \.storagePaths,
