@@ -722,10 +722,24 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   /// Fills the width the metadata buttons leave free, at their height. Shows a
-  /// spinner in place of its label while saving.
+  /// spinner in place of its label while saving. A long press offers the
+  /// alternatives to saving and staying.
   private func saveButton(_ session: DocumentEditSession) -> some View {
-    Button {
-      Task { await session.save(in: store, reportingTo: errorController) }
+    Menu {
+      Button {
+        Task {
+          if await session.save(in: store, reportingTo: errorController) {
+            navPath?.wrappedValue = []
+          }
+        }
+      } label: {
+        Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
+      }
+      Button(role: .destructive) {
+        session.discard()
+      } label: {
+        Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
+      }
     } label: {
       Label(localized: .app(.save), systemImage: "checkmark")
         .font(.headline)
@@ -745,6 +759,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         .contentShape(.capsule)
         .backport.glassEffect(
           .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
+    } primaryAction: {
+      Task { await session.save(in: store, reportingTo: errorController) }
     }
     .buttonStyle(.plain)
     .allowsHitTesting(!session.isSaving)

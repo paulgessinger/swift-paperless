@@ -86,6 +86,23 @@ import Testing
     #expect(session.draft(for: 2)?.edited == document(2))
   }
 
+  @Test("Discarding drops the edits to every document")
+  func discardsEdits() async throws {
+    let harness = try await makeHarness(remote: [document(1), document(2)])
+    let session = DocumentEditSession(collectsEdits: true)
+    for id in [1, 2] as [UInt] {
+      session.open(document(id))
+      try await session.edit(id, in: harness.store) { $0.title = "edited" }
+    }
+
+    session.discard()
+
+    #expect(!session.hasUnsavedChanges)
+    #expect(session.draft(for: 1)?.edited == document(1))
+    #expect(session.draft(for: 2)?.edited == document(2))
+    #expect(await updates.count == 0)
+  }
+
   @Test("Opening a document again keeps its edits")
   func reopenKeepsEdits() async throws {
     let harness = try await makeHarness(remote: [])
