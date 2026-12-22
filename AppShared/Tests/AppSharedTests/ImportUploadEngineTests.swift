@@ -34,23 +34,23 @@ struct EngineHarness {
   }
 
   /// Another engine over the same rows, as a second process would run one.
-  func secondEngine(recoversInterrupted: Bool = true) -> ImportUploadEngine {
+  func secondEngine(ownsQueue: Bool = true) -> ImportUploadEngine {
     Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
       otherTransport: otherTransport, transfers: transfers,
-      recoversInterrupted: recoversInterrupted)
+      ownsQueue: ownsQueue)
   }
 
   private static func makeEngine(
     imports: ImportHarness, clock: TestClock, online: OSAllocatedUnfairLock<Bool>,
     transport: StubImportTransport, otherTransport: StubImportTransport,
-    transfers: StubImportTransfers?, recoversInterrupted: Bool = true
+    transfers: StubImportTransfers?, ownsQueue: Bool = true
   ) -> ImportUploadEngine {
     let server = imports.server
     return ImportUploadEngine(
       store: imports.store,
       transport: { $0 == server ? transport : otherTransport },
-      transfers: transfers, recoversInterrupted: recoversInterrupted,
+      transfers: transfers, ownsQueue: ownsQueue,
       isOnline: { online.withLock { $0 } },
       now: { clock.now })
   }
@@ -438,7 +438,7 @@ struct ImportUploadEngineTests {
   func extensionDoesNotRecover() async throws {
     let harness = try EngineHarness()
     let pending = try await harness.interrupted()
-    let engine = harness.secondEngine(recoversInterrupted: false)
+    let engine = harness.secondEngine(ownsQueue: false)
 
     await engine.kick()
     await engine.waitUntilIdle()
@@ -521,8 +521,49 @@ struct ImportUploadEngineTests {
 
     #expect(
       harness.transport.uploads.map(\.filename).sorted() == ["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
+    #expect(harness.transport.state.withLock { $0.maxRunning } == 1)
     for id in ids {
       #expect(try await harness.record(id).state == .accepted)
+    }
+  }
+
+  @Test("Nothing goes out while another process sends an import of the same server")
+  func waitsForOtherProcess() async throws {
+    let harness = try EngineHarness()
+    let sending = try await harness.interrupted("a.pdf", age: 10)
+    let id = try await harness.queue("b.pdf")[0]
+    let foreign = try await harness.queue("x.pdf", on: harness.imports.other)[0]
+
+    await harness.run()
+    #expect(harness.transport.uploads.isEmpty)
+    #expect(try await harness.record(id).state == .queued)
+    #expect(try await harness.record(id).attemptCount == 0)
+    #expect(try await harness.record(foreign).state == .accepted)
+
+    try await harness.store.apply(.accept(taskUUID: nil), to: sending.id)
+    await harness.run()
+    #expect(try await harness.record(id).state == .accepted)
+  }
+
+  @Test("Without the queue, an engine uploads only the imports it was given")
+  func uploadsOnlyGiven() async throws {
+    let harness = try EngineHarness()
+    let others =
+      try await harness.queue("a.pdf")
+      + harness.queue(
+        "x.pdf", on: harness.imports.other)
+    let mine = try await harness.queue("b.pdf")
+    let engine = harness.secondEngine(ownsQueue: false)
+
+    await engine.kick()
+    await engine.kick(for: mine)
+    await engine.waitUntilIdle()
+
+    #expect(harness.transport.uploads.map(\.filename) == ["b.pdf"])
+    #expect(harness.otherTransport.uploads.isEmpty)
+    #expect(try await harness.record(mine[0]).state == .accepted)
+    for id in others {
+      #expect(try await harness.record(id).state == .queued)
     }
   }
 

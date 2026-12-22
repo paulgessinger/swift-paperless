@@ -7,17 +7,22 @@ import os
 /// Uploads queued imports, one at a time per server, in the order saved.
 ///
 /// The engine holds no queue of its own: the `pending_import` rows are the
-/// queue, and every step is a transition written through ``ImportStore``. Any
-/// process with the database, the app or the Share Extension, continues from
-/// the rows with ``kick()``.
+/// queue, and every step is a transition written through ``ImportStore``. The
+/// app owns the queue: it continues from the rows with ``kick(for:)``. The
+/// Share Extension only uploads what it saved itself, and leaves to the app
+/// what it could not send.
+///
+/// An import is taken only while no process sends another one of its server.
+/// The heartbeat on its row tells, so an upload that goes on while the app is
+/// suspended does not keep the Share Extension from sending.
 ///
 /// The app hands its uploads to ``ImportUploadTransfers``, where they go on
-/// without the process; ``kick()`` picks up those an earlier process started.
+/// without the process; ``kick(for:)`` picks up those an earlier process started.
 /// Without one, as in the Share Extension, an upload ends with its process.
 ///
 /// What is retried without the user:
 /// - An attempt that did not reach the server stays `queued` and goes out on
-///   a later ``kick()``.
+///   a later ``kick(for:)``.
 /// - A 401 leaves the import `queued`, marks the server as needing a sign-in,
 ///   and holds that server's queue until the mark is cleared.
 /// - An upload that was interrupted, with its process or by the system, is
@@ -61,13 +66,16 @@ public actor ImportUploadEngine {
   private let store: ImportStore
   private let transport: @Sendable (UUID) async throws -> any ImportTransport
   private let transfers: (any ImportUploadTransfers)?
-  private let recoversInterrupted: Bool
+  private let ownsQueue: Bool
   private let isOnline: @Sendable () async -> Bool
   private let performWork: WorkRunner
   private let now: @Sendable () -> Date
   private let staleAfter: TimeInterval
   private let heartbeatInterval: Duration
 
+  /// The imports ``kick(for:)`` was given, which are all this process uploads
+  /// if it does not own the queue.
+  private var given: Set<UUID> = []
   private var workers: [UUID: Task<Void, Never>] = [:]
   /// Servers kicked while their worker was running; it runs once more.
   private var kickedAgain: Set<UUID> = []
@@ -77,7 +85,7 @@ public actor ImportUploadEngine {
   /// Claimed imports whose transfer an earlier process or ``cancelAll()`` left
   /// running, by server, for the server's worker to follow.
   private var leftRunning: [UUID: [PendingImport]] = [:]
-  /// Kicks again once an `uploading` row found alive may have gone stale.
+  /// Kicks again once an upload of another process may have ended or died.
   private var recheck: Task<Void, Never>?
   /// Set by ``cancelAll()``: the workers end after their current import.
   private var stopped = false
@@ -86,9 +94,9 @@ public actor ImportUploadEngine {
   ///   - transport: the server calls for a server id.
   ///   - transfers: sends the uploads outside the process; `nil` sends them
   ///     through the transport.
-  ///   - recoversInterrupted: whether this process resolves the uploads
-  ///     another one left behind. Not for the Share Extension, which cannot
-  ///     see what the app has running in `transfers`.
+  ///   - ownsQueue: whether this process uploads everything queued and
+  ///     resolves the uploads another one left behind. Not for the Share
+  ///     Extension, which cannot see what the app has running in `transfers`.
   ///   - isOnline: whether an attempt is worth making. The default reads the
   ///     process-wide path status, which is unknown, and so online, where no
   ///     monitor runs.
@@ -99,7 +107,7 @@ public actor ImportUploadEngine {
     store: ImportStore,
     transport: @escaping @Sendable (UUID) async throws -> any ImportTransport,
     transfers: (any ImportUploadTransfers)? = nil,
-    recoversInterrupted: Bool = true,
+    ownsQueue: Bool = true,
     isOnline: @escaping @Sendable () async -> Bool = {
       NetworkPathProbe.sample() != .unsatisfied
     },
@@ -111,7 +119,7 @@ public actor ImportUploadEngine {
     self.store = store
     self.transport = transport
     self.transfers = transfers
-    self.recoversInterrupted = recoversInterrupted
+    self.ownsQueue = ownsQueue
     self.isOnline = isOnline
     self.performWork = performWork
     self.staleAfter = staleAfter
@@ -122,17 +130,22 @@ public actor ImportUploadEngine {
   // MARK: - Driving
 
   /// Picks up the uploads that went on without the process, resolves those a
-  /// dead process left behind, then starts uploading what is queued. Call it at launch, after saving imports, when the app
-  /// comes to the foreground, when the network returns and after a sign-in.
-  /// Returns once the workers are started, not when they finish.
-  public func kick() async {
+  /// dead process left behind, then starts uploading what is queued. Call it at
+  /// launch, after saving imports, when the app comes to the foreground, when
+  /// the network returns and after a sign-in. Returns once the workers are
+  /// started, not when they finish.
+  /// - Parameter ids: the imports just queued. Without the queue, only those of
+  ///   this and earlier calls are uploaded.
+  public func kick(for ids: [UUID] = []) async {
     stopped = false
+    if !ownsQueue { given.formUnion(ids) }
     let performWork = performWork
     await performWork {
       await self.reattach()
-      if self.recoversInterrupted { await self.recoverInterrupted() }
+      if self.ownsQueue { await self.recoverInterrupted() }
     }
-    let queued = (try? await store.database.pendingImports(states: [.queued])) ?? []
+    let queued = ((try? await store.database.pendingImports(states: [.queued])) ?? [])
+      .filter { ownsQueue || given.contains($0.id) }
     for serverID in Set(queued.map(\.record.serverId)).union(leftRunning.keys) {
       startWorker(serverID)
     }
@@ -160,12 +173,12 @@ public actor ImportUploadEngine {
   }
 
   /// Stops the work, when background time runs out, and starts no other
-  /// until the next ``kick()``. Uploads handed to ``ImportUploadTransfers`` go
+  /// until the next ``kick(for:)``. Uploads handed to ``ImportUploadTransfers`` go
   /// on; the others are stopped.
   ///
   /// The workers are left to record how their upload ended. If the database
   /// is suspended before they can, the row stays `uploading` and the next
-  /// ``kick()`` resolves it like any interrupted upload.
+  /// ``kick(for:)`` resolves it like any interrupted upload.
   public func cancelAll() {
     stopped = true
     recheck?.cancel()
@@ -202,12 +215,15 @@ public actor ImportUploadEngine {
     while !stopped, let pending = leftRunning[serverID]?.first {
       leftRunning[serverID]?.removeFirst()
       if leftRunning[serverID]?.isEmpty == true { leftRunning[serverID] = nil }
+      let heartbeat = Task { await self.beat(pending.id) }
       await follow(pending)
+      heartbeat.cancel()
       claimed.remove(pending.id)
     }
     while !stopped {
       guard await isOnline(), !needsSignIn(serverID),
-        let next = try? await store.database.nextQueuedPendingImport(serverID: serverID),
+        let next = try? await store.database.nextQueuedPendingImport(
+          serverID: serverID, among: ownsQueue ? nil : given),
         await upload(next)
       else { return }
     }
@@ -224,10 +240,22 @@ public actor ImportUploadEngine {
     let id = pending.id
     let serverID = pending.record.serverId
     let filename = pending.uploadFilename
-    // The claim. It fails when another process took the import first or the
-    // user discarded it, and then the import is not this worker's.
-    guard await apply(.beginUpload(filename: filename), to: id) else { return true }
+    do {
+      try await store.beginUpload(id, filename: filename, staleAfter: staleAfter)
+    } catch PendingImportError.serverBusy {
+      // Another process sends one. Its end is not announced here.
+      if ownsQueue { recheck(after: staleAfter) }
+      return false
+    } catch  where error is ImportTransitionError || error is PendingImportError {
+      // Another process took it first, or the user discarded it.
+      return true
+    } catch {
+      // The write failed, as on a full disk, and so would the next one.
+      Logger.shared.error("Could not begin the upload of import \(id): \(error)")
+      return false
+    }
     claimed.insert(id)
+    events.emit(.changed(importID: id, state: .uploading))
     let heartbeat = Task { await self.beat(id) }
     defer {
       heartbeat.cancel()
@@ -313,7 +341,7 @@ public actor ImportUploadEngine {
   }
 
   /// Waits for an upload in ``transfers`` and records how it ended. If the
-  /// wait is stopped the import stays `uploading`, for the next ``kick()``.
+  /// wait is stopped the import stays `uploading`, for the next ``kick(for:)``.
   /// - Returns: whether the worker goes on to the next import.
   @discardableResult
   private func follow(_ pending: PendingImport) async -> Bool {
@@ -466,18 +494,21 @@ public actor ImportUploadEngine {
       claimed.remove(pending.id)
     }
     recheck?.cancel()
-    recheck = nextCheck.map { delay in
-      Task { [weak self] in
-        try? await Task.sleep(for: .seconds(delay))
-        guard !Task.isCancelled else { return }
-        await self?.kick()
-      }
+    if let nextCheck { recheck(after: nextCheck) }
+  }
+
+  private func recheck(after delay: TimeInterval) {
+    recheck?.cancel()
+    recheck = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
+      guard !Task.isCancelled else { return }
+      await self?.kick()
     }
   }
 
   /// Asks the server whether an interrupted upload arrived, and queues the
   /// import again if it did not. While the server cannot be asked the row
-  /// stays as it is, for a later ``kick()``.
+  /// stays as it is, for a later ``kick(for:)``.
   private func recover(_ pending: PendingImport) async {
     let id = pending.id
     let serverID = pending.record.serverId
