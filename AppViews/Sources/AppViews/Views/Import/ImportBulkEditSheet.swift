@@ -386,8 +386,10 @@ public struct ImportBulkEditSheet<Header: View>: View {
       .padding(.leading, 4)
 
       ImportFieldPills(
-        editor: editor, activeField: $activeField, transitionNamespace: namespace,
-        documents: editor.drafts.count, tagsInset: 4, varying: editor.differing)
+        editor: editor,
+        fields: store.importFields(for: editor.document, documents: editor.drafts.count),
+        activeField: $activeField, transitionNamespace: namespace, tagsInset: 4,
+        varying: editor.differing)
 
       if editor.canChooseGrouping {
         Divider()
@@ -535,6 +537,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
+        .animation(.default, value: store.importFields())
       }
       .onChange(of: focusedTitle) { _, id in
         // Above the keyboard, also when Rename in the menu focused it.

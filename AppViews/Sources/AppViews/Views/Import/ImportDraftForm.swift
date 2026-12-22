@@ -51,6 +51,7 @@ public struct ImportDraftForm<Header: View>: View {
   @Bindable var editor: ImportDraftEditor
   let header: Header
 
+  @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
 
   @State private var activeField: ImportFieldEdit?
@@ -129,7 +130,8 @@ public struct ImportDraftForm<Header: View>: View {
           .padding(.bottom, -6)
 
           ImportFieldPills(
-            editor: editor, activeField: $activeField, transitionNamespace: namespace)
+            editor: editor, fields: store.importFields(for: document),
+            activeField: $activeField, transitionNamespace: namespace)
 
           Toggle(isOn: originalFilename) {
             Text(.app(.documentUploadUseOriginalFilename))
@@ -139,6 +141,7 @@ public struct ImportDraftForm<Header: View>: View {
         .padding(.horizontal)
       }
       .padding(.bottom)
+      .animation(.default, value: store.importFields())
     }
     .importFieldSheets(
       editor: editor, active: $activeField, transitionNamespace: namespace)
