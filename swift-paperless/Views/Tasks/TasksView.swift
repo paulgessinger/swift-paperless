@@ -66,28 +66,6 @@ extension TaskStatus {
     )
     .foregroundColor(color)
   }
-
-  var name: String {
-    let res: LocalizedStringResource =
-      switch self {
-      case .PENDING:
-        .tasks(.statusPending)
-      case .STARTED:
-        .tasks(.statusStarted)
-      case .SUCCESS:
-        .tasks(.statusSuccess)
-      case .FAILURE:
-        .tasks(.statusFailure)
-      case .RETRY:
-        .tasks(.statusRetry)
-      case .REVOKED:
-        .tasks(.statusRevoked)
-      case .UNKNOWN:
-        .tasks(.statusUnknown)
-      }
-
-    return String(localized: res)
-  }
 }
 
 struct TaskDetailView: View {
@@ -190,7 +168,9 @@ struct TaskDetailView: View {
               .padding(.horizontal)
               .padding(.vertical, 15)
               .overlay {
-                NavigationLink(value: NavigationState.detail(document: document)) {
+                NavigationLink {
+                  DocumentDetailView(store: store, document: document)
+                } label: {
                   Color.clear
                 }
               }
@@ -309,43 +289,23 @@ final class TaskListViewModel {
   }
 }
 
+/// The tasks the server lists as unacknowledged, whoever started them. Pushed
+/// onto the settings' navigation stack, whose links carry their destination
+/// view. Links by value pushed from there reopen this list instead.
 struct TasksView: View {
-  @State var navPath: [NavigationState]
-
   @Environment(DocumentStore.self) private var store
 
-  init(navPath: [NavigationState] = []) {
-    _navPath = State(initialValue: navPath)
-  }
-
   var body: some View {
-    NavigationStack(path: $navPath) {
-      TaskList(navPath: $navPath)
-
-        .navigationTitle(String(localized: .tasks(.title)))
-        .navigationBarTitleDisplayMode(.inline)
-        .environment(store)
-        .navigationDestination(for: NavigationState.self) { nav in
-          switch nav {
-          case .detail(let document):
-            DocumentDetailView(store: store, document: document, navPath: $navPath)
-          case .task(let task):
-            TaskDetailView(task: task)
-          default:
-            Text("Empty")
-          }
-        }
-    }
-
-    .task {
-      store.startTaskPolling()
-    }
+    TaskList()
+      .navigationTitle(String(localized: .tasks(.title)))
+      .navigationBarTitleDisplayMode(.inline)
+      .task {
+        store.startTaskPolling()
+      }
   }
 }
 
 private struct TaskList: View {
-  @Binding var navPath: [NavigationState]
-
   @State private var errorTask: PaperlessTask? = nil
   @State private var viewModel: TaskListViewModel?
 
@@ -376,7 +336,9 @@ private struct TaskList: View {
   private func mainList(viewModel: TaskListViewModel) -> some View {
     List(selection: $selection) {
       ForEach(Array(zip(viewModel.tasks.indices, viewModel.tasks)), id: \.1.id) { idx, task in
-        NavigationLink(value: NavigationState.task(task)) {
+        NavigationLink {
+          TaskDetailView(task: task)
+        } label: {
           VStack(alignment: .leading) {
             HStack {
               Text(String(localized: .tasks(.task(String(task.id)))))
@@ -468,6 +430,7 @@ private struct TaskList: View {
     .animation(.default, value: viewModel?.ready)
 
     .environment(\.editMode, $editMode)
+    .navigationBarBackButtonHidden(editMode == .active)
 
     .alert(
       unwrapping: $errorTask,
@@ -477,9 +440,7 @@ private struct TaskList: View {
 
     .toolbar {
       ToolbarItem(placement: .topBarLeading) {
-        if editMode == .inactive {
-          CancelIconButton()
-        } else {
+        if editMode == .active {
           if selection.isEmpty {
             // Acknowledges only the loaded subset; remaining unacknowledged
             // tasks past the scroll-load horizon are left for a follow-up pass.
@@ -538,7 +499,9 @@ private struct PreviewHelperView<Content: View>: View {
 
 #Preview("TaskList") {
   PreviewHelperView {
-    TasksView()
+    NavigationStack {
+      TasksView()
+    }
   }
 }
 

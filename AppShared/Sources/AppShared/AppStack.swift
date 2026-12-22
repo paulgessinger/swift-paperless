@@ -46,7 +46,7 @@ public final class AppStack {
   /// `resume()` or `save(_:)`.
   public let importQueue: ImportQueue?
 
-  /// What the Activity screen, its badge and the remove-server confirmation
+  /// What the Uploads screen, its badge and the remove-server confirmation
   /// show of the pending imports. Observes nothing until its `start()`.
   public private(set) lazy var importActivity = importStore.map {
     ImportActivityModel(store: $0, engine: importEngine)

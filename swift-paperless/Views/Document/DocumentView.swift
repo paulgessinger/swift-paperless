@@ -20,15 +20,15 @@ import os
 enum NavigationState: Equatable, Hashable, Identifiable {
   case root
   case detail(document: Document)
-  case tasks
-  case task(_: PaperlessTask)
+  case uploads
+  case importDetail(UUID)
 
   var id: UInt {
     switch self {
     case .root: 1
     case .detail: 2
-    case .tasks: 4
-    case .task: 5
+    case .uploads: 4
+    case .importDetail: 6
     }
   }
 }
@@ -115,7 +115,7 @@ struct DocumentView: View {
   @State private var selectedPhotos: [PhotosPickerItem] = []
 
   @State private var showDataScanner = false
-  @State private var taskViewNavState: NavigationState? = nil
+  @State private var showUploads = false
 
   /// A saved view from the sidebar waiting for the user to confirm keeping it
   /// offline.
@@ -325,9 +325,11 @@ struct DocumentView: View {
 
   @ToolbarContentBuilder
   private var trailingToolbar: some ToolbarContent {
-    ToolbarItemGroup(placement: .navigationBarTrailing) {
-      TaskActivityToolbar(navState: $taskViewNavState)
+    ToolbarItem(placement: .navigationBarTrailing) {
+      UploadsToolbarButton(isPresented: $showUploads)
+    }
 
+    ToolbarItem(placement: .navigationBarTrailing) {
       Menu {
         Group {
           if isDocumentScannerAvailable {
@@ -861,7 +863,11 @@ struct DocumentView: View {
       }
     }
 
-    .sheet(item: $taskViewNavState, content: tasksSheet)
+    .sheet(isPresented: $showUploads) {
+      UploadsView()
+        .environment(store)
+        .environmentObject(errorController)
+    }
 
     .onChange(of: routeManager.pendingRoute, initial: true, handlePendingRoute)
 
@@ -880,21 +886,6 @@ struct DocumentView: View {
     }
 
     .environment(filterModel)
-  }
-
-  private func tasksSheet(state: NavigationState) -> some View {
-    var navPath = [NavigationState]()
-    switch state {
-    case .task:
-      navPath.append(state)
-    case .tasks:
-      break
-    default:
-      fatalError("Invalid task view navigation state pushed")
-    }
-    return TasksView(navPath: navPath)
-      .environment(store)
-      .environmentObject(errorController)
   }
 }
 

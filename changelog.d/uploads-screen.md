@@ -1,0 +1,3 @@
+- The new Uploads button in the document list shows the documents you add from this device, from the upload through processing to the finished document, with what was sent, a retry for failed uploads and a comparison for rejected duplicates
+- The Uploads button shows a badge for uploads that failed or finished
+- The server's tasks have moved to Settings, under Advanced

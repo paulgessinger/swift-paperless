@@ -240,6 +240,12 @@ struct SettingsView: View {
       }
 
       NavigationLink {
+        TasksView()
+      } label: {
+        Label(localized: .tasks(.title), systemImage: "checklist")
+      }
+
+      NavigationLink {
         DebugMenuView()
       } label: {
         Label(localized: .settings(.debugMenu), systemImage: "ladybug.fill")
