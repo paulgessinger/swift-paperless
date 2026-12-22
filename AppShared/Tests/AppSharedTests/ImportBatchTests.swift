@@ -117,6 +117,45 @@ struct ImportBatchTests {
     #expect(try await harness.database.pendingImport(id: drafts[0].id)?.record.metadata.asn == nil)
   }
 
+  @Test("Moving drafts to another server drops what refers to the old one")
+  func move() async throws {
+    let harness = try ImportHarness()
+    let drafts = try await harness.drafts("a.pdf", "b.pdf")
+    let created = Date(timeIntervalSince1970: 1_000_000)
+    let element = PendingImportMetadata.Reference(id: 4, name: "Old")
+    try await harness.store.updateMetadata(id: drafts[0].id) {
+      $0 = PendingImportMetadata(
+        title: "A", asn: 7, created: created, correspondent: element, documentType: element,
+        storagePath: element, tags: [element],
+        customFields: [.init(field: element, value: .integer(5))], useOriginalFilename: true)
+    }
+    let inbox = PendingImportMetadata.Reference(id: 1, name: "Inbox")
+
+    try await harness.store.move(drafts.map(\.id), to: harness.other, tags: [inbox])
+
+    let moved = try await harness.database.pendingImports()
+    #expect(moved.allSatisfy { $0.record.serverId == harness.other })
+    #expect(
+      moved.map(\.record.metadata) == [
+        PendingImportMetadata(
+          title: "A", created: created, tags: [inbox], useOriginalFilename: true),
+        PendingImportMetadata(title: "b", tags: [inbox]),
+      ])
+  }
+
+  @Test("Drafts stay on their server if one was saved for upload")
+  func moveNeedsDrafts() async throws {
+    let harness = try ImportHarness()
+    let drafts = try await harness.drafts("a.pdf", "b.pdf")
+    try await harness.store.enqueue([drafts[1].id])
+
+    await #expect(throws: ImportTransitionError.notADraft(.queued)) {
+      try await harness.store.move(drafts.map(\.id), to: harness.other, tags: [])
+    }
+    let stored = try await harness.database.pendingImports()
+    #expect(stored.allSatisfy { $0.record.serverId == harness.server })
+  }
+
   @Test("Of a set, the drafts are discarded and what was saved meanwhile is kept")
   func keepOrDiscard() async throws {
     let harness = try ImportHarness()
