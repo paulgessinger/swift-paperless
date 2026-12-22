@@ -8,6 +8,7 @@ import DataModel
 import Foundation
 import Observation
 import Persistence
+import SwiftUI
 
 /// Edits several drafts at once: every field but the title is shared, and
 /// each draft has its own title. A change to a shared field is written to all
@@ -134,6 +135,10 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
 
   /// Reads the drafts again and drops those that are no longer drafts.
   public func reload() async throws {
+    adopt(try await currentDrafts())
+  }
+
+  private func currentDrafts() async throws -> [PendingImport] {
     var current: [PendingImport] = []
     for id in ids {
       if let pending = try await imports.database.pendingImport(id: id),
@@ -142,7 +147,17 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
         current.append(pending)
       }
     }
-    adopt(current)
+    return current
+  }
+
+  /// ``reload()`` after the drafts were moved to another server. What they were
+  /// before they were combined refers to the old one.
+  func reloadMoved() async throws {
+    let drafts = try await currentDrafts()
+    withAnimation {
+      combination = nil
+      adopt(drafts)
+    }
   }
 
   private func adopt(_ drafts: [PendingImport]) {

@@ -71,7 +71,8 @@ public final class ShareImportModel {
 
   /// Moves the drafts to `target`, for this share only: the app stays on its
   /// server. What was picked from the old server's elements is dropped, and
-  /// the new server's default tags are set.
+  /// the new server's default tags are set. The editor stays the same, so the
+  /// screen does too.
   public func switchServer(to target: StoredConnection) async throws {
     guard case .editing(let presentation) = phase, !isSwitchingServer, target.id != server.id
     else { return }
@@ -96,7 +97,10 @@ public final class ShareImportModel {
     }
     server = target
     Task { try? await store.sync() }
-    edit(try await ImportEditSession.drafts(ids, queue: queue))
+    switch presentation {
+    case .single(let session): try await session.editor.reload()
+    case .bulk(let editor): try await editor.reloadMoved()
+    }
   }
 
   public var summary: ImportShareSummary {

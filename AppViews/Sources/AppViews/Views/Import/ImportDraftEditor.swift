@@ -8,6 +8,7 @@ import DataModel
 import Foundation
 import Observation
 import Persistence
+import SwiftUI
 
 /// Edits one draft import through the per-field edit sheets. Every change is
 /// written to the draft's row at once, so a draft closed at any point is as
@@ -67,6 +68,15 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public func setUseOriginalFilename(_ value: Bool) async throws {
     try await persist(document, useOriginalFilename: value)
     ImportDefaults.shared.useOriginalFilename = value
+  }
+
+  /// Reads the draft again, after it was moved to another server.
+  func reload() async throws {
+    guard let current = try await imports.database.pendingImport(id: pending.id) else { return }
+    withAnimation {
+      pending = current
+      document = current.protoDocument
+    }
   }
 
   private func persist(_ document: ProtoDocument, useOriginalFilename: Bool) async throws {
