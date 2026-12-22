@@ -648,54 +648,62 @@ extension ApiRepository: Repository {
     ).domain
   }
 
-  public func create(document: ProtoDocument, file: URL, filename: String) async throws {
-    Logger.networking.notice("Creating document")
-    var request = try request(.createDocument())
-
-    let mp = MultiPartFormDataRequest()
+  /// The text parts of a `post_document` request, in the order they are sent.
+  private func createFields(for document: ProtoDocument) throws -> [(name: String, value: String)] {
+    var fields: [(name: String, value: String)] = []
     if !document.title.isEmpty {
-      mp.add(name: "title", string: document.title)
+      fields.append(("title", document.title))
     }
 
     if let corr = document.correspondent {
-      mp.add(name: "correspondent", string: String(corr))
+      fields.append(("correspondent", String(corr)))
     }
 
     if let created = document.created {
       let formatter = DateFormatter()
       formatter.dateFormat = "yyyy-MM-dd"
-      let createdStr = formatter.string(from: created)
-      mp.add(name: "created", string: createdStr)
+      fields.append(("created", formatter.string(from: created)))
     }
 
     if let dt = document.documentType {
-      mp.add(name: "document_type", string: String(dt))
+      fields.append(("document_type", String(dt)))
     }
 
     if let storagePath = document.storagePath {
-      mp.add(name: "storage_path", string: String(storagePath))
+      fields.append(("storage_path", String(storagePath)))
     }
 
     if let asn = document.asn {
-      mp.add(name: "archive_serial_number", string: String(asn))
+      fields.append(("archive_serial_number", String(asn)))
     }
 
     for tag in document.tags {
-      mp.add(name: "tags", string: String(tag))
+      fields.append(("tags", String(tag)))
     }
-
-    try mp.add(name: "document", url: file, filename: filename)
 
     if supports(feature: .customFieldsOnCreate), !document.customFields.isEmpty {
       Logger.networking.debug("Adding custom fields to document create request")
 
       let encoded = try document.customFields.encodeToDictionary(encoder: encoder)
       if let encodedStr = String(data: encoded, encoding: .utf8) {
-        mp.add(name: "custom_fields", string: encodedStr)
+        fields.append(("custom_fields", encodedStr))
       } else {
         Logger.networking.error("Failed to encode custom fields to JSON")
       }
     }
+    return fields
+  }
+
+  public func create(document: ProtoDocument, file: URL, filename: String) async throws {
+    Logger.networking.notice("Creating document")
+    var request = try request(.createDocument())
+
+    let mp = MultiPartFormDataRequest()
+    for field in try createFields(for: document) {
+      mp.add(name: field.name, string: field.value)
+    }
+
+    try mp.add(name: "document", url: file, filename: filename)
 
     mp.addTo(request: &request)
 
@@ -707,6 +715,77 @@ extension ApiRepository: Repository {
       Logger.networking.error("Error uploading document: \(error)")
       throw error
     }
+  }
+
+  public func upload(
+    document: ProtoDocument, file: URL, filename: String,
+    progress: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? {
+    Logger.networking.notice("Uploading document")
+    var request = try request(.createDocument())
+    let fields = try createFields(for: document)
+
+    let body = FileManager.default.temporaryDirectory
+      .appendingPathComponent("upload-\(UUID().uuidString).multipart")
+    defer { try? FileManager.default.removeItem(at: body) }
+    let contentType = try await Self.writeUploadBody(
+      fields: fields, file: file, filename: filename, to: body)
+    request.httpMethod = "POST"
+    request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+
+    let transferCategory = NetworkTransfer.category
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await urlSession.getUpload(
+        for: request, fromFile: body, progress: progress
+      ) { sent, received in
+        NetworkTransfer.record(bytes: Int(sent + received), category: transferCategory)
+      }
+    } catch let error where error.isCancellationError {
+      throw error
+    } catch {
+      Logger.networking.error("Error uploading document: \(error)")
+      // Never sent again from here: the body may have arrived.
+      throw RequestError.normalizingTransportFailure(error, path: NetworkPathProbe.sample())
+    }
+
+    guard let response = response as? HTTPURLResponse, let status = response.status else {
+      throw RequestError.invalidResponse
+    }
+    switch status {
+    case .ok:
+      // The body is the task id as a JSON string; servers before the task
+      // API answered "OK".
+      return (try? JSONDecoder().decode(String.self, from: data)).flatMap(UUID.init(uuidString:))
+    case .forbidden:
+      throw RequestError.forbidden(body: data)
+    case .unauthorized:
+      throw RequestError.unauthorized(body: data)
+    case .notAcceptable:
+      throw RequestError.unsupportedVersion(sentVersion: Self.sentApiVersion(in: request))
+    default:
+      throw RequestError.unexpectedStatusCode(code: status, body: data)
+    }
+  }
+
+  /// Off the main actor: copies the whole file.
+  @concurrent
+  private nonisolated static func writeUploadBody(
+    fields: [(name: String, value: String)], file: URL, filename: String, to body: URL
+  ) async throws -> String {
+    let multipart = try MultiPartFormDataFile(url: body)
+    for field in fields {
+      try multipart.add(name: field.name, string: field.value)
+    }
+    try multipart.add(name: "document", file: file, filename: filename)
+    return try multipart.finish()
+  }
+
+  public func documentID(checksum: String) async throws -> UInt? {
+    try await send(
+      endpoint: .documents(checksum: checksum), returns: ListResponse<ApiDocumentID>.self
+    ).results.first?.id
   }
 
   public func delete(document: Document) async throws {
@@ -1600,6 +1679,15 @@ extension ApiRepository: Repository {
       }
     } catch RequestError.unexpectedStatusCode(code: .notFound, _) {
       return nil
+    }
+  }
+
+  public func task(uuid: UUID) async throws -> PaperlessTask? {
+    if supports(feature: .taskListEnvelope) {
+      try await send(endpoint: .tasks(taskID: uuid), returns: ListResponse<ApiTaskV10>.self)
+        .results.first?.domain
+    } else {
+      try await send(endpoint: .tasks(taskID: uuid), returns: [ApiTaskV9].self).first?.domain
     }
   }
 
