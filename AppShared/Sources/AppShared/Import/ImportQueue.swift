@@ -33,9 +33,9 @@ public final class ImportQueue: Sendable {
     await engine.waitUntilIdle(limit: .seconds(10))
   }
 
-  /// Saves drafts for upload and starts uploading.
-  public func save(_ ids: [UUID]) async throws {
-    try await store.enqueue(ids)
+  /// Saves drafts of `serverID` for upload and starts uploading.
+  public func save(_ ids: [UUID], of serverID: UUID) async throws {
+    try await store.enqueue(ids, of: serverID)
     await engine.kick(for: ids)
   }
 

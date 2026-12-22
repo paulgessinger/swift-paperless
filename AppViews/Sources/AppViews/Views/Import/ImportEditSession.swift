@@ -31,7 +31,7 @@ public final class ImportEditSession: Identifiable {
 
   /// Saves the draft for upload.
   public func save() async throws {
-    try await queue.save([editor.id])
+    try await queue.save([editor.id], of: editor.pending.record.serverId)
   }
 
   /// Deletes the draft, unless it was saved.

@@ -39,15 +39,22 @@ public enum ImportGrouping {
 /// What drafts were before they were combined, for taking them apart again.
 public struct ImportCombination: Sendable {
   /// Each file's draft, in the order of the combined draft's files.
-  let parts: [PendingImportMetadata]
+  private(set) var parts: [PendingImportMetadata]
   /// The combined draft's metadata at the start.
-  let combined: PendingImportMetadata
+  private(set) var combined: PendingImportMetadata
 
   /// `nil` if a draft had several files, which no longer has a part each.
   public init?(of drafts: [PendingImport], as combined: PendingImport) {
     guard drafts.allSatisfy({ $0.files.count == 1 }) else { return nil }
     parts = drafts.map(\.record.metadata)
     self.combined = combined.record.metadata
+  }
+
+  /// Follows the combined draft to another server, see
+  /// ``ImportStore/move(_:to:tags:)``.
+  public mutating func move(tags: [PendingImportMetadata.Reference]) {
+    parts = parts.map { $0.moved(tags: tags) }
+    combined = combined.moved(tags: tags)
   }
 
   /// The metadata of the file at `index`: its draft's own, with what was
@@ -62,21 +69,28 @@ public struct ImportCombination: Sendable {
   }
 }
 
+extension PendingImportMetadata {
+  /// What stays on another server: the title, the date and the filename choice.
+  /// Everything else refers to the old one and is replaced by `tags`.
+  fileprivate func moved(tags: [Reference]) -> PendingImportMetadata {
+    PendingImportMetadata(
+      title: title, created: created, tags: tags, useOriginalFilename: useOriginalFilename)
+  }
+}
+
 /// Operations over several drafts at once.
 extension ImportStore {
   /// Makes the changes from `old` to `new` on each draft, see
   /// ``Persistence/PendingImportMetadata/apply(changesFrom:to:)``, and sets
   /// the title from `titles` where it names the draft. All or none; throws
-  /// ``ImportTransitionError/notADraft(_:)`` if one is not a draft.
+  /// ``ImportTransitionError`` if one is not a draft, or not of `serverID`.
   public func applyShared(
     changesFrom old: PendingImportMetadata, to new: PendingImportMetadata,
-    titles: [UUID: String] = [:], drafts ids: [UUID]
+    titles: [UUID: String] = [:], drafts ids: [UUID], of serverID: UUID
   ) async throws {
     let date = now()
     try await database.updatePendingImports(ids: ids) { record in
-      guard record.state == .draft else {
-        throw ImportTransitionError.notADraft(record.state)
-      }
+      try Self.checkDraft(record, of: serverID)
       record.metadata.apply(changesFrom: old, to: new)
       if let title = titles[record.id] { record.metadata.title = title }
       record.updatedAt = date
@@ -87,19 +101,18 @@ extension ImportStore {
   /// choice; everything else refers to the old server and is replaced by
   /// `tags`. All or none; throws ``ImportTransitionError/notADraft(_:)`` if
   /// one is not a draft.
+  /// - Returns: the moved drafts, in the order of `ids`.
+  @discardableResult
   public func move(
     _ ids: [UUID], to serverID: UUID, tags: [PendingImportMetadata.Reference]
-  ) async throws {
+  ) async throws -> [PendingImportRecord] {
     let date = now()
-    try await database.updatePendingImports(ids: ids) { record in
+    return try await database.updatePendingImports(ids: ids) { record in
       guard record.state == .draft else {
         throw ImportTransitionError.notADraft(record.state)
       }
-      let old = record.metadata
       record.serverId = serverID
-      record.metadata = PendingImportMetadata(
-        title: old.title, created: old.created, tags: tags,
-        useOriginalFilename: old.useOriginalFilename)
+      record.metadata = record.metadata.moved(tags: tags)
       record.updatedAt = date
     }
   }

@@ -70,6 +70,17 @@ public enum ImportTransitionError: Error, Equatable {
   case illegal(transition: String, from: PendingImportRecord.State)
   /// Only a draft's metadata and files can change.
   case notADraft(PendingImportRecord.State)
+  /// The draft was moved to another server than the one it was edited for.
+  case movedToOtherServer
+}
+
+extension ImportTransitionError: LocalizedError {
+  public var errorDescription: String? {
+    switch self {
+    case .movedToOtherServer: String(localized: .imports(.draftMoved))
+    case .illegal, .notADraft: nil
+    }
+  }
 }
 
 public enum ImportStateMachine {
