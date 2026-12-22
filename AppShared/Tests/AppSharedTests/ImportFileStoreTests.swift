@@ -145,10 +145,15 @@ struct ImportFileStoreTests {
       store.finishIngest(importID: id)
     }
     _ = try store.ingest(source, importID: incoming)
+    // Another process is about to give this one its name.
+    let staged = store.root.appendingPathComponent(
+      ImportFileStore.stagingPrefix + UUID().uuidString)
+    try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: false)
 
     #expect(await store.removeOrphans(keeping: { [kept] }) == [orphan])
     #expect(FileManager.default.fileExists(atPath: store.directory(for: kept).path))
     #expect(FileManager.default.fileExists(atPath: store.directory(for: incoming).path))
+    #expect(FileManager.default.fileExists(atPath: staged.path))
 
     // A marker older than the grace period no longer protects its directory.
     let later = Date.now.addingTimeInterval(ImportFileStore.incomingGrace + 1)
