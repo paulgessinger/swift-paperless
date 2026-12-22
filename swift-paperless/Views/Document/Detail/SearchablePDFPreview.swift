@@ -376,6 +376,25 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
     return hasSoftwareKeyboard ? 24 : 34
   }
 
+  private var hasTrailingContent: Bool { TrailingContent.self != EmptyView.self }
+
+  @available(iOS 26.0, *)
+  @ViewBuilder
+  private var pageIndicator: some View {
+    if document.pageCount > 1 {
+      Text(.app(.pageIndicator(currentPage + 1, document.pageCount)))
+        .font(.footnote.monospacedDigit())
+        .fontWeight(.semibold)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: Capsule())
+        .contentTransition(.numericText())
+        .animation(.default, value: currentPage)
+    }
+  }
+
   @available(iOS 26.0, *)
   private var searchBar: some View {
     GlassEffectContainer {
@@ -457,9 +476,9 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
         .fixedSize(horizontal: false, vertical: true)
 
       } else {
-        // Page indicator goes in the geometric centre via ZStack; the
-        // search button + optional trailing slot fill left/right and stay
-        // vertically aligned with the centred indicator.
+        // The page indicator goes in the geometric centre via ZStack. Beside
+        // trailing content it takes the middle of the free space instead, so
+        // that the two can't overlap in a narrow column.
         ZStack {
           HStack {
             Button {
@@ -474,20 +493,18 @@ struct SearchablePDFPreview<TrailingContent: View>: View {
             }
             .glassEffect(.regular.interactive(), in: Circle())
 
-            Spacer()
+            Spacer(minLength: 0)
+
+            if hasTrailingContent {
+              pageIndicator
+              Spacer(minLength: 0)
+            }
 
             trailingContent
           }
 
-          if document.pageCount > 1 {
-            Text(.app(.pageIndicator(currentPage + 1, document.pageCount)))
-              .font(.footnote.monospacedDigit())
-              .fontWeight(.semibold)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 8)
-              .glassEffect(.regular, in: Capsule())
-              .contentTransition(.numericText())
-              .animation(.default, value: currentPage)
+          if !hasTrailingContent {
+            pageIndicator
           }
         }
         .padding(34)
