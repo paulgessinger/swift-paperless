@@ -36,13 +36,13 @@ public final class ImportQueue: Sendable {
   /// Saves drafts for upload and starts uploading.
   public func save(_ ids: [UUID]) async throws {
     try await store.enqueue(ids)
-    await engine.kick()
+    await engine.kick(for: ids)
   }
 
   /// Queues a failed or rejected import again and starts uploading.
   public func retry(_ id: UUID) async throws {
     try await store.retry(id)
-    await engine.kick()
+    await engine.kick(for: [id])
   }
 
   /// Deletes those of `ids` that are in one of `states`, with their files, and

@@ -5,6 +5,8 @@ public enum PendingImportError: Error, Equatable {
   case notFound(UUID)
   /// The import is not in the state the write requires.
   case unexpectedState(UUID, PendingImportRecord.State)
+  /// Another import of the same server is being uploaded.
+  case serverBusy
 }
 
 /// The import queue's rows. Async only, like every table but `server`.
@@ -35,17 +37,22 @@ extension Database {
     }
   }
 
-  /// The queued import of a server that was saved first.
-  public func nextQueuedPendingImport(serverID: UUID) async throws -> PendingImport? {
+  /// The queued import of a server that was saved first, of those in `ids` if
+  /// given.
+  public func nextQueuedPendingImport(
+    serverID: UUID, among ids: Set<UUID>? = nil
+  ) async throws -> PendingImport? {
     try await wrappingAsync("nextQueuedPendingImport") {
       try await writer.read { db in
-        try Self.fetchPendingImports(
-          db,
+        var request =
           PendingImportRecord
-            .filter(Column("server_id") == serverID)
-            .filter(Column("state") == PendingImportRecord.State.queued.rawValue)
-            .order(Column("queued_at"), Column.rowID)
-            .limit(1)
+          .filter(Column("server_id") == serverID)
+          .filter(Column("state") == PendingImportRecord.State.queued.rawValue)
+        if let ids {
+          request = request.filter(keys: ids)
+        }
+        return try Self.fetchPendingImports(
+          db, request.order(Column("queued_at"), Column.rowID).limit(1)
         ).first
       }
     }
@@ -107,28 +114,7 @@ extension Database {
     ids: [UUID], _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
   ) async throws -> [PendingImportRecord] {
     try await wrappingAsync("updatePendingImports") {
-      try await writer.write { db -> Result<[PendingImportRecord], any Error> in
-        var updated: [PendingImportRecord] = []
-        var failure: (any Error)?
-        try db.inSavepoint {
-          for id in ids {
-            guard var record = try PendingImportRecord.fetchOne(db, key: id) else {
-              failure = PendingImportError.notFound(id)
-              return .rollback
-            }
-            do {
-              try body(&record)
-            } catch {
-              failure = error
-              return .rollback
-            }
-            try record.update(db)
-            updated.append(record)
-          }
-          return .commit
-        }
-        return failure.map { .failure($0) } ?? .success(updated)
-      }
+      try await writer.write { db in try Self.updatePendingImports(db, ids: ids, body) }
     }.get()
   }
 
@@ -138,6 +124,32 @@ extension Database {
     id: UUID, _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
   ) async throws -> PendingImportRecord {
     try await updatePendingImports(ids: [id], body)[0]
+  }
+
+  /// ``updatePendingImport(id:_:)``, unless another import of the same server is
+  /// `uploading` with a heartbeat after `cutoff`: then
+  /// ``PendingImportError/serverBusy`` is thrown. The check and the write share
+  /// a transaction, so two processes cannot both pass it.
+  @discardableResult
+  public func claimPendingImport(
+    id: UUID, busyAfter cutoff: Date,
+    _ body: @escaping @Sendable (inout PendingImportRecord) throws -> Void
+  ) async throws -> PendingImportRecord {
+    try await wrappingAsync("claimPendingImport") {
+      try await writer.write { db -> Result<[PendingImportRecord], any Error> in
+        guard let record = try PendingImportRecord.fetchOne(db, key: id) else {
+          return .failure(PendingImportError.notFound(id))
+        }
+        let others =
+          PendingImportRecord
+          .filter(Column("server_id") == record.serverId)
+          .filter(Column("state") == PendingImportRecord.State.uploading.rawValue)
+          .filter(Column("heartbeat_at") > cutoff.timeIntervalSinceReferenceDate)
+          .filter(Column("id") != id)
+        guard try others.isEmpty(db) else { return .failure(PendingImportError.serverBusy) }
+        return try Self.updatePendingImports(db, ids: [id], body)
+      }
+    }.get()[0]
   }
 
   /// Replaces an import's file rows, for a reorder or a removed page.
@@ -223,6 +235,31 @@ extension Database {
   }
 
   // MARK: - Query bodies
+
+  private static func updatePendingImports(
+    _ db: GRDB.Database, ids: [UUID], _ body: (inout PendingImportRecord) throws -> Void
+  ) throws -> Result<[PendingImportRecord], any Error> {
+    var updated: [PendingImportRecord] = []
+    var failure: (any Error)?
+    try db.inSavepoint {
+      for id in ids {
+        guard var record = try PendingImportRecord.fetchOne(db, key: id) else {
+          failure = PendingImportError.notFound(id)
+          return .rollback
+        }
+        do {
+          try body(&record)
+        } catch {
+          failure = error
+          return .rollback
+        }
+        try record.update(db)
+        updated.append(record)
+      }
+      return .commit
+    }
+    return failure.map { .failure($0) } ?? .success(updated)
+  }
 
   private static func pendingImportRequest(
     _ serverID: UUID?, _ states: Set<PendingImportRecord.State>?

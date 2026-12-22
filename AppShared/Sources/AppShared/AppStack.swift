@@ -151,7 +151,7 @@ public final class AppStack {
     let importEngine = importStore.map {
       ImportUploadEngine(
         store: $0, transport: importTransport, transfers: importUploadSession,
-        recoversInterrupted: ownsBackgroundSessions, performWork: importWork)
+        ownsQueue: ownsBackgroundSessions, performWork: importWork)
     }
     self.importEngine = importEngine
     let importReconciler = importStore.map {
