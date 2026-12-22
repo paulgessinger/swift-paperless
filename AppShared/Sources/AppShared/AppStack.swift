@@ -155,7 +155,9 @@ public final class AppStack {
     }
     self.importEngine = importEngine
     let importReconciler = importStore.map {
-      ImportTaskReconciler(store: $0, transport: importTransport, performWork: importWork)
+      ImportTaskReconciler(
+        store: $0, transport: importTransport, requeued: { await importEngine?.kick() },
+        performWork: importWork)
     }
     self.importReconciler = importReconciler
     importQueue =

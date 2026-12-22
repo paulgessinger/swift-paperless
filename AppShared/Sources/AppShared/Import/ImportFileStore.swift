@@ -81,8 +81,8 @@ public struct ImportFileStore: Sendable {
   }
 
   /// Where the PDF built for an import's upload is kept. It stays until the
-  /// import is edited or removed, so a later check against the server hashes
-  /// the bytes that were sent.
+  /// import is removed, so a later check against the server hashes the bytes
+  /// that were sent. An import's files never change.
   public func payloadURL(for importID: UUID) -> URL {
     directory(for: importID).appendingPathComponent(Self.payloadName)
   }
@@ -175,11 +175,6 @@ public struct ImportFileStore: Sendable {
     } catch {
       Logger.shared.error("Could not remove import directory \(importID): \(error)")
     }
-  }
-
-  /// Removes the PDF built for an upload, so the next one builds it again.
-  public func removePayload(importID: UUID) {
-    try? FileManager.default.removeItem(at: payloadURL(for: importID))
   }
 
   /// Removes the request body of an upload that ended. Missing is fine.

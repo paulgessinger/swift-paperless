@@ -145,12 +145,9 @@ struct ImportStoreTests {
 
     try await harness.store.apply(.beginUpload(filename: "a.pdf"), to: draft.id)
     try await harness.store.apply(.fail(failure), to: draft.id)
-    try Data().write(to: harness.store.files.payloadURL(for: draft.id))
 
     try await harness.store.edit(draft.id)
     #expect(try await harness.state(draft.id) == .draft)
-    #expect(
-      !FileManager.default.fileExists(atPath: harness.store.files.payloadURL(for: draft.id).path))
     try await harness.store.updateMetadata(id: draft.id) { $0.title = "Fixed" }
     try await harness.store.enqueue([draft.id])
     #expect(try await harness.database.pendingImport(id: draft.id)?.record.attemptCount == 2)
