@@ -42,6 +42,9 @@ public final class AppStack {
   /// reports an accepted upload, or on its `follow()`.
   public let importReconciler: ImportTaskReconciler?
   private let importEventSubscription: Subscription?
+  /// The three above as the UI drives them. Nothing uploads before its
+  /// `resume()` or `save(_:)`.
+  public let importQueue: ImportQueue?
 
   /// What the Activity screen, its badge and the remove-server confirmation
   /// show of the pending imports. Observes nothing until its `start()`.
@@ -138,6 +141,12 @@ public final class AppStack {
       ImportTaskReconciler(store: $0, transport: importTransport, performWork: importWork)
     }
     self.importReconciler = importReconciler
+    importQueue =
+      if let importStore, let importEngine, let importReconciler {
+        ImportQueue(store: importStore, engine: importEngine, reconciler: importReconciler)
+      } else {
+        nil
+      }
     importEventSubscription = importEngine?.events.sink { event in
       guard case .changed(_, .accepted) = event else { return }
       Task { await importReconciler?.follow() }
