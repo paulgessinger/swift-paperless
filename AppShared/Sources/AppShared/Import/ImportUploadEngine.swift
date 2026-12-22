@@ -31,8 +31,8 @@ import os
 /// Everything else becomes `failed` and waits. An upload whose answer was
 /// lost, or that was interrupted, is never sent again before the server was
 /// asked whether it arrived, by the file's checksum. A task running under the
-/// upload's filename may be the upload's: the import then waits for its end,
-/// where ``ImportTaskReconciler`` asks for the checksum again.
+/// upload's filename may be the upload's: the import then stays `queued`, others
+/// go ahead of it, and the server is asked again until the task has ended.
 public actor ImportUploadEngine {
   public struct Progress: Sendable, Equatable {
     public let importID: UUID
@@ -57,6 +57,10 @@ public actor ImportUploadEngine {
   /// been created and still count as that upload's: the two clocks differ.
   static let taskMatchSlack: TimeInterval = 300
 
+  /// How old a running task that may be a lost upload's can be before the
+  /// import fails, so that the user decides.
+  static let taskPatience: TimeInterval = 600
+
   public nonisolated let events = Broadcaster<Event>()
 
   /// Progress of the uploads in flight in this process.
@@ -72,6 +76,7 @@ public actor ImportUploadEngine {
   private let now: @Sendable () -> Date
   private let staleAfter: TimeInterval
   private let heartbeatInterval: Duration
+  private let taskCheckInterval: TimeInterval
 
   /// The imports ``kick(for:)`` was given, which are all this process uploads
   /// if it does not own the queue.
@@ -85,7 +90,11 @@ public actor ImportUploadEngine {
   /// Claimed imports whose transfer an earlier process or ``cancelAll()`` left
   /// running, by server, for the server's worker to follow.
   private var leftRunning: [UUID: [PendingImport]] = [:]
-  /// Kicks again once an upload of another process may have ended or died.
+  /// Queued imports that are not to be sent now, passed over until the next
+  /// ``kick(for:)``.
+  private var passedOver: Set<UUID> = []
+  /// Kicks again once an upload of another process may have ended or died, or
+  /// the task that may be a lost upload's may have ended.
   private var recheck: Task<Void, Never>?
   /// Set by ``cancelAll()``: the workers end after their current import.
   private var stopped = false
@@ -103,6 +112,8 @@ public actor ImportUploadEngine {
   ///   - staleAfter: how old the heartbeat of an `uploading` row must be
   ///     before its process counts as gone.
   ///   - heartbeatInterval: how often an upload in flight stamps its row.
+  ///   - taskCheckInterval: how long to wait before asking again whether a
+  ///     task that may be a lost upload's has ended.
   public init(
     store: ImportStore,
     transport: @escaping @Sendable (UUID) async throws -> any ImportTransport,
@@ -114,6 +125,7 @@ public actor ImportUploadEngine {
     performWork: @escaping WorkRunner = { await $0() },
     staleAfter: TimeInterval = 30,
     heartbeatInterval: Duration = .seconds(10),
+    taskCheckInterval: TimeInterval = 10,
     now: @escaping @Sendable () -> Date = { .now }
   ) {
     self.store = store
@@ -124,6 +136,7 @@ public actor ImportUploadEngine {
     self.performWork = performWork
     self.staleAfter = staleAfter
     self.heartbeatInterval = heartbeatInterval
+    self.taskCheckInterval = taskCheckInterval
     self.now = now
   }
 
@@ -138,6 +151,7 @@ public actor ImportUploadEngine {
   ///   this and earlier calls are uploaded.
   public func kick(for ids: [UUID] = []) async {
     stopped = false
+    passedOver.removeAll()
     if !ownsQueue { given.formUnion(ids) }
     let performWork = performWork
     await performWork {
@@ -223,7 +237,7 @@ public actor ImportUploadEngine {
     while !stopped {
       guard await isOnline(), !needsSignIn(serverID),
         let next = try? await store.database.nextQueuedPendingImport(
-          serverID: serverID, among: ownsQueue ? nil : given),
+          serverID: serverID, among: ownsQueue ? nil : given, except: passedOver),
         await upload(next)
       else { return }
     }
@@ -236,9 +250,25 @@ public actor ImportUploadEngine {
   // MARK: - Uploading
 
   /// - Returns: whether the worker goes on to the next import.
-  private func upload(_ pending: PendingImport) async -> Bool {
-    let id = pending.id
-    let serverID = pending.record.serverId
+  private func upload(_ next: PendingImport) async -> Bool {
+    let id = next.id
+    let serverID = next.record.serverId
+    let pending: PendingImport
+    if next.record.errorKind == .unknownOutcome {
+      switch await resolve(next) {
+      case .notFound:
+        // As it is now: the user may have changed it meanwhile.
+        guard let current = try? await store.database.pendingImport(id: id) else { return true }
+        pending = current
+      case .resolved:
+        // Still queued if its task is running, or the write failed.
+        passedOver.insert(id)
+        return true
+      case .unreachable: return false
+      }
+    } else {
+      pending = next
+    }
     let filename = pending.uploadFilename
     do {
       try await store.beginUpload(id, filename: filename, staleAfter: staleAfter)
@@ -278,22 +308,6 @@ public actor ImportUploadEngine {
       transport = try await self.transport(serverID)
     } catch {
       return await settle(id, serverID: serverID, error: error, bytesSent: 0)
-    }
-
-    // An earlier attempt may have arrived.
-    if pending.record.errorKind == .unknownOutcome {
-      switch await findArrival(of: pending, payload: payload, transport: transport) {
-      case .document(let documentID):
-        await apply(.consume(documentID: documentID, duplicateOf: nil), to: id)
-        return true
-      case .task(let taskUUID):
-        await apply(.adopt(taskUUID: taskUUID), to: id)
-        return true
-      case .notFound:
-        guard await apply(.resend(filename: filename), to: id) else { return true }
-      case .undetermined(let error):
-        return await settle(id, serverID: serverID, error: error, bytesSent: 0)
-      }
     }
 
     if let transfers {
@@ -360,10 +374,7 @@ public actor ImportUploadEngine {
       await apply(.accept(taskUUID: taskUUID), to: id)
       return true
     case .failure(let error) where error is ImportTransferInterrupted:
-      // The row was read before the claim if this process started the upload.
-      if let current = try? await store.database.pendingImport(id: id) {
-        await recover(current)
-      }
+      await requeueInterrupted(id)
       // Not sent again right away, in case the system keeps stopping it.
       return false
     case .failure(let error):
@@ -485,13 +496,12 @@ public actor ImportUploadEngine {
     let uploading = (try? await store.database.pendingImports(states: [.uploading])) ?? []
     for pending in uploading where !claimed.contains(pending.id) {
       let lastSign = pending.record.heartbeatAt ?? pending.record.uploadStartedAt
-      if let lastSign, case let left = staleAfter - now().timeIntervalSince(lastSign), left > 0 {
-        nextCheck = min(nextCheck ?? left, left)
+      // One from the future is from before the clock was set back.
+      if let lastSign, case let age = now().timeIntervalSince(lastSign), abs(age) < staleAfter {
+        nextCheck = min(nextCheck ?? .infinity, staleAfter - age)
         continue
       }
-      claimed.insert(pending.id)
-      await recover(pending)
-      claimed.remove(pending.id)
+      await requeueInterrupted(pending.id)
     }
     recheck?.cancel()
     if let nextCheck { recheck(after: nextCheck) }
@@ -502,47 +512,68 @@ public actor ImportUploadEngine {
     recheck = Task { [weak self] in
       try? await Task.sleep(for: .seconds(delay))
       guard !Task.isCancelled else { return }
-      await self?.kick()
+      await self?.recheckNow()
     }
   }
 
-  /// Asks the server whether an interrupted upload arrived, and queues the
-  /// import again if it did not. While the server cannot be asked the row
-  /// stays as it is, for a later ``kick(for:)``.
-  private func recover(_ pending: PendingImport) async {
+  private func recheckNow() async {
+    // Or the kick would cancel the task it runs in.
+    recheck = nil
+    await kick()
+  }
+
+  /// Queues an interrupted upload again. It may have arrived, which is asked
+  /// before it is sent.
+  private func requeueInterrupted(_ id: UUID) async {
+    await apply(.postpone(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
+  }
+
+  private enum Resolution {
+    /// The server does not have the last upload, so it can be sent again.
+    case notFound
+    /// Nothing is to be sent now, and the next import can go ahead.
+    case resolved
+    /// The server cannot be asked. The import stays as it is.
+    case unreachable
+  }
+
+  /// Settles what became of the last upload of `pending`, whose outcome is
+  /// unknown, while the import stays `queued`.
+  private func resolve(_ pending: PendingImport) async -> Resolution {
     let id = pending.id
     let serverID = pending.record.serverId
-    guard let payload = store.files.existingPayload(for: pending) else {
-      // The body was never built, so nothing was sent.
-      let failure = ImportFailure(kind: .connectivity, serverReached: false)
-      await apply(.postpone(failure), to: id)
-      return
-    }
-    guard await isOnline(), !needsSignIn(serverID),
-      let transport = try? await transport(serverID)
-    else { return }
-
-    switch await findArrival(of: pending, payload: payload, transport: transport) {
-    case .document(let documentID):
-      await apply(.consume(documentID: documentID, duplicateOf: nil), to: id)
-    case .task(let taskUUID):
-      await apply(.adopt(taskUUID: taskUUID), to: id)
-    case .notFound:
-      await apply(.postpone(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
-    case .undetermined(let error):
-      if case .postpone(let failure) = ImportUploadOutcome.classify(error, bytesSent: 0),
-        failure.kind == .unauthorized
-      {
-        markNeedsSignIn(serverID)
+    do {
+      let payload = try store.files.preparePayload(for: pending)
+      let transport = try await transport(serverID)
+      switch try await findArrival(of: pending, payload: payload, transport: transport) {
+      case .document(let documentID):
+        await apply(.consume(documentID: documentID, duplicateOf: nil), to: id)
+        return .resolved
+      case .task(let created) where now().timeIntervalSince(created) < Self.taskPatience:
+        if ownsQueue { recheck(after: taskCheckInterval) }
+        return .resolved
+      case .task:
+        await apply(.fail(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
+        return .resolved
+      case nil:
+        return .notFound
+      }
+    } catch {
+      switch ImportUploadOutcome.classify(error, bytesSent: 0) {
+      case .postpone(let failure):
+        if failure.kind == .unauthorized { markNeedsSignIn(serverID) }
+        return .unreachable
+      case .fail(let failure):
+        await apply(.fail(failure), to: id)
+        return .resolved
       }
     }
   }
 
   private enum Arrival {
     case document(UInt)
-    case task(UUID)
-    case notFound
-    case undetermined(any Error)
+    /// A task that may be the upload's is still running, created at that time.
+    case task(created: Date)
   }
 
   /// Asks the server whether the last upload of `pending` arrived: a document
@@ -554,29 +585,24 @@ public actor ImportUploadEngine {
   /// or failed, and does not count.
   private func findArrival(
     of pending: PendingImport, payload: URL, transport: any ImportTransport
-  ) async -> Arrival {
-    do {
-      let tasks = try await transport.recentTasks()
-      if let documentID = try await transport.documentID(of: payload) {
-        return .document(documentID)
-      }
-      guard let filename = pending.record.uploadFilename,
-        let started = pending.record.uploadStartedAt
-      else { return .notFound }
-      let earliest = started.addingTimeInterval(-Self.taskMatchSlack)
-      let others = Set(
-        try await store.database.pendingImports(serverID: pending.record.serverId)
-          .compactMap(\.record.taskUuid))
-      let match =
-        tasks
-        .filter {
-          $0.isActive && $0.taskFileName == filename && !others.contains($0.taskId)
-            && ($0.dateCreated ?? .distantPast) >= earliest
-        }
-        .max { ($0.dateCreated ?? .distantPast) < ($1.dateCreated ?? .distantPast) }
-      return match.map { .task($0.taskId) } ?? .notFound
-    } catch {
-      return .undetermined(error)
+  ) async throws -> Arrival? {
+    let tasks = try await transport.recentTasks()
+    if let documentID = try await transport.documentID(of: payload) {
+      return .document(documentID)
     }
+    guard let filename = pending.record.uploadFilename,
+      let started = pending.record.uploadStartedAt
+    else { return nil }
+    let earliest = started.addingTimeInterval(-Self.taskMatchSlack)
+    let others = Set(
+      try await store.database.pendingImports(serverID: pending.record.serverId)
+        .compactMap(\.record.taskUuid))
+    return
+      tasks
+      .filter { $0.isActive && $0.taskFileName == filename && !others.contains($0.taskId) }
+      .compactMap(\.dateCreated)
+      .filter { $0 >= earliest }
+      .max()
+      .map { .task(created: $0) }
   }
 }
