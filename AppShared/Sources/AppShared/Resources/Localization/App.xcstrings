@@ -5602,7 +5602,7 @@
       }
     },
     "documentEditsResolveFirst" : {
-      "comment" : "Details of an error message, shown when a quick action would replace a document that has unsaved edits.",
+      "comment" : "Text of an alert shown when something would close a document that has unsaved edits, such as selecting another one. Its buttons are 'Save', 'Discard changes' and 'Cancel'. Also the details of an error message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

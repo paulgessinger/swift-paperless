@@ -194,7 +194,7 @@ struct DebugMenuView: View {
 
       Section {
         Toggle(isOn: $detailAsCover) {
-          Text(verbatim: "Open documents as a zoom cover (iPhone)")
+          Text(verbatim: "Save document edits together")
         }
       }
 
