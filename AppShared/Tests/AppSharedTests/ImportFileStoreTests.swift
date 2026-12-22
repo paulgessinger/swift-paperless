@@ -198,6 +198,111 @@ struct ImportPDFBuilderTests {
     #expect(pdfSize < jpegSize + 16_384)
   }
 
+  /// The color in the middle of each quarter of a page: top left, top right,
+  /// bottom left, bottom right, as "r", "g", "b" or "w". Loose enough for
+  /// CMYK, whose green is a dull one in RGB.
+  private func quarters(of pdf: URL) throws -> String {
+    let page = try #require(CGPDFDocument(pdf as CFURL)?.page(at: 1))
+    let box = page.getBoxRect(.mediaBox)
+    let (width, height) = (Int(box.width), Int(box.height))
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let context = try #require(
+      CGContext(
+        data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    context.drawPDFPage(page)
+    return [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in
+      let start = (y * height / 4 * width + x * width / 4) * 4
+      let color = pixels[start..<start + 3]
+      let bright = color.map { $0 > 200 || $0 >= 100 && $0 == color.max() }
+      return switch bright {
+      case [true, false, false]: "r"
+      case [false, true, false]: "g"
+      case [false, false, true]: "b"
+      case [true, true, true]: "w"
+      default: "?"
+      }
+    }.joined()
+  }
+
+  /// Red and green over blue and nothing, which JPEG shows as white.
+  private func quartered(
+    _ name: String, type: UTType, orientation: CGImagePropertyOrientation = .up,
+    colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB(), in directory: URL
+  ) throws -> URL {
+    let isCMYK = colorSpace.model == .cmyk
+    let context = try #require(
+      CGContext(
+        data: nil, width: 80, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace,
+        bitmapInfo: (isCMYK ? CGImageAlphaInfo.none : .premultipliedLast).rawValue))
+    for (color, x, y) in [
+      (CGColor(red: 1, green: 0, blue: 0, alpha: 1), 0, 20),
+      (CGColor(red: 0, green: 1, blue: 0, alpha: 1), 40, 20),
+      (CGColor(red: 0, green: 0, blue: 1, alpha: 1), 0, 0),
+    ] {
+      context.setFillColor(color)
+      context.fill(CGRect(x: x, y: y, width: 40, height: 20))
+    }
+    let url = directory.appendingPathComponent(name)
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(
+      destination, try #require(context.makeImage()),
+      [
+        kCGImagePropertyOrientation: orientation.rawValue,
+        kCGImageDestinationBackgroundColor: CGColor(gray: 1, alpha: 1),
+      ] as CFDictionary)
+    try #require(CGImageDestinationFinalize(destination))
+    return url
+  }
+
+  @Test(
+    "Pages show the image upright",
+    arguments: [
+      (CGImagePropertyOrientation.up, "rgbw"), (.upMirrored, "grwb"), (.down, "wbgr"),
+      (.downMirrored, "bwrg"), (.leftMirrored, "rbgw"), (.right, "brwg"),
+      (.rightMirrored, "wgbr"), (.left, "gwrb"),
+    ])
+  func orientation(_ orientation: CGImagePropertyOrientation, expected: String) throws {
+    let fixtures = try ImportFixtures.directory()
+    let output = fixtures.appendingPathComponent("out.pdf")
+    for type in [UTType.jpeg, .heic] {
+      let image = try quartered(
+        "image", type: type, orientation: orientation, in: fixtures)
+      try ImportPDFBuilder.build(images: [image], to: output)
+      let shown = try quarters(of: output)
+      #expect(shown == expected, "\(type)")
+    }
+  }
+
+  @Test("Transparency turns white, and CMYK keeps its colors")
+  func conversions() throws {
+    let fixtures = try ImportFixtures.directory()
+    let output = fixtures.appendingPathComponent("out.pdf")
+    let png = try quartered("alpha.png", type: .png, in: fixtures)
+    try ImportPDFBuilder.build(images: [png], to: output)
+    #expect(try quarters(of: output) == "rgbw")
+
+    let cmyk = try quartered(
+      "cmyk.jpg", type: .jpeg, colorSpace: CGColorSpaceCreateDeviceCMYK(), in: fixtures)
+    try ImportPDFBuilder.build(images: [cmyk], to: output)
+    #expect(try quarters(of: output) == "rgbw")
+  }
+
+  @Test("The image's color profile goes into the PDF")
+  func colorProfile() throws {
+    let fixtures = try ImportFixtures.directory()
+    let output = fixtures.appendingPathComponent("out.pdf")
+    let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+    let image = try quartered("p3.jpg", type: .jpeg, colorSpace: space, in: fixtures)
+
+    try ImportPDFBuilder.build(images: [image], to: output)
+
+    let profile = try #require(space.copyICCData() as Data?)
+    #expect(try Data(contentsOf: output).range(of: profile) != nil)
+  }
+
   @Test("A file that is not an image fails the build")
   func unreadable() throws {
     let fixtures = try ImportFixtures.directory()
@@ -206,5 +311,65 @@ struct ImportPDFBuilderTests {
     #expect(throws: ImportPDFBuilder.BuildError.self) {
       try ImportPDFBuilder.build(images: [text], to: fixtures.appendingPathComponent("o.pdf"))
     }
+  }
+}
+
+@Suite("ImportMemory")
+struct ImportMemoryTests {
+  private func image(
+    _ name: String, type: UTType, isOpaque: Bool = true, interlaced: Bool = false, in directory: URL
+  ) throws -> URL {
+    let alpha: CGImageAlphaInfo = isOpaque ? .noneSkipLast : .premultipliedLast
+    let context = try #require(
+      CGContext(
+        data: nil, width: 2000, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: alpha.rawValue))
+    let url = directory.appendingPathComponent(name)
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(
+      destination, try #require(context.makeImage()),
+      interlaced
+        ? [kCGImagePropertyPNGDictionary: [kCGImagePropertyPNGInterlaceType: 1]] as CFDictionary
+        : nil)
+    try #require(CGImageDestinationFinalize(destination))
+    return url
+  }
+
+  @Test("The need depends on the pixels only where the whole image is decoded")
+  func needs() throws {
+    let directory = try ImportFixtures.directory()
+    let base = 40_000_000
+    let pixels = 2_000_000
+    let jpeg = try image("a.jpg", type: .jpeg, in: directory)
+    let heic = try image("a.heic", type: .heic, in: directory)
+    let png = try image("a.png", type: .png, in: directory)
+    let transparent = try image("b.png", type: .png, isOpaque: false, in: directory)
+    let interlaced = try image("c.png", type: .png, interlaced: true, in: directory)
+    let gif = try image("a.gif", type: .gif, in: directory)
+
+    for url in [jpeg, heic, png, transparent] {
+      #expect(ImportMemory.need(for: .preview, on: url) == base)
+    }
+    for url in [interlaced, gif] {
+      #expect(ImportMemory.need(for: .preview, on: url) == base + 8 * pixels)
+    }
+    #expect(ImportMemory.need(for: .combining, on: jpeg) == base)
+    #expect(ImportMemory.need(for: .combining, on: heic) == base + pixels)
+    #expect(ImportMemory.need(for: .combining, on: png) == base + 4 * pixels)
+    #expect(ImportMemory.need(for: .combining, on: transparent) == base + 12 * pixels)
+  }
+
+  @Test("One file that does not fit is enough to refuse")
+  func allows() throws {
+    let directory = try ImportFixtures.directory()
+    let jpeg = try image("a.jpg", type: .jpeg, in: directory)
+    let gif = try image("a.gif", type: .gif, in: directory)
+    let available = ImportMemory.need(for: .preview, on: jpeg) + ImportMemory.reserve
+
+    #expect(ImportMemory.allows(.preview, on: [jpeg], available: available))
+    #expect(!ImportMemory.allows(.preview, on: [jpeg], available: available - 1))
+    #expect(!ImportMemory.allows(.preview, on: [jpeg, gif], available: available))
+    #expect(ImportMemory.allows(.preview, on: [jpeg, gif], available: nil))
   }
 }

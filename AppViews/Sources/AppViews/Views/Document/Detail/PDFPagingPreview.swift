@@ -11,8 +11,6 @@ private struct PDFPageView: View {
   let pageIndex: Int
   let aspectRatio: CGFloat
 
-  @Environment(\.displayScale) private var displayScale
-
   var body: some View {
     PDFKitView(
       document: document,
@@ -26,11 +24,6 @@ private struct PDFPageView: View {
     )
     .aspectRatio(aspectRatio, contentMode: .fit)
     .background(.white)
-    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .overlay(
-      RoundedRectangle(cornerRadius: 20, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1 / displayScale)
-    )
   }
 }
 
@@ -42,8 +35,7 @@ private struct InactivePageSourceID: Hashable {
   let index: Int
 }
 
-/// The pages of a PDF side by side, one centred at a time, with its
-/// neighbours showing at the edges.
+/// The pages of a PDF in a ``PagingPreview``.
 public struct PDFPagingPreview: View {
   let document: PDFDocument
   @Binding var currentPage: Int
@@ -64,15 +56,8 @@ public struct PDFPagingPreview: View {
     self.onTap = onTap
   }
 
-  @State private var scrolledPage: Int? = 0
-
   /// The horizontal margin beside the centred page.
   public static let pageInset: CGFloat = 80
-  private static let pageSpacing: CGFloat = 16
-
-  private var pageCount: Int {
-    document.pageCount
-  }
 
   private func aspectRatio(for pageIndex: Int) -> CGFloat {
     guard let page = document.page(at: pageIndex) else { return 1.0 }
@@ -80,25 +65,49 @@ public struct PDFPagingPreview: View {
     return size.width / size.height
   }
 
-  private var firstPageAspectRatio: CGFloat {
-    aspectRatio(for: 0)
-  }
-
   public var body: some View {
+    PagingPreview(
+      pageCount: document.pageCount, currentPage: $currentPage, transitionID: transitionID,
+      transitionNamespace: transitionNamespace, onTap: onTap, aspectRatio: aspectRatio(for:)
+    ) { index in
+      PDFPageView(document: document, pageIndex: index, aspectRatio: aspectRatio(for: index))
+    }
+  }
+}
+
+/// Pages side by side, one centred at a time, with its neighbours showing at
+/// the edges.
+struct PagingPreview<Page: View>: View {
+  let pageCount: Int
+  @Binding var currentPage: Int
+  let transitionID: AnyHashable?
+  let transitionNamespace: Namespace.ID?
+  /// Called for a tap on the centred page.
+  let onTap: (() -> Void)?
+  let aspectRatio: (Int) -> CGFloat
+  @ViewBuilder let page: (Int) -> Page
+
+  @Environment(\.displayScale) private var displayScale
+  @State private var scrolledPage: Int? = 0
+
+  private let pageSpacing: CGFloat = 16
+
+  var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      LazyHStack(spacing: Self.pageSpacing) {
+      LazyHStack(spacing: pageSpacing) {
         ForEach(0..<pageCount, id: \.self) { index in
           let isActive = index == (scrolledPage ?? 0)
           Button {
             onTap?()
           } label: {
-            PDFPageView(
-              document: document,
-              pageIndex: index,
-              aspectRatio: aspectRatio(for: index)
-            )
-            .containerRelativeFrame(.horizontal)
-            .aspectRatio(aspectRatio(for: index), contentMode: .fit)
+            page(index)
+              .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+              .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                  .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1 / displayScale)
+              )
+              .containerRelativeFrame(.horizontal)
+              .aspectRatio(aspectRatio(index), contentMode: .fit)
           }
           .buttonStyle(.plain)
           .allowsHitTesting(isActive && onTap != nil)
@@ -127,7 +136,7 @@ public struct PDFPagingPreview: View {
       .scrollTargetLayout()
       .fixedSize(horizontal: false, vertical: true)
     }
-    .contentMargins(.horizontal, Self.pageInset, for: .scrollContent)
+    .contentMargins(.horizontal, PDFPagingPreview.pageInset, for: .scrollContent)
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $scrolledPage, anchor: .center)
     .scrollClipDisabled()

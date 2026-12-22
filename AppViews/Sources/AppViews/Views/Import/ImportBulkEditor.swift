@@ -89,6 +89,9 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     draft.files.map { imports.files.url(for: $0) }
   }
 
+  /// The files of all drafts.
+  public var allFileURLs: [URL] { drafts.flatMap(fileURLs) }
+
   public func updateDocument() async throws {
     try await persist(document)
   }
