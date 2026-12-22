@@ -239,7 +239,7 @@ private struct PDFFile {
     _ = try writeObject("/Type /Catalog /Pages \(Self.pageTree) 0 R", number: Self.catalog)
     let table = position
     // Every entry is 20 bytes long, the line end included.
-    let entries = offsets.map { String(format: "%010d 00000 n \n", $0 ?? 0) }.joined()
+    let entries = offsets.map { String(format: "%010lld 00000 n \n", Int64($0 ?? 0)) }.joined()
     try write("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n\(entries)")
     try write(
       "trailer\n<< /Size \(offsets.count + 1) /Root \(Self.catalog) 0 R >>\n"
