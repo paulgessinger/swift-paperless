@@ -280,6 +280,9 @@ public actor ImportUploadEngine {
             return true
           }
           await transfers.start(importID: id, serverID: serverID, request: request, body: body)
+          if await isDiscarded(id) {
+            await transfers.cancel(importID: id)
+          }
           return await follow(pending)
         }
       } catch {
@@ -298,6 +301,14 @@ public actor ImportUploadEngine {
       return true
     case .failure(let error):
       return await settle(id, serverID: serverID, error: error, bytesSent: bytesSent)
+    }
+  }
+
+  private func isDiscarded(_ id: UUID) async -> Bool {
+    do {
+      return try await store.database.pendingImport(id: id) == nil
+    } catch {
+      return false
     }
   }
 

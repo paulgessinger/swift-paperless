@@ -68,10 +68,25 @@ struct ImportQueueTests {
     try await harness.queue.save([id])
     try await waitUntil { try await harness.engine.record(id).state == .uploading }
 
-    try await harness.queue.discard([id])
+    try await harness.queue.discard([id], in: [.uploading])
     await harness.queue.waitForUploads()
 
     #expect(try await harness.engine.imports.database.pendingImport(id: id) == nil)
+  }
+
+  @Test("Discarding leaves an import the server has taken meanwhile")
+  func discardAccepted() async throws {
+    let harness = try Harness()
+    let id = try await harness.draft()
+    try await harness.queue.save([id])
+    await harness.queue.waitForUploads()
+
+    try await harness.queue.discard([id], in: PendingImportRecord.State.unsent)
+
+    #expect(try await harness.engine.record(id).state == .accepted)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: harness.engine.store.files.directory(for: id).path))
   }
 
   @Test("Resuming uploads what another process queued and follows what was accepted")

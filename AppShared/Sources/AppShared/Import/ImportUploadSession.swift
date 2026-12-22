@@ -73,6 +73,8 @@ public final class ImportUploadSession: ImportUploadTransfers {
 
   public func start(importID: UUID, serverID: UUID, request: URLRequest, body: URL) async {
     await cancel(importID: importID)
+    // Discarded meanwhile. The session raises an exception for a missing file.
+    guard FileManager.default.fileExists(atPath: body.path) else { return }
     let task = session.uploadTask(with: request, fromFile: body)
     task.taskDescription = TransferID(importID: importID, serverID: serverID).description
     delegate.adopt(task)

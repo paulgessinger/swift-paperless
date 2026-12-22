@@ -153,14 +153,17 @@ struct ImportStoreTests {
     #expect(try await harness.database.pendingImport(id: draft.id)?.record.attemptCount == 2)
   }
 
-  @Test("Discarding deletes rows and files, in any state")
+  @Test("Discarding deletes rows and files in the given states")
   func discard() async throws {
     let harness = try ImportHarness()
     let drafts = try await harness.drafts("a.pdf", "b.pdf", "c.pdf")
     try await harness.store.enqueue([drafts[1].id])
 
-    try await harness.store.discard([drafts[0].id, drafts[1].id, UUID()])
+    let ids = [drafts[0].id, drafts[1].id, UUID()]
+    #expect(try await harness.store.discard(ids, in: [.failed]).isEmpty)
+    let discarded = try await harness.store.discard(ids, in: [.draft, .queued])
 
+    #expect(Set(discarded) == Set(ids.prefix(2)))
     #expect(try await harness.database.pendingImports().map(\.id) == [drafts[2].id])
     #expect(!harness.exists(drafts[0]))
     #expect(!harness.exists(drafts[1]))

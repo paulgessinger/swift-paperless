@@ -146,7 +146,7 @@ struct ImportUploadTransferTests {
     try await waitUntilFollowed(ids[0], transfers)
 
     await harness.engine.cancelUpload(ids[0])
-    try await harness.store.discard([ids[0]])
+    try await harness.store.discard([ids[0]], in: [.uploading])
 
     try await waitUntilFollowed(ids[1], transfers)
     #expect(await transfers.importIDs() == [ids[1]])

@@ -549,7 +549,7 @@ struct ImportUploadEngineTests {
 
     await harness.engine.kick()
     try await waitUntil({ harness.engine.progress[ids[0]] != nil }, "the upload never started")
-    try await harness.store.discard([ids[0]])
+    try await harness.store.discard([ids[0]], in: [.uploading])
     await harness.engine.cancelUpload(ids[0])
     await harness.engine.waitUntilIdle()
 

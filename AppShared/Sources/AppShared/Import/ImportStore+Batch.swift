@@ -144,19 +144,6 @@ extension ImportStore {
     return parts
   }
 
-  /// Deletes those of `ids` that are still drafts, with their files, and
-  /// leaves the others: what "discard" means for a set in which some were
-  /// saved in the meantime. The rest of a set is kept by doing nothing.
-  /// - Returns: the discarded ids.
-  @discardableResult
-  public func discardDrafts(_ ids: [UUID]) async throws -> [UUID] {
-    let discarded = try await database.deletePendingImports(ids: ids, inStates: [.draft])
-    for id in discarded {
-      files.remove(importID: id)
-    }
-    return discarded
-  }
-
   /// The imports with the given ids, in that order.
   private func imports(_ ids: [UUID]) async throws -> [PendingImport] {
     var result: [PendingImport] = []

@@ -161,11 +161,11 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   /// far.
   public func discard(_ id: UUID) async throws {
     try await persist()
-    try await imports.discardDrafts([id])
+    try await imports.discard([id], in: [.draft])
     try await reload()
   }
 
   public func discardAll() async throws {
-    try await imports.discardDrafts(ids)
+    try await imports.discard(ids, in: [.draft])
   }
 }
