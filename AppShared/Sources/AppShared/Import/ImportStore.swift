@@ -1,0 +1,160 @@
+import Foundation
+import Persistence
+import os
+
+/// The pending imports of every server: their rows and their files.
+///
+/// Every state change goes through ``ImportStateMachine`` inside one database
+/// transaction, so two writers, the Share Extension and the app included,
+/// cannot both take an import through the same step.
+public final class ImportStore: Sendable {
+  public enum StoreError: Error, Equatable {
+    /// The database is the in-memory fallback, which would lose the import
+    /// with the process.
+    case notPersistent
+    case noFiles
+  }
+
+  public let database: Database
+  public let files: ImportFileStore
+  private let now: @Sendable () -> Date
+  private let allowsInMemoryDatabase: Bool
+
+  /// - Parameter allowsInMemoryDatabase: for tests. Production refuses to
+  ///   create imports in a database that does not outlive the process.
+  public init(
+    database: Database, files: ImportFileStore, allowsInMemoryDatabase: Bool = false,
+    now: @escaping @Sendable () -> Date = { .now }
+  ) {
+    self.database = database
+    self.files = files
+    self.allowsInMemoryDatabase = allowsInMemoryDatabase
+    self.now = now
+  }
+
+  // MARK: - Creating
+
+  /// Copies the sources and creates one draft per element of `documents`,
+  /// whose sources become that document's files in order. Several drafts
+  /// share a batch.
+  ///
+  /// A draft's title is `metadata`'s, or the first file's name without its
+  /// extension if that is empty. Either every draft is created or none.
+  public func createDrafts(
+    documents: [[ImportSource]], serverID: UUID, origin: PendingImportRecord.Origin,
+    sourceApp: String? = nil, metadata: PendingImportMetadata = PendingImportMetadata()
+  ) async throws -> [PendingImport] {
+    guard allowsInMemoryDatabase || database.fileURL != nil else {
+      throw StoreError.notPersistent
+    }
+    guard !documents.isEmpty, documents.allSatisfy({ !$0.isEmpty }) else {
+      throw StoreError.noFiles
+    }
+    let batchID = documents.count > 1 ? UUID() : nil
+    let createdAt = now()
+    var drafts: [PendingImport] = []
+    do {
+      for (index, sources) in documents.enumerated() {
+        var record = PendingImportRecord(
+          serverId: serverID, origin: origin, sourceApp: sourceApp, batchId: batchID,
+          batchPosition: index, metadata: metadata, createdAt: createdAt)
+        let fileRecords = try files.ingest(sources, importID: record.id)
+        if record.metadata.title.isEmpty, let first = fileRecords.first {
+          record.metadata.title = (first.originalFilename as NSString).deletingPathExtension
+        }
+        drafts.append(PendingImport(record: record, files: fileRecords))
+      }
+      try await database.replacePendingImports(inserting: drafts)
+    } catch {
+      for draft in drafts {
+        files.remove(importID: draft.id)
+      }
+      throw error
+    }
+    for draft in drafts {
+      files.finishIngest(importID: draft.id)
+    }
+    return drafts
+  }
+
+  // MARK: - Editing
+
+  /// Changes a draft's metadata. Throws
+  /// ``ImportTransitionError/notADraft(_:)`` in any other state.
+  @discardableResult
+  public func updateMetadata(
+    id: UUID, _ body: @escaping @Sendable (inout PendingImportMetadata) -> Void
+  ) async throws -> PendingImportRecord {
+    let now = now()
+    return try await database.updatePendingImport(id: id) { record in
+      guard record.state == .draft else {
+        throw ImportTransitionError.notADraft(record.state)
+      }
+      body(&record.metadata)
+      record.updatedAt = now
+    }
+  }
+
+  // MARK: - Transitions
+
+  /// Takes the imports through `transition`, all or none. Throws
+  /// ``ImportTransitionError/illegal(transition:from:)`` if one of them is in
+  /// a state it does not apply to, and
+  /// ``PendingImportError/notFound(_:)`` if one is gone.
+  @discardableResult
+  public func apply(
+    _ transition: ImportTransition, to ids: [UUID]
+  ) async throws -> [PendingImportRecord] {
+    let now = now()
+    return try await database.updatePendingImports(ids: ids) { record in
+      try ImportStateMachine.apply(transition, to: &record, now: now)
+    }
+  }
+
+  /// ``apply(_:to:)`` for one import.
+  @discardableResult
+  public func apply(_ transition: ImportTransition, to id: UUID) async throws
+    -> PendingImportRecord
+  {
+    try await apply(transition, to: [id])[0]
+  }
+
+  /// Saves drafts for upload.
+  public func enqueue(_ ids: [UUID]) async throws {
+    try await apply(.enqueue, to: ids)
+  }
+
+  /// Queues a failed or rejected import again.
+  public func retry(_ id: UUID) async throws {
+    try await apply(.retry, to: id)
+  }
+
+  /// Takes a queued, failed or rejected import back to a draft.
+  public func edit(_ id: UUID) async throws {
+    try await apply(.edit, to: id)
+    // Built from the files as they were; an edit may change them.
+    files.removePayload(importID: id)
+  }
+
+  /// Deletes imports in any state, with their files. Ids that no longer exist
+  /// are ignored.
+  public func discard(_ ids: [UUID]) async throws {
+    try await database.deletePendingImports(ids: ids)
+    for id in ids {
+      files.remove(importID: id)
+    }
+  }
+
+  // MARK: - Maintenance
+
+  /// Removes the directories no import accounts for: what a removed server's
+  /// imports left behind, and what a process that died mid-creation did.
+  /// - Returns: the removed import ids.
+  @discardableResult
+  public func removeOrphanedFiles() async throws -> [UUID] {
+    let database = database
+    return try await files.removeOrphans(keeping: {
+      Set(try await database.pendingImports().map(\.id))
+    })
+  }
+}
