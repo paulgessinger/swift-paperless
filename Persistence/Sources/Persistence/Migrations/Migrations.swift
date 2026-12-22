@@ -159,6 +159,10 @@ enum Migrations {
       try V27_AddAttributesComparedAt.run(db)
     }
 
+    migrator.registerMigration("v28_create_pending_import") { db in
+      try V28_CreatePendingImport.run(db)
+    }
+
     return migrator
   }
 }
