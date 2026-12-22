@@ -139,7 +139,11 @@ public struct ImportBulkEditSheet<Header: View>: View {
       get: { pendingGrouping ?? editor.isCombined },
       set: { combined in
         guard !working else { return }
-        guard !combined || ImportMemory.allows(.combining, on: editor.allFileURLs) else {
+        // The app has the memory, and is where the alert sends the user.
+        guard
+          !combined || keepForApp == nil
+            || ImportMemory.allows(.combining, on: editor.allFileURLs)
+        else {
           showCombineTooLarge = true
           return
         }
