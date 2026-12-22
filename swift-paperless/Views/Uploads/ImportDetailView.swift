@@ -29,7 +29,7 @@ struct ImportDetailView: View {
   @State private var existing: Document?
   /// The document a finished import became.
   @State private var added: Document?
-  @State private var opening = false
+  @State private var opening: Task<Void, Never>?
 
   private var item: ImportActivityItem? {
     guard let activity else { return nil }
@@ -61,6 +61,7 @@ struct ImportDetailView: View {
     .onChange(of: item == nil) { _, gone in
       if gone { dismiss() }
     }
+    .onDisappear { opening?.cancel() }
     .task(id: item?.pending.record.duplicateOf) {
       guard let item, item.serverID == store.activeServerID,
         case .duplicate(let id) = item.attention
@@ -110,16 +111,17 @@ struct ImportDetailView: View {
   }
 
   private func open(document id: UInt) {
-    guard !opening else { return }
-    opening = true
-    Task {
-      defer { opening = false }
+    guard opening == nil else { return }
+    opening = Task {
+      defer { opening = nil }
       do {
         // Already loaded for the thumbnail or the comparison, as a rule.
         var document = [added, existing].compactMap(\.self).first { $0.id == id }
         if document == nil {
           document = try await store.document(id: id)
         }
+        // The screen was left meanwhile.
+        guard !Task.isCancelled else { return }
         guard let document else {
           errorController.push(message: String(localized: .tasks(.missingDocument(String(id)))))
           return
@@ -127,6 +129,7 @@ struct ImportDetailView: View {
         store.preloadThumbnail(for: document)
         navPath.append(.detail(document: document))
       } catch {
+        guard !Task.isCancelled else { return }
         errorController.push(readError: error)
       }
     }
@@ -527,7 +530,11 @@ struct ImportDetailContent: View {
                 .foregroundStyle(.secondary)
               Text(row.ours)
                 .fontWeight(row.differs ? .semibold : .regular)
+                .accessibilityLabel(
+                  "\(String(localized: .imports(.duplicateColumnImport))): \(row.ours)")
               Text(row.theirs)
+                .accessibilityLabel(
+                  "\(String(localized: .imports(.duplicateColumnExisting))): \(row.theirs)")
             }
             .font(.subheadline)
             .padding(.vertical, 10)

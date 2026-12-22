@@ -47,7 +47,7 @@ struct ImportQueueLifecycle: ViewModifier {
   }
 
   private func handle(_ event: ImportUploadEngine.Event) {
-    if case .changed(let id, let state) = event, state == .failed || state == .rejected {
+    if case .changed(let id, .failed) = event {
       presentFailure(of: id)
     }
     guard case .changed(let id, .accepted) = event else { return }

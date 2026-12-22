@@ -194,6 +194,9 @@ public final class ImportActivityModel {
   @ObservationIgnored private var tasks: [UUID: [PaperlessTask]] = [:]
   @ObservationIgnored private var serversNeedingSignIn: Set<UUID> = []
   @ObservationIgnored private var observations: [Task<Void, Never>] = []
+  /// Rebuilds when the next accepted import becomes unconfirmed, which
+  /// happens without a write.
+  @ObservationIgnored private var nextUnconfirmed: Task<Void, Never>?
 
   public init(
     store: ImportStore, engine: ImportUploadEngine? = nil,
@@ -208,6 +211,7 @@ public final class ImportActivityModel {
     for observation in observations {
       observation.cancel()
     }
+    nextUnconfirmed?.cancel()
   }
 
   /// How many of the server's imports removing it would delete.
@@ -281,11 +285,26 @@ public final class ImportActivityModel {
   }
 
   private func rebuild() {
+    let now = now()
     let rebuilt = ImportActivitySnapshot(
       imports: imports, tasks: tasks, serversNeedingSignIn: serversNeedingSignIn,
-      progress: engine?.progress ?? [:], now: now())
+      progress: engine?.progress ?? [:], now: now)
     if rebuilt != snapshot {
       snapshot = rebuilt
     }
+
+    nextUnconfirmed?.cancel()
+    nextUnconfirmed =
+      imports.map(\.record)
+      .filter { $0.state == .accepted }
+      .compactMap { $0.acceptedAt?.addingTimeInterval(ImportTaskReconciler.unconfirmedAfter) }
+      .filter { $0 > now }.min()
+      .map { date in
+        Task { [weak self] in
+          try? await Task.sleep(for: .seconds(date.timeIntervalSince(now)))
+          guard !Task.isCancelled else { return }
+          self?.rebuild()
+        }
+      }
   }
 }

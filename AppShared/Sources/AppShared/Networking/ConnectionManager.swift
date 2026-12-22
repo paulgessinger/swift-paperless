@@ -434,8 +434,9 @@ public final class ConnectionManager {
     needsAuthIds.insert(id)
   }
 
+  /// Written even if the flag is not known here: the Share Extension sets it
+  /// too, and its writes are not observed.
   public func clearNeedsAuth(for id: UUID) {
-    guard needsAuthIds.contains(id) else { return }
     Logger.api.info(
       "Clearing needs-auth state for connection \(id, privacy: .private(mask: .hash))")
     do {

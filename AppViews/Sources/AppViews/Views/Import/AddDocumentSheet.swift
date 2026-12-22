@@ -82,11 +82,11 @@ public struct AddDocumentSheet<Header: View>: View {
     Task {
       do {
         try await session.discard()
+        finish()
       } catch {
         Logger.shared.error("Discarding a draft failed: \(error)")
         errorController.push(error: error)
       }
-      finish()
     }
   }
 

@@ -196,6 +196,23 @@ struct ImportActivityTests {
     #expect(model.snapshot[.recent].map(\.task?.id) == [7])
   }
 
+  @Test("An accepted import becomes unconfirmed without a write")
+  @MainActor
+  func becomesUnconfirmed() async throws {
+    let harness = try EngineHarness()
+    let id = try await harness.queue("a.pdf")[0]
+    await harness.run()
+    harness.clock.advance(ImportTaskReconciler.unconfirmedAfter - 0.2)
+    let model = ImportActivityModel(store: harness.store, now: { harness.clock.now })
+    await model.refresh()
+    #expect(model.snapshot[.processing].map(\.id) == [id])
+
+    harness.clock.advance(1)
+    try await waitUntil(
+      { model.snapshot[.needsAttention].first?.attention == .unconfirmed },
+      "it never became unconfirmed")
+  }
+
   @Test("A refresh picks up rows the observation did not deliver")
   @MainActor
   func refresh() async throws {
