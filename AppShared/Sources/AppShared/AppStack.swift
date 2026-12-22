@@ -38,6 +38,10 @@ public final class AppStack {
   public let importStore: ImportStore?
   /// Uploads the queued imports of every server. Idle until its `kick()`.
   public let importEngine: ImportUploadEngine?
+  /// Follows the server tasks of accepted imports. Starts when the engine
+  /// reports an accepted upload, or on its `follow()`.
+  public let importReconciler: ImportTaskReconciler?
+  private let importEventSubscription: Subscription?
 
   /// Lazy, so the Share Extension, which never schedules syncs, does not
   /// start a path monitor.
@@ -107,27 +111,40 @@ public final class AppStack {
     registryBox.registry = sessionRegistry
     let importStore = importFiles.map { ImportStore(database: database, files: $0) }
     self.importStore = importStore
-    let importEngine = importStore.map { store in
-      ImportUploadEngine(
-        store: store,
-        // The server's own repository stack, so an upload passes the same
-        // needs-auth interception as every other call.
-        transport: { @MainActor [connectionManager, weak sessionRegistry] id in
-          guard let stored = connectionManager.connections[id], let sessionRegistry else {
-            throw ImportTransportError.unknownServer(id)
-          }
-          return RepositoryImportTransport(
-            repository: try await sessionRegistry.session(for: id).prepareRepository(for: stored))
-        },
-        performWork: { work in await suspension.performBackgroundWork { await work() } })
+    // The server's own repository stack, so an upload passes the same
+    // needs-auth interception as every other call.
+    let importTransport: @Sendable (UUID) async throws -> any ImportTransport = {
+      @MainActor [connectionManager, weak sessionRegistry] id in
+      guard let stored = connectionManager.connections[id], let sessionRegistry else {
+        throw ImportTransportError.unknownServer(id)
+      }
+      return RepositoryImportTransport(
+        repository: try await sessionRegistry.session(for: id).prepareRepository(for: stored))
+    }
+    let importWork: ImportUploadEngine.WorkRunner = { work in
+      await suspension.performBackgroundWork { await work() }
+    }
+    let importEngine = importStore.map {
+      ImportUploadEngine(store: $0, transport: importTransport, performWork: importWork)
     }
     self.importEngine = importEngine
+    let importReconciler = importStore.map {
+      ImportTaskReconciler(store: $0, transport: importTransport, performWork: importWork)
+    }
+    self.importReconciler = importReconciler
+    importEventSubscription = importEngine?.events.sink { event in
+      guard case .changed(_, .accepted) = event else { return }
+      Task { await importReconciler?.follow() }
+    }
     // Out of background time: stop the work, and let iOS have the app back
     // even if a background launch's events are not all filed.
     suspension.onExpire = { [weak sessionRegistry, weak fileDownloader] in
       sessionRegistry?.cancelAllWork()
       fileDownloader?.finishBackgroundEvents()
-      Task { await importEngine?.cancelAll() }
+      Task {
+        await importEngine?.cancelAll()
+        await importReconciler?.stop()
+      }
     }
     // The rows went with the server; its files are only found by the walk,
     // and its downloads are called off.
@@ -199,6 +216,11 @@ public final class AppStack {
         await textIndexer.run()
       }
       await Self.removeOrphanedImportFiles(importStore)
+      do {
+        try await importStore?.pruneHistory()
+      } catch {
+        Logger.shared.error("Pruning the import history failed: \(error)")
+      }
     }
   }
 
