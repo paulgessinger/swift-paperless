@@ -16,6 +16,8 @@ public enum ImportMemory {
     case preview
     /// Making it a page of a PDF; see ``ImportPDFBuilder``.
     case combining
+    /// Making a smaller copy of an image; see ``ImportReduction``.
+    case reducing
   }
 
   /// What is left for the rest of the process, in bytes.
@@ -56,12 +58,16 @@ public enum ImportMemory {
     let bytesPerPixel =
       switch work {
       case .preview: isDecodedInParts(type, properties) ? 0 : 8
-      case .combining where !ImportPDFBuilder.isOpaqueRGBOrGray(properties): 12
+      case .combining where !ImportJPEG.isOpaqueRGBOrGray(properties): 12
       case .combining where type == .jpeg: 0
       case .combining where type == .heic: 1
-      case .combining: 4
+      case .reducing where !ImportJPEG.isOpaqueRGBOrGray(properties): 12
+      case .reducing where [.jpeg, .heic].contains(type): 0
+      case .combining, .reducing: 4
       }
-    return base + pixels * bytesPerPixel
+    // The smaller image, decoded.
+    let output = work == .reducing ? 50_000_000 : 0
+    return base + output + pixels * bytesPerPixel
   }
 
   private static func isDecodedInParts(_ type: UTType, _ properties: [CFString: Any]) -> Bool {

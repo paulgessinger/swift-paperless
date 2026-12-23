@@ -96,12 +96,15 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   public var isCombined: Bool { drafts.count == 1 && drafts[0].files.count > 1 }
 
   /// Whether the choice between one PDF and separate documents exists.
-  public var canChooseGrouping: Bool { isCombined || ImportStore.canCombine(drafts) }
+  public var canChooseGrouping: Bool {
+    isCombined && !drafts[0].isScan || ImportStore.canCombine(drafts)
+  }
 
   public var fileCount: Int { drafts.reduce(0) { $0 + $1.files.count } }
 
+  /// Where the files are that the draft is uploaded with, in order.
   public func fileURLs(of draft: PendingImport) -> [URL] {
-    draft.files.map { imports.files.url(for: $0) }
+    draft.files.map { imports.files.uploadURL(for: $0, of: draft) }
   }
 
   /// The files of all drafts.
@@ -170,6 +173,12 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     editedTitles = editedTitles.filter { id, title in
       drafts.contains { $0.id == id && $0.record.metadata.title != title }
     }
+  }
+
+  func setReducesImages(_ value: Bool) async throws {
+    try await persist()
+    try await imports.setReducesImages(value, drafts: ids, of: serverID)
+    try await reload()
   }
 
   /// Makes one document of all the photos, or one of each.

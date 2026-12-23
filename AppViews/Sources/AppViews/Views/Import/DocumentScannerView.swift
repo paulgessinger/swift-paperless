@@ -1,11 +1,12 @@
 import AppShared
-import PDFKit
 import SwiftUI
 import VisionKit
 import os
 
+/// The system's document camera.
 public struct DocumentScannerView: UIViewControllerRepresentable {
   @Binding public var isPresented: Bool
+  /// Called with the pages as JPEG files in a directory the caller removes.
   public let onCompletion: @Sendable (_ result: Result<[URL], any Error>) -> Void
 
   public init(
@@ -40,21 +41,38 @@ public struct DocumentScannerView: UIViewControllerRepresentable {
     ) {
       Logger.shared.notice("Document scanner receives scan")
       do {
-        Logger.shared.notice("Attempt to make PDF")
-
-        let images = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
-        let url = try createPDFFrom(images: images)
+        let urls = try Self.write(scan)
 
         isPresented = false
         Task { [completionHandler = self.completionHandler] in
-          Logger.shared.notice("PDF conversion success")
-          completionHandler(.success([url]))
+          Logger.shared.notice("Scan of \(urls.count) page(s) written")
+          completionHandler(.success(urls))
         }
       } catch {
         isPresented = false
         Task { [completionHandler = self.completionHandler] in
-          Logger.shared.error("PDF conversion failure: \(error)")
+          Logger.shared.error("Writing the scan failed: \(error)")
           completionHandler(.failure(error))
+        }
+      }
+    }
+
+    /// Writes the pages as JPEGs, one at a time, into a directory of their own.
+    private static func write(_ scan: VNDocumentCameraScan) throws -> [URL] {
+      let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("scan-\(UUID().uuidString)", isDirectory: true)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let name = formattedImportFilename()
+      return try (0..<scan.pageCount).map { index in
+        try autoreleasepool {
+          guard let data = scan.imageOfPage(at: index).jpegData(compressionQuality: 0.9) else {
+            throw DocumentImportError.pdfCreatePageFailed
+          }
+          // The document takes its title from the first page.
+          let url = directory.appendingPathComponent(index == 0 ? name : "\(name) \(index + 1)")
+            .appendingPathExtension("jpg")
+          try data.write(to: url)
+          return url
         }
       }
     }

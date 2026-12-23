@@ -52,11 +52,12 @@ public enum ImportStatusText {
   }
 
   /// Pages for a document that has more than a size to tell, else its size.
-  public static func extent(of pending: PendingImport) -> String {
+  /// - Parameter size: the size of its smaller images, if those are uploaded.
+  public static func extent(of pending: PendingImport, size bytes: Int64? = nil) -> String {
     if let pages = pending.pageCount, pages > 1 {
       return String(localized: .app(.pages(pages)))
     }
-    return size(pending.byteSize)
+    return size(bytes ?? pending.byteSize)
   }
 
   /// The one-line reason an import did not go through.

@@ -49,6 +49,9 @@ public struct ImportFileStore: Sendable {
   /// The PDF built from an import's images for an upload.
   static let payloadName = "payload.pdf"
 
+  /// The same, built from the smaller copies of the images.
+  static let reducedPayloadName = "payload-reduced.pdf"
+
   /// The request body of an upload on the background session.
   static let uploadBodyName = "upload.multipart"
 
@@ -86,8 +89,9 @@ public struct ImportFileStore: Sendable {
   /// Where the PDF built for an import's upload is kept. It stays until the
   /// import is removed, so a later check against the server hashes the bytes
   /// that were sent. An import's files never change.
-  public func payloadURL(for importID: UUID) -> URL {
-    directory(for: importID).appendingPathComponent(Self.payloadName)
+  public func payloadURL(for importID: UUID, reduced: Bool = false) -> URL {
+    directory(for: importID).appendingPathComponent(
+      reduced ? Self.reducedPayloadName : Self.payloadName)
   }
 
   /// Where the request body of a background upload is kept while it is sent.
@@ -155,6 +159,10 @@ public struct ImportFileStore: Sendable {
           throw StoreError.fileMissing(source)
         }
         try FileManager.default.linkItem(at: source, to: url(for: adopted))
+        if let reduced = reducedURL(for: file) {
+          try FileManager.default.linkItem(
+            at: reduced, to: reducedURL(for: adopted, pathExtension: reduced.pathExtension))
+        }
         return adopted
       }
     } catch {

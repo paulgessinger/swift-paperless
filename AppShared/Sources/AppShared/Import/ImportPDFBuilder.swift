@@ -10,17 +10,12 @@ import UniformTypeIdentifiers
 /// gets. A JPEG's data is copied from file to file as it is. Every other
 /// format is converted to JPEG first, one image at a time.
 public enum ImportPDFBuilder {
-  public enum BuildError: Error {
-    case unreadableImage(URL)
-    case cannotCreate(URL)
-  }
-
   /// Quality of the conversion to JPEG.
   static let conversionQuality = 0.9
 
   public static func build(images: [URL], to output: URL) throws {
     guard FileManager.default.createFile(atPath: output.path, contents: nil) else {
-      throw BuildError.cannotCreate(output)
+      throw ImportImageError.cannotCreate(output)
     }
     var pdf = PDFFile(handle: try FileHandle(forWritingTo: output))
     defer { try? pdf.handle.close() }
@@ -46,7 +41,7 @@ public enum ImportPDFBuilder {
   /// `url` itself if a PDF can hold its data, or else the image converted to
   /// JPEG at `converted`.
   private static func jpeg(of url: URL, converted: URL) throws -> JPEG {
-    let (source, properties) = try open(url)
+    let (source, properties) = try ImportJPEG.open(url)
     let orientation =
       (properties[kCGImagePropertyOrientation] as? UInt32)
       .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
@@ -56,61 +51,13 @@ public enum ImportPDFBuilder {
       return jpeg
     }
 
-    guard
-      let destination = CGImageDestinationCreateWithURL(
-        converted as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
-    else { throw BuildError.cannotCreate(converted) }
-    let options = [kCGImageDestinationLossyCompressionQuality: conversionQuality] as CFDictionary
-    if isOpaqueRGBOrGray(properties) {
-      CGImageDestinationAddImageFromSource(destination, source, 0, options)
-    } else {
-      // Drawn in RGB on white, which decodes the image.
-      guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-        let flat = flattened(image)
-      else { throw BuildError.unreadableImage(url) }
-      CGImageDestinationAddImage(destination, flat, options)
-    }
-    guard CGImageDestinationFinalize(destination) else { throw BuildError.unreadableImage(url) }
+    try ImportJPEG.write(imageAt: url, to: converted, quality: conversionQuality)
 
-    let (result, resultProperties) = try open(converted)
+    let (result, resultProperties) = try ImportJPEG.open(converted)
     guard
       let jpeg = describe(result, resultProperties, url: converted, orientation: orientation)
-    else { throw BuildError.unreadableImage(url) }
+    else { throw ImportImageError.unreadableImage(url) }
     return jpeg
-  }
-
-  private static func flattened(_ image: CGImage) -> CGImage? {
-    let space =
-      image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
-      ?? CGColorSpace(name: CGColorSpace.sRGB)
-    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-    guard let space,
-      let context = CGContext(
-        data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-    else { return nil }
-    context.setFillColor(gray: 1, alpha: 1)
-    context.fill(bounds)
-    context.draw(image, in: bounds)
-    return context.makeImage()
-  }
-
-  private static func open(_ url: URL) throws -> (CGImageSource, [CFString: Any]) {
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-    else { throw BuildError.unreadableImage(url) }
-    return (source, properties)
-  }
-
-  /// Whether an image can be converted without drawing it.
-  static func isOpaqueRGBOrGray(_ properties: [CFString: Any]) -> Bool {
-    isRGBOrGray(properties) && properties[kCGImagePropertyHasAlpha] as? Bool != true
-  }
-
-  private static func isRGBOrGray(_ properties: [CFString: Any]) -> Bool {
-    let model = properties[kCGImagePropertyColorModel] as? String
-    return model == kCGImagePropertyColorModelRGB as String
-      || model == kCGImagePropertyColorModelGray as String
   }
 
   /// `nil` for a color model other than RGB and gray: CMYK is stored inverted
@@ -119,7 +66,7 @@ public enum ImportPDFBuilder {
     _ source: CGImageSource, _ properties: [CFString: Any], url: URL,
     orientation: CGImagePropertyOrientation
   ) -> JPEG? {
-    guard isRGBOrGray(properties),
+    guard ImportJPEG.isRGBOrGray(properties),
       // Creating the image does not decode it.
       let image = CGImageSourceCreateImageAtIndex(
         source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)

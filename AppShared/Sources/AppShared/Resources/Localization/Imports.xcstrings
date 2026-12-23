@@ -975,6 +975,126 @@
         }
       }
     },
+    "imageSizeLabel" : {
+      "comment" : "Header of the choice between uploading images as they are and uploading smaller copies, when adding documents. Also the label of that choice in the details of an upload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image size"
+          }
+        }
+      }
+    },
+    "imageSizeOriginal" : {
+      "comment" : "Option of 'Image size': images are uploaded as they are. Keep it to about 12 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "imageSizeOriginalFooter" : {
+      "comment" : "Below the choice 'Image size' when 'Original' is selected. The placeholder is a file size, e.g. 12 MB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images are uploaded in full quality, about %@ in total."
+          }
+        }
+      }
+    },
+    "imageSizeOtherFiles" : {
+      "comment" : "Added after the text below the choice 'Image size' when some of the documents are not images.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFs and other files aren't changed."
+          }
+        }
+      }
+    },
+    "imageSizePreparing" : {
+      "comment" : "Below the choice 'Image size' while the smaller images are being made.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Making the images smaller…"
+          }
+        }
+      }
+    },
+    "imageSizeSmaller" : {
+      "comment" : "Option of 'Image size': smaller copies of the images are uploaded. Keep it to about 12 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smaller"
+          }
+        }
+      }
+    },
+    "imageSizeSmallerFooter" : {
+      "comment" : "Below the choice 'Image size' when 'Smaller' is selected. The placeholders are file sizes, e.g. 1.5 MB instead of 12 MB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images are scaled down to A4 at 300 dpi and compressed as JPEG: about %1$@ instead of %2$@. The app doesn't keep the originals."
+          }
+        }
+      }
+    },
+    "imageSizeSmallerNoGain" : {
+      "comment" : "Below the choice 'Image size' when 'Smaller' is selected but would not make the images smaller. The placeholder is a file size, e.g. 400 kB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The images are already small, so they are uploaded as they are, about %@ in total."
+          }
+        }
+      }
+    },
+    "imageSizeTooLargeMessage" : {
+      "comment" : "Message of the alert 'Too large to make smaller here' in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload the original, or keep it for later and choose the size in Paperless."
+          }
+        }
+      }
+    },
+    "imageSizeTooLargeTitle" : {
+      "comment" : "Title of an alert in the share sheet when the images need more memory than the share sheet has to make them smaller.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large to make smaller here"
+          }
+        }
+      }
+    },
     "intakeUnavailable" : {
       "comment" : "Error shown when a file can't be accepted because the app's database could not be opened.",
       "extractionState" : "manual",

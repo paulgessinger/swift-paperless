@@ -448,6 +448,13 @@ struct ImportDetailContent: View {
         String(localized: .customFields(.title)),
         value: metadata.customFields.map(\.field.name).formatted(.list(type: .and)))
     }
+    if pending.hasImages {
+      LabeledContent(
+        String(localized: .imports(.imageSizeLabel)),
+        value: String(
+          localized: pending.isReduced
+            ? .imports(.imageSizeSmaller) : .imports(.imageSizeOriginal)))
+    }
     if let filename = record.uploadFilename {
       LabeledContent(String(localized: .imports(.fieldFilename)), value: filename)
     }

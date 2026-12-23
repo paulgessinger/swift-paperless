@@ -716,7 +716,7 @@ struct ImportUploadOutcomeTests {
       importId: record.id, position: 0, originalFilename: "IMG_0042.HEIC",
       storedName: "x.HEIC", byteSize: 1, type: "public.heic")
     func filename(files: Int = 1) -> String {
-      PendingImport(record: record, files: Array(repeating: file, count: files)).uploadFilename
+      PendingImport(record: record, files: Array(repeating: file, count: files)).uploadFilename()
     }
 
     #expect(filename() == "IMG_0042.HEIC")

@@ -269,7 +269,10 @@ public actor ImportUploadEngine {
     } else {
       pending = next
     }
-    let filename = pending.uploadFilename
+    // The name depends on the smaller image. If it cannot be made, that fails
+    // again below, where the import is this process's to mark as failed.
+    if pending.isReduced { try? store.files.prepareReducedImages(of: pending) }
+    let filename = store.files.uploadFilename(for: pending)
     do {
       try await store.beginUpload(id, filename: filename, staleAfter: staleAfter)
     } catch PendingImportError.serverBusy {
@@ -585,8 +588,10 @@ public actor ImportUploadEngine {
     of pending: PendingImport, payload: URL, transport: any ImportTransport
   ) async throws -> Arrival? {
     let tasks = try await transport.recentTasks()
-    if let documentID = try await transport.documentID(of: payload) {
-      return .document(documentID)
+    for file in store.files.possiblePayloads(for: pending) {
+      if let documentID = try await transport.documentID(of: file) {
+        return .document(documentID)
+      }
     }
     guard let filename = pending.record.uploadFilename,
       let started = pending.record.uploadStartedAt
