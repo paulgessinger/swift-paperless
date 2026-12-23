@@ -1,0 +1,1 @@
+- You can choose to share anonymous usage statistics under Settings > Anonymous usage; this is off unless you turn it on

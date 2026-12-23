@@ -1,39 +1,39 @@
-New app icon
+Configurable document fields
 
-A brand-new icon by The Iconfactory. The previous one is still available in Settings.
-
-
-Offline browsing
-
-The most requested feature: your documents are now available without a connection. Documents you open are kept on your device with their notes, file metadata and thumbnails, and open straight away next time.
-
-Choose "Entire library" to keep every saved view and every PDF on the device, downloaded in the background, also while the app is closed. Downloads stay on Wi-Fi unless you turn on "Sync over cellular".
-
-A new Offline & Sync screen shows sync progress, what failed and why, data use, and how much space offline data takes up.
+Choose which fields the document detail view shows and in which order, including individual custom fields, page count and notes. URL and document link fields have a button that opens the link or document.
 
 
-Keep offline
+Manage custom fields
 
-Pin single documents or whole saved views so they are always available offline. Each document in a list now shows whether it is online only, downloaded, or kept offline.
+Create, rename and delete custom fields in Settings, including select options and currencies (Paperless-ngx 2.15 or later).
+
+
+Filter and search offline
+
+When the server is slow or can't be reached, the document list shows results from the documents on your device until the server answers.
+
+The new offline mode "All document text" keeps the text of every document on the device, without the PDFs. "Remove downloads" removes downloaded files until the next sync.
 
 
 Also new
 
-- Upload files from the Shortcuts app without opening the app
-- See documents that share the same file, plus a new Duplicates filter (Paperless-ngx v3)
-- Default tags for uploads, also from the share sheet
-- TOTP codes for OIDC logins
-- Search matches the web interface on Paperless-ngx v3
-- Shared files are named like downloads from the web interface
-- Refresh an open document from the toolbar on iPad
+- Notes show Markdown formatting (Paperless-ngx 3.5 or later)
+- Filter custom fields by relative dates such as "30 days ago" (Paperless-ngx 3.4 or later)
+- The app uses the theme color set in the web interface
+- Suggested titles for new saved views
+- "Kept offline" now lists saved views too
+- Optional anonymous usage statistics, off unless you turn them on in Settings
 
 
 Fixes
 
-- Clearer error messages for connection and permission problems
-- Changes that fail while offline now tell you they weren't saved
-- Pull to refresh picks up a new version of an open document
-- Fixed a crash when opening a filter while another was open
-- Uploading and password login work with PAPERLESS_AUTO_LOGIN_USERNAME
-- The per-app language setting works again
-- Many smaller fixes
+- Documents shared with you with edit permission can be edited
+- Editing custom fields no longer changes values you didn't touch
+- Sorting by a custom field no longer fails with a server error
+- Deleted tags and correspondents no longer linger as "Private"
+- Restored and newly shared documents show up without reloading
+- Importing some photos no longer fails
+- Signing in with an identity provider works again after the server's database was restored or migrated
+- Other smaller fixes
+
+This version requires iOS 17.2 or later.
