@@ -118,13 +118,13 @@ public struct DocumentSelectionView: View {
 
   @Environment(DocumentStore.self) private var store
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.onTint) private var onTint
 
   // Only for display: what is linked is decided by the IDs alone, so a document
   // that can't be loaded stays linked.
   @State private var documents: [UInt: Document] = [:]
 
   private let backgroundColor: Color = .accentColor
-  private let foregroundColor: Color = .white
 
   private func loadDocuments() async {
     for id in documentIds where documents[id] == nil {
@@ -158,7 +158,7 @@ public struct DocumentSelectionView: View {
               .lineLimit(1)
               .padding(5)
               .padding(.horizontal, 10)
-              .foregroundStyle(foregroundColor)
+              .foregroundStyle(onTint)
               .background {
                 RoundedRectangle(cornerRadius: 5)
                   .fill(backgroundColor)

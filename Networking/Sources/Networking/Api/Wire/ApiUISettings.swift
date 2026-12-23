@@ -29,6 +29,7 @@ struct ApiUISettingsSettings: Codable, Sendable {
   var permissions: ApiUISettingsPermissions?
   var saved_views: ApiUISettingsSavedViews?
   var app_title: String?
+  var theme: ApiUISettingsTheme?
 }
 
 extension ApiUISettingsSettings {
@@ -37,7 +38,8 @@ extension ApiUISettingsSettings {
       documentEditing: document_editing?.domain ?? UISettingsDocumentEditing(),
       permissions: permissions?.domain ?? UISettingsPermissions(),
       savedViews: saved_views?.domain ?? UISettingsSavedViews(),
-      appTitle: app_title
+      appTitle: app_title,
+      themeColor: theme?.color
     )
   }
 
@@ -46,6 +48,23 @@ extension ApiUISettingsSettings {
     permissions = ApiUISettingsPermissions(from: domain.permissions)
     saved_views = ApiUISettingsSavedViews(from: domain.savedViews)
     app_title = domain.appTitle
+    // Read-only: left out so the stored theme survives `postBody`.
+    theme = nil
+  }
+}
+
+/// `settings.theme` as the web UI stores it: `color` is `""` for the default
+/// color, otherwise a `#rrggbb` string from the color picker.
+struct ApiUISettingsTheme: Codable, Sendable {
+  var color: String?
+
+  private enum CodingKeys: String, CodingKey { case color }
+
+  /// A `color` that isn't a string reads as unset: the theme is cosmetic and
+  /// must not make the rest of the settings fail to decode.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    color = try? container.decode(String.self, forKey: .color)
   }
 }
 
@@ -145,8 +164,8 @@ extension ApiUISettingsSavedViews {
 extension ApiUISettingsSettings {
   /// The `POST /api/ui_settings/` body that applies these settings on top of
   /// `current`, a `GET /api/ui_settings/` response. The server replaces the
-  /// stored settings wholesale, so keys the app doesn't model (theme,
-  /// language, …) are carried over, as the web UI does.
+  /// stored settings wholesale, so keys the app doesn't model (language,
+  /// …) are carried over, as the web UI does.
   func postBody(mergingInto current: Data, encoder: JSONEncoder) throws -> Data {
     let response = try JSONSerialization.jsonObject(with: current) as? [String: Any]
     let stored = response?["settings"] as? [String: Any] ?? [:]

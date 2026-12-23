@@ -23,6 +23,7 @@ public struct SearchBarView<Content: View>: View {
     self.content = content
   }
 
+  @Environment(\.serverTint) private var serverTint
   @FocusState private var focused: Bool
   @State private var showCancel: Bool = false
 
@@ -56,7 +57,7 @@ public struct SearchBarView<Content: View>: View {
             } label: {
               Label(localized: .app(.cancel), systemImage: "xmark")
                 .labelStyle(.iconOnly)
-                .foregroundStyle(Color("AccentColorLightened"))
+                .foregroundStyle(serverTint ?? Color("AccentColorLightened"))
             }
             .font(.title2)
             .frame(width: 45, height: 45)

@@ -371,7 +371,7 @@ struct DocumentView: View {
       } label: {
         Label(String(localized: .app(.add)), systemImage: "plus")
       }
-      .tint(.accent)
+      .tint(.accentColor)
     }
   }
 
@@ -447,7 +447,7 @@ struct DocumentView: View {
         Label(String(localized: .app(.detailsMenuLabel)), systemImage: "ellipsis.circle")
           .labelStyle(.iconOnly)
       }
-      .tint(.accent)
+      .tint(.accentColor)
 
       .confirmationDialog(
         String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
@@ -464,7 +464,7 @@ struct DocumentView: View {
         } label: {
           Label(String(localized: .app(.toolbarAsnButton)), systemImage: "number.circle")
         }
-        .tint(.accent)
+        .tint(.accentColor)
       }
     }
   }

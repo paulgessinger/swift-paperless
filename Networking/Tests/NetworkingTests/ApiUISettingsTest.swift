@@ -67,6 +67,9 @@ struct ApiUISettingsTest {
 
     // app_title is present but null in v2.13.5: should decode to nil
     #expect(settings.appTitle == nil)
+
+    // theme.color is "" for the web UI's default color
+    #expect(settings.themeColor == "")
   }
 
   @Test
@@ -153,6 +156,7 @@ struct ApiUISettingsTest {
     #expect(posted["notes_enabled"] as? Bool == true)
     #expect(posted["language"] as? String == "")
     #expect(posted["notifications"] is [String: Any])
+    #expect((posted["theme"] as? [String: Any])?["color"] as? String == "")
   }
 
   @Test("Writing settings leaves an absent or null default_owner as stored")
@@ -185,5 +189,26 @@ struct ApiUISettingsTest {
       """.data(using: .utf8)!
     let response = try JSONDecoder().decode(ApiUISettings.self, from: json).domain
     #expect(response.settings.appTitle == "My Paperless")
+  }
+
+  @Test(
+    "theme.color is carried as stored, and a non-string reads as unset",
+    arguments: [
+      (##"{"color": "#A8E4B6"}"##, "#A8E4B6"),
+      (#"{"color": ""}"#, ""),
+      (#"{}"#, nil),
+      (#"{"color": 5}"#, nil),
+      (##"{"color": {"hex": "#a8e4b6"}}"##, nil),
+    ] as [(String, String?)])
+  func testThemeColorDecodes(theme: String, expected: String?) throws {
+    let json = """
+      {
+        "user": {"id": 1, "username": "paperless", "is_staff": true, "is_superuser": true, "groups": []},
+        "settings": {"theme": \(theme)},
+        "permissions": []
+      }
+      """.data(using: .utf8)!
+    let response = try JSONDecoder().decode(ApiUISettings.self, from: json).domain
+    #expect(response.settings.themeColor == expected)
   }
 }
