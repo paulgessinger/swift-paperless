@@ -17,8 +17,12 @@ import os
 /// `ConnectionManager` cache) rather than handing the writer out widely.
 public final class Database: Sendable {
   /// GRDB connection. `DatabasePool` for on-disk databases (WAL),
-  /// `DatabaseQueue` for in-memory test seams. Both conform to ``DatabaseWriter``.
+  /// `DatabaseQueue` for in-memory ones. Both conform to ``DatabaseWriter``.
   public let writer: any DatabaseWriter
+
+  /// The on-disk database when the cache is kept in memory, `nil` otherwise.
+  /// Holds only the configuration tables; see `Database+InMemoryCache`.
+  let configurationStore: (any DatabaseWriter)?
 
   /// Whether opening this database found a schema mismatch and DEBUG-only
   /// `eraseDatabaseOnSchemaChange` (see `Migrations.migrator`) wiped and
@@ -37,7 +41,11 @@ public final class Database: Sendable {
   // MARK: - Init
 
   /// Production initializer. Opens (or creates) the app-group SQLite file.
-  public convenience init(appGroupIdentifier: String = AppGroup.identifier) throws {
+  ///
+  /// - Parameter keepsCacheInMemory: see ``init(path:legacyConnectionsUserDefaults:observesSuspensionNotifications:keepsCacheInMemory:)``.
+  public convenience init(
+    appGroupIdentifier: String = AppGroup.identifier, keepsCacheInMemory: Bool = false
+  ) throws {
     guard let container = AppGroup.container(identifier: appGroupIdentifier) else {
       throw DatabaseError.appGroupUnavailable(identifier: appGroupIdentifier)
     }
@@ -46,7 +54,8 @@ public final class Database: Sendable {
     try self.init(
       path: url,
       legacyConnectionsUserDefaults: UserDefaults(suiteName: appGroupIdentifier),
-      observesSuspensionNotifications: true)
+      observesSuspensionNotifications: true,
+      keepsCacheInMemory: keepsCacheInMemory)
   }
 
   /// Test seam: explicit on-disk path.
@@ -60,10 +69,14 @@ public final class Database: Sendable {
   ///   reacts to ``Database/suspend()``. Production only: the notifications
   ///   are process-wide, so `true` in a test would suspend the databases of
   ///   the suites running alongside it.
+  /// - Parameter keepsCacheInMemory: keep only the servers and their settings
+  ///   in the file, and everything cached from a server in memory. Opening
+  ///   removes what the file had cached, and throws if it cannot.
   public init(
     path: URL,
     legacyConnectionsUserDefaults: UserDefaults? = nil,
-    observesSuspensionNotifications: Bool = false
+    observesSuspensionNotifications: Bool = false,
+    keepsCacheInMemory: Bool = false
   ) throws {
     let directory = path.deletingLastPathComponent()
     try Self.createDirectory(directory)
@@ -78,6 +91,10 @@ public final class Database: Sendable {
       try db.execute(sql: "PRAGMA synchronous = NORMAL;")
       try db.execute(sql: "PRAGMA busy_timeout = 5000;")
       try db.execute(sql: "PRAGMA foreign_keys = ON;")
+      if keepsCacheInMemory {
+        // Deleted rows are overwritten, not just unlinked from their page.
+        try db.execute(sql: "PRAGMA secure_delete = ON;")
+      }
       db.add(tokenizer: SimpleSearchTokenizer.self)
       db.add(function: SimpleSearchAnalyzer.termMatch)
     }
@@ -88,7 +105,6 @@ public final class Database: Sendable {
     } catch {
       throw DatabaseError.openFailed(path: path.path, underlying: error)
     }
-    self.writer = pool
 
     // The directory and the database file are what these calls actually set.
     // On a first launch the -wal / -shm sidecars don't exist yet (WAL creates
@@ -118,6 +134,17 @@ public final class Database: Sendable {
     } catch {
       throw DatabaseError.migrationFailed(underlying: error)
     }
+
+    if keepsCacheInMemory {
+      try Self.removeCachedData(from: pool)
+      let memory = try Self.openInMemory(legacyConnectionsUserDefaults: nil)
+      try Self.copyConfiguration(from: pool, to: memory)
+      writer = memory
+      configurationStore = pool
+    } else {
+      writer = pool
+      configurationStore = nil
+    }
   }
 
   /// In-memory test seam. Uses `DatabaseQueue` because `DatabasePool` requires
@@ -129,10 +156,19 @@ public final class Database: Sendable {
   public static func inMemory(
     legacyConnectionsUserDefaults: UserDefaults? = nil
   ) throws -> Database {
+    Database(
+      writer: try openInMemory(legacyConnectionsUserDefaults: legacyConnectionsUserDefaults))
+  }
+
+  private static func openInMemory(
+    legacyConnectionsUserDefaults: UserDefaults?
+  ) throws -> DatabaseQueue {
     var config = Configuration()
     config.label = "swift-paperless.persistence.inMemory"
     config.prepareDatabase { db in
       try db.execute(sql: "PRAGMA foreign_keys = ON;")
+      // A large sort would otherwise spill to a temporary file.
+      try db.execute(sql: "PRAGMA temp_store = MEMORY;")
       db.add(tokenizer: SimpleSearchTokenizer.self)
       db.add(function: SimpleSearchAnalyzer.termMatch)
     }
@@ -148,12 +184,13 @@ public final class Database: Sendable {
     } catch {
       throw DatabaseError.migrationFailed(underlying: error)
     }
-    return Database(writer: queue)
+    return queue
   }
 
   /// Private init used only by ``inMemory()``.
   private init(writer: any DatabaseWriter) {
     self.writer = writer
+    configurationStore = nil
     didEraseForSchemaChangeAtLaunch = false
   }
 
@@ -181,9 +218,9 @@ public final class Database: Sendable {
 
   // MARK: - Disk usage
 
-  /// The SQLite file backing this database, or `nil` for an in-memory one.
+  /// The SQLite file this database persists to, or `nil` for one with none.
   public var fileURL: URL? {
-    (writer as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
+    ((configurationStore ?? writer) as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
   }
 
   /// Space the database takes on disk — the main file *and* its `-wal` /
@@ -191,7 +228,7 @@ public final class Database: Sendable {
   /// a checkpoint folds them back, and it can run to megabytes after a fill.
   ///
   /// A handful of `stat` calls, but still file-system I/O: keep it off the
-  /// main actor. Zero for an in-memory database.
+  /// main actor. Zero for a database without a file.
   ///
   /// One figure for every server: the file is shared, and SQLite can't say
   /// which pages belong to whose rows. Per-server detail is a row count, which

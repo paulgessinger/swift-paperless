@@ -24,12 +24,15 @@ import os
 /// initializer cannot await. Making these `async` would push `async` through
 /// `ConnectionManager`'s whole synchronous API and into the views, buying
 /// nothing measurable.
+///
+/// When the cache is kept in memory, the blocking reads go to the file, so they
+/// don't queue behind a cache write; the observation is on the in-memory rows.
 extension Database {
   /// Fetch every connection row currently in the table.
   public func allConnections() throws(DatabaseError) -> [ConnectionRecord] {
     try wrapping("allConnections") {
       try wrapping("allConnections") {
-        try writer.read { db in
+        try (configurationStore ?? writer).read { db in
           try ConnectionRecord.fetchAll(db)
         }
       }
@@ -39,7 +42,7 @@ extension Database {
   /// Fetch a single connection row by id, or `nil` if absent.
   public func connection(id: UUID) throws(DatabaseError) -> ConnectionRecord? {
     try wrapping("connection") {
-      try writer.read { db in
+      try (configurationStore ?? writer).read { db in
         try ConnectionRecord.fetchOne(db, key: id)
       }
     }
@@ -49,7 +52,7 @@ extension Database {
   public func upsertConnection(_ record: ConnectionRecord) throws(DatabaseError) {
     try wrapping("upsertConnection") {
       try wrapping("upsertConnection") {
-        try writer.write { db in
+        try writeConfiguration { db in
           try record.upsert(db)
         }
       }
@@ -62,7 +65,7 @@ extension Database {
   public func deleteConnection(id: UUID) throws(DatabaseError) -> Bool {
     let deleted = try wrapping("deleteConnection") {
       try wrapping("deleteConnection") {
-        try writer.write { db in
+        try writeConfiguration { db in
           try ConnectionRecord.deleteOne(db, key: id)
         }
       }
@@ -79,7 +82,7 @@ extension Database {
   public func setNeedsAuth(_ flag: Bool, forConnection id: UUID) throws(DatabaseError) {
     try wrapping("setNeedsAuth") {
       try wrapping("setNeedsAuth") {
-        try writer.write { db in
+        try writeConfiguration { db in
           try db.execute(
             sql: "UPDATE server SET needs_auth = ? WHERE id = ?",
             arguments: [flag, id])
@@ -95,7 +98,7 @@ extension Database {
     apiVersion: Int, backendVersion: String, forConnection id: UUID
   ) throws(DatabaseError) {
     try wrapping("setServerVersions") {
-      try writer.write { db in
+      try writeConfiguration { db in
         _ = try ConnectionRecord.filter(key: id).updateAll(
           db,
           ConnectionRecord.Columns.apiVersion.set(to: apiVersion),

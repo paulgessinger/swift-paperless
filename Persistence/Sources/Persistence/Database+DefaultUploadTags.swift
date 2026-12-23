@@ -20,7 +20,7 @@ extension Database {
   /// Replaces a server's default upload tags.
   public func setDefaultUploadTags(_ tags: [UInt], serverID: UUID) async throws {
     try await wrappingAsync("setDefaultUploadTags") {
-      try await writer.write { db in
+      try await writeConfigurationAsync { db in
         _ =
           try DefaultUploadTagRecord
           .filter(Column("server_id") == serverID)

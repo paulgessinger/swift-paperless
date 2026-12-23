@@ -10,7 +10,7 @@ extension Database {
     _ fields: [String]?, surface: String, serverID: UUID
   ) async throws {
     try await wrappingAsync("setFieldSelection") {
-      try await writer.write { db in
+      try await writeConfigurationAsync { db in
         if let fields {
           try FieldSelectionRecord(serverId: serverID, surface: surface, fields: fields).save(db)
         } else {
