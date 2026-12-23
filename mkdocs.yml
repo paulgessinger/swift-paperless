@@ -51,6 +51,7 @@ extra_css:
 nav:
   - index.md
   - Release notes:
+      - release_notes/v1.12.0.md
       - release_notes/v1.11.0.md
       - release_notes/v1.10.4.md
       - release_notes/v1.10.3.md
