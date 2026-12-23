@@ -313,7 +313,7 @@ struct ImportPDFBuilderTests {
     let fixtures = try ImportFixtures.directory()
     let text = try ImportFixtures.file("notes.txt", in: fixtures)
 
-    #expect(throws: ImportPDFBuilder.BuildError.self) {
+    #expect(throws: ImportImageError.self) {
       try ImportPDFBuilder.build(images: [text], to: fixtures.appendingPathComponent("o.pdf"))
     }
   }

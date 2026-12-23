@@ -780,6 +780,9 @@ struct DocumentView: View {
             case .success(let urls):
               showDocumentScanner = false
               await beginImport(urls, origin: .scanner)
+              if let directory = urls.first?.deletingLastPathComponent() {
+                try? FileManager.default.removeItem(at: directory)
+              }
             case .failure(let failure):
               errorController.push(error: failure)
             }

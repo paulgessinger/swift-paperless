@@ -171,12 +171,15 @@ public struct PendingImportMetadata: Codable, Sendable, Equatable {
   public var customFields: [CustomFieldValue]
   /// Upload under the source file's name instead of one derived from the title.
   public var useOriginalFilename: Bool
+  /// Upload smaller copies of the images in place of the images.
+  public var reducesImages: Bool
 
   public init(
     title: String = "", asn: UInt? = nil, created: Date? = nil,
     correspondent: Reference? = nil, documentType: Reference? = nil,
     storagePath: Reference? = nil, tags: [Reference] = [],
-    customFields: [CustomFieldValue] = [], useOriginalFilename: Bool = false
+    customFields: [CustomFieldValue] = [], useOriginalFilename: Bool = false,
+    reducesImages: Bool = false
   ) {
     self.title = title
     self.asn = asn
@@ -187,6 +190,7 @@ public struct PendingImportMetadata: Codable, Sendable, Equatable {
     self.tags = tags
     self.customFields = customFields
     self.useOriginalFilename = useOriginalFilename
+    self.reducesImages = reducesImages
   }
 
   // Every key is optional on read, so a later build can add fields without a
@@ -204,6 +208,7 @@ public struct PendingImportMetadata: Codable, Sendable, Equatable {
       try container.decodeIfPresent([CustomFieldValue].self, forKey: .customFields) ?? []
     useOriginalFilename =
       try container.decodeIfPresent(Bool.self, forKey: .useOriginalFilename) ?? false
+    reducesImages = try container.decodeIfPresent(Bool.self, forKey: .reducesImages) ?? false
   }
 }
 

@@ -77,6 +77,10 @@ extension PendingImport {
 
   /// Whether every file is an image.
   public var isImagesOnly: Bool {
-    !files.isEmpty && files.allSatisfy { UTType($0.type)?.conforms(to: .image) == true }
+    !files.isEmpty && files.allSatisfy(\.isImage)
   }
+
+  /// Whether this is a scan whose pages are images, which are uploaded as one
+  /// PDF however many there are.
+  public var isScan: Bool { record.origin == .scanner && isImagesOnly }
 }
