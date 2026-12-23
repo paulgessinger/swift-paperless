@@ -15,7 +15,7 @@ public enum ImportPayloadError: Error, Equatable {
 
 extension PendingImport {
   /// Whether the import's files are sent as one PDF built from them.
-  public var isCombined: Bool { files.count > 1 }
+  public var isCombined: Bool { files.count > 1 || isScan }
 
   /// The filename the upload is sent under: the source file's, or one made
   /// from the title when there is one and the original name is not asked for.
@@ -23,9 +23,13 @@ extension PendingImport {
   ///
   /// An empty title is not sent, so the server titles the document from this
   /// name unless its rules assign one.
-  public var uploadFilename: String {
+  ///
+  /// - Parameter imageExtension: the extension of the smaller copy that is sent
+  ///   in place of a single image, if one is.
+  func uploadFilename(imageExtension: String? = nil) -> String {
     let original = files.first?.originalFilename ?? "document"
-    let pathExtension = isCombined ? "pdf" : (original as NSString).pathExtension
+    let pathExtension =
+      isCombined ? "pdf" : imageExtension ?? (original as NSString).pathExtension
     let title = record.metadata.title
     let stem =
       record.metadata.useOriginalFilename || title.isEmpty
@@ -48,32 +52,46 @@ extension PendingImport {
 }
 
 extension ImportFileStore {
-  /// The file an upload of `pending` sends, if it exists: the stored file of
-  /// a single-file import, or the PDF an earlier attempt built.
-  func existingPayload(for pending: PendingImport) -> URL? {
-    let url: URL? =
-      pending.isCombined ? payloadURL(for: pending.id) : pending.files.first.map(url(for:))
-    return url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+  /// The files an earlier attempt to upload `pending` may have sent. The size of
+  /// the images can be changed between two attempts.
+  func possiblePayloads(for pending: PendingImport) -> [URL] {
+    let urls =
+      pending.isCombined
+      ? [false, true].map { payloadURL(for: pending.id, reduced: $0) }
+      : pending.files.prefix(1).flatMap { [url(for: $0), reducedURL(for: $0)].compactMap(\.self) }
+    return urls.filter { FileManager.default.fileExists(atPath: $0.path) }
   }
 
-  /// The file to upload for `pending`, building the combined PDF if it is not
-  /// there yet.
+  /// The name `pending` is uploaded under. Its smaller images have to be there,
+  /// see ``prepareReducedImages(of:)``: they decide the type.
+  func uploadFilename(for pending: PendingImport) -> String {
+    guard pending.isReduced, let file = pending.files.first, let reduced = reducedURL(for: file),
+      // Not to rename a `.jpeg`.
+      UTType(filenameExtension: reduced.pathExtension) != UTType(file.type)
+    else { return pending.uploadFilename() }
+    return pending.uploadFilename(imageExtension: reduced.pathExtension)
+  }
+
+  /// The file to upload for `pending`, building the smaller images and the
+  /// combined PDF if they are not there yet.
   func preparePayload(for pending: PendingImport) throws -> URL {
     guard let first = pending.files.first else { throw ImportPayloadError.noFiles }
     for file in pending.files
     where !FileManager.default.fileExists(atPath: url(for: file).path) {
       throw ImportPayloadError.fileMissing(file.originalFilename)
     }
-    guard pending.isCombined else { return url(for: first) }
-    if let existing = existingPayload(for: pending) { return existing }
-    guard pending.files.allSatisfy({ UTType($0.type)?.conforms(to: .image) == true }) else {
+    if pending.isReduced { try prepareReducedImages(of: pending) }
+    guard pending.isCombined else { return uploadURL(for: first, of: pending) }
+    let payload = payloadURL(for: pending.id, reduced: pending.isReduced)
+    if FileManager.default.fileExists(atPath: payload.path) { return payload }
+    guard pending.isImagesOnly else {
       throw ImportPayloadError.cannotCombine
     }
-    let payload = payloadURL(for: pending.id)
     // Built next to its place and renamed, so a file at the payload's path is
     // complete.
     let partial = payload.appendingPathExtension("partial")
-    try ImportPDFBuilder.build(images: pending.files.map(url(for:)), to: partial)
+    try ImportPDFBuilder.build(
+      images: pending.files.map { uploadURL(for: $0, of: pending) }, to: partial)
     _ = try FileManager.default.replaceItemAt(payload, withItemAt: partial)
     return payload
   }

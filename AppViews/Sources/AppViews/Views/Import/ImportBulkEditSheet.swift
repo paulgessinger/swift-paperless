@@ -287,12 +287,15 @@ public struct ImportBulkEditSheet<Header: View>: View {
           }
           .font(.caption)
         }
-        Text(ImportStatusText.extent(of: draft))
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(.rect)
-          .onTapGesture { open(draft) }
+        Text(
+          ImportStatusText.extent(
+            of: draft, size: editor.queue.store.files.uploadSize(of: draft))
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { open(draft) }
       }
 
       Menu {
@@ -429,6 +432,15 @@ public struct ImportBulkEditSheet<Header: View>: View {
           .foregroundStyle(.secondary)
           .padding(.horizontal, 4)
         }
+      }
+
+      if editor.drafts.contains(where: \.hasImages) {
+        Divider()
+        ImportImageSizeChoice(
+          drafts: editor.drafts, files: editor.queue.store.files,
+          setReduced: editor.setReducesImages
+        )
+        .padding(.horizontal, 4)
       }
     }
     .padding(12)

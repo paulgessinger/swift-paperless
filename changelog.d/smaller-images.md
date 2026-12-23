@@ -1,0 +1,1 @@
+- When adding or sharing photos and scans, you can choose to upload smaller images, and the sheet shows how much smaller they get and what is changed; PDFs and other files are not touched

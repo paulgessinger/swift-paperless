@@ -73,7 +73,8 @@ extension PendingImportMetadata {
           previous: previous?.customFields.map(\.field) ?? []
         ).map { CustomFieldValue(field: $0, value: entry.value) }
       },
-      useOriginalFilename: useOriginalFilename)
+      useOriginalFilename: useOriginalFilename,
+      reducesImages: previous?.reducesImages ?? false)
   }
 }
 
@@ -81,6 +82,7 @@ extension PendingImportMetadata {
 public struct ImportDefaults: Sendable {
   static let includeCreatedKey = "IncludeDocumentCreatedDate"
   static let useOriginalFilenameKey = "CreateDocumentUseOriginalTitle"
+  static let reducesImagesKey = "ImportReducesImages"
 
   private nonisolated(unsafe) let defaults: UserDefaults
 
@@ -103,6 +105,11 @@ public struct ImportDefaults: Sendable {
     nonmutating set { defaults.set(newValue, forKey: Self.useOriginalFilenameKey) }
   }
 
+  public var reducesImages: Bool {
+    get { defaults.bool(forKey: Self.reducesImagesKey) }
+    nonmutating set { defaults.set(newValue, forKey: Self.reducesImagesKey) }
+  }
+
   /// The metadata a new draft starts with: the remembered choices and the
   /// server's default tags. The title is left to be taken from the filename.
   public func metadata(
@@ -113,7 +120,7 @@ public struct ImportDefaults: Sendable {
       tags: tags.compactMap { id in
         names.tags[id].map { PendingImportMetadata.Reference(id: id, name: $0) }
       },
-      useOriginalFilename: useOriginalFilename)
+      useOriginalFilename: useOriginalFilename, reducesImages: reducesImages)
   }
 }
 

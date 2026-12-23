@@ -381,9 +381,7 @@ private func message(for error: any Error) -> String {
 /// Folds the scanner's payloads into one PDF.
 ///
 /// eSCL hands back one document per scanned sheet, so even a PDF request comes
-/// back as several single-page PDFs. One loop covers both that and the JPEG
-/// case — `createPDFFrom(images:)` only handles the latter, and would leave the
-/// PDF branch duplicated here anyway.
+/// back as several single-page PDFs, or as JPEGs.
 private func assemblePDF(from pages: [Data]) throws -> URL {
   let document = PDFDocument()
 

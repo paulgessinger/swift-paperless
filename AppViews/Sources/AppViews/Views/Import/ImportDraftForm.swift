@@ -66,17 +66,19 @@ public struct ImportDraftForm<Header: View>: View {
 
   private var document: ProtoDocument { editor.document }
 
-  /// The file's name, or how many photos make up the document, then pages
-  /// and size.
+  /// The file's name, or how many photos or scanned pages make up the
+  /// document, then pages and size.
   private var fileLine: String {
     let pending = editor.pending
     return ImportStatusText.joined([
       pending.files.count == 1
         ? pending.files[0].originalFilename
-        : String(localized: .imports(.photosCount(pending.files.count))),
+        : String(
+          localized: pending.isScan
+            ? .app(.pages(pending.files.count)) : .imports(.photosCount(pending.files.count))),
       pending.files.count == 1
         ? pending.pageCount.map { String(localized: .app(.pages($0))) } : nil,
-      ImportStatusText.size(pending.byteSize),
+      ImportStatusText.size(editor.imports.files.uploadSize(of: pending)),
     ])
   }
 
@@ -132,6 +134,12 @@ public struct ImportDraftForm<Header: View>: View {
           ImportFieldPills(
             editor: editor, fields: store.importFields(for: document),
             activeField: $activeField, transitionNamespace: namespace)
+
+          ImportImageSizeChoice(
+            drafts: [editor.pending], files: editor.imports.files,
+            setReduced: editor.setReducesImages
+          )
+          .padding(.top, 4)
 
           Toggle(isOn: originalFilename) {
             Text(.app(.documentUploadUseOriginalFilename))
