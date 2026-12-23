@@ -13,6 +13,8 @@ struct ImportQueueTests {
     let engine: EngineHarness
     let queue: ImportQueue
 
+    var server: UUID { engine.server }
+
     init() throws {
       let engine = try EngineHarness()
       self.engine = engine
@@ -36,7 +38,7 @@ struct ImportQueueTests {
     let harness = try Harness()
     let id = try await harness.draft()
 
-    try await harness.queue.save([id])
+    try await harness.queue.save([id], of: harness.server)
     await harness.queue.waitForUploads()
 
     #expect(try await harness.engine.record(id).state == .accepted)
@@ -49,7 +51,7 @@ struct ImportQueueTests {
     harness.engine.transport.script(
       .fail(.unexpectedStatusCode(code: .badRequest, detail: nil), sent: 0))
     let id = try await harness.draft()
-    try await harness.queue.save([id])
+    try await harness.queue.save([id], of: harness.server)
     await harness.queue.waitForUploads()
     #expect(try await harness.engine.record(id).state == .failed)
 
@@ -65,13 +67,28 @@ struct ImportQueueTests {
     let harness = try Harness()
     harness.engine.transport.script(.hang)
     let id = try await harness.draft()
-    try await harness.queue.save([id])
+    try await harness.queue.save([id], of: harness.server)
     try await waitUntil { try await harness.engine.record(id).state == .uploading }
 
-    try await harness.queue.discard([id])
+    try await harness.queue.discard([id], in: [.uploading])
     await harness.queue.waitForUploads()
 
     #expect(try await harness.engine.imports.database.pendingImport(id: id) == nil)
+  }
+
+  @Test("Discarding leaves an import the server has taken meanwhile")
+  func discardAccepted() async throws {
+    let harness = try Harness()
+    let id = try await harness.draft()
+    try await harness.queue.save([id], of: harness.server)
+    await harness.queue.waitForUploads()
+
+    try await harness.queue.discard([id], in: PendingImportRecord.State.unsent)
+
+    #expect(try await harness.engine.record(id).state == .accepted)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: harness.engine.store.files.directory(for: id).path))
   }
 
   @Test("Resuming uploads what another process queued and follows what was accepted")
@@ -85,7 +102,7 @@ struct ImportQueueTests {
         relatedDocument: "12")
     }
     let id = try await harness.draft()
-    try await harness.engine.store.enqueue([id])
+    try await harness.engine.store.enqueue([id], of: harness.server)
 
     await harness.queue.resume()
     await harness.queue.waitForUploads()

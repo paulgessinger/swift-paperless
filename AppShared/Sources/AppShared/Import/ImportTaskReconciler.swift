@@ -148,24 +148,29 @@ public actor ImportTaskReconciler {
       return await apply(
         .consume(documentID: documentID, duplicateOf: task.duplicateDocumentId), to: pending.id)
     case .FAILURE, .REVOKED:
-      let failure = ImportFailure(
-        kind: task.duplicateDocumentId == nil ? .processing : .duplicate,
-        message: task.result, serverReached: true)
-      return await apply(.reject(failure, duplicateOf: task.duplicateDocumentId), to: pending.id)
+      let failure: ImportFailure =
+        if let documentID = task.duplicateDocumentId {
+          .duplicate(of: documentID, message: task.result)
+        } else {
+          .processing(message: task.result)
+        }
+      return await apply(.reject(failure), to: pending.id)
     case .PENDING, .STARTED, .RETRY, .UNKNOWN:
       return false
     }
   }
 
+  /// - Returns: whether the import is no longer `accepted`.
   private func apply(_ transition: ImportTransition, to id: UUID) async -> Bool {
     do {
       try await store.apply(transition, to: id)
       return true
     } catch {
-      // Discarded, or resolved by another writer.
       Logger.shared.info(
         "Import \(id) did not take \(transition.name, privacy: .public): \(error)")
-      return true
+      // Discarded, or resolved by another writer. Any other error is a failed
+      // write, after which the import is still to be resolved.
+      return error is ImportTransitionError || error is PendingImportError
     }
   }
 }

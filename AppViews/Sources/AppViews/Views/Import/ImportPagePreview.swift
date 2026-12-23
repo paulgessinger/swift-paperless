@@ -51,6 +51,8 @@ public struct ImportPagePreview: View {
       pages = await ImportPreviewPage.pages(ofPDF: urls[0])
     } else if types.allSatisfy({ $0?.conforms(to: .image) == true }) {
       pages = urls.compactMap(ImportPreviewPage.init(image:))
+      // The full preview opens the file at the page's index.
+      if pages.count < urls.count { pages = [] }
     }
     if let first = pages.first {
       // Ready when the page shows.
@@ -147,7 +149,9 @@ public struct ImportPagePreview: View {
       }
       .task(id: files) {
         page = 0
-        content = await Self.load(files)
+        let loaded = await Self.load(files)
+        guard !Task.isCancelled else { return }
+        content = loaded
         if files.count == 1 { await ImportPreviewDocuments.prefetch(files[0].url) }
       }
       .importFilePreview(

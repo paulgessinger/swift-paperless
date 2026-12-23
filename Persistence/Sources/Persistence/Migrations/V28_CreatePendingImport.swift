@@ -49,6 +49,7 @@ enum V28_CreatePendingImport {
       t.column("error_kind", .text)
       t.column("error_message", .text)
       t.column("error_status", .integer)
+      // Unused.
       t.column("server_reached", .integer)
     }
     try db.create(

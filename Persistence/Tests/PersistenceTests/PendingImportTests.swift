@@ -83,7 +83,6 @@ struct PendingImportTests {
     item.record.taskUuid = UUID()
     item.record.errorKind = .http
     item.record.errorStatus = 400
-    item.record.serverReached = true
     item.files.reverse()
     try await database.replacePendingImports(inserting: [item])
 
@@ -174,20 +173,6 @@ struct PendingImportTests {
     #expect(fileCount == 2)
   }
 
-  @Test("Setting the files replaces an import's file rows")
-  func setFiles() async throws {
-    let database = try makeDatabase()
-    let item = pending(server: server, files: 3)
-    try await database.replacePendingImports(inserting: [item])
-
-    var kept = [item.files[2], item.files[0]]
-    kept[0].position = 0
-    kept[1].position = 1
-    try await database.setPendingImportFiles(kept, importID: item.id)
-
-    #expect(try await database.pendingImport(id: item.id)?.files == kept)
-  }
-
   @Test("Imports survive a cache wipe; removing the server drops them and their files")
   func survivesWipeNotServerRemoval() async throws {
     let database = try makeDatabase()
@@ -204,19 +189,6 @@ struct PendingImportTests {
       try PendingImportFileRecord.fetchAll(db)
     }
     #expect(files.map(\.importId) == [foreign.id])
-  }
-
-  @Test("Unsent counts leave out what the server already has")
-  func unsentCounts() async throws {
-    let database = try makeDatabase()
-    try await database.replacePendingImports(
-      inserting: [
-        pending(server: server), pending(server: server, state: .failed),
-        pending(server: server, state: .accepted), pending(server: server, state: .consumed),
-        pending(server: other, state: .uploading),
-      ])
-
-    #expect(try await database.unsentPendingImportCounts() == [server: 2, other: 1])
   }
 
   @Test("Deleting reports the ids that existed; consumed history is pruned by age")

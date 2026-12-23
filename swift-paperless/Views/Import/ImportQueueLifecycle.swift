@@ -47,7 +47,7 @@ struct ImportQueueLifecycle: ViewModifier {
   }
 
   private func handle(_ event: ImportUploadEngine.Event) {
-    if case .changed(let id, let state) = event, state == .failed || state == .rejected {
+    if case .changed(let id, .failed) = event {
       presentFailure(of: id)
     }
     guard case .changed(let id, .accepted) = event else { return }
@@ -72,7 +72,7 @@ struct ImportQueueLifecycle: ViewModifier {
         guard phase == .active else { return }
         Task {
           // The Share Extension's rows are not in this process's observation.
-          await stack.importActivity?.refresh()
+          try? await stack.importActivity?.refresh()
           await stack.importQueue?.resume()
         }
       }

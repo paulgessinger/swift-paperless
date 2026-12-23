@@ -81,8 +81,6 @@ public struct PendingImportRecord:
   public var errorKind: ErrorKind?
   public var errorMessage: String?
   public var errorStatus: Int?
-  /// Whether the failed attempt reached the server; `nil` without an error.
-  public var serverReached: Bool?
 
   public init(
     id: UUID = UUID(), serverId: UUID, state: State = .draft, origin: Origin,
@@ -127,7 +125,6 @@ public struct PendingImportRecord:
     case errorKind = "error_kind"
     case errorMessage = "error_message"
     case errorStatus = "error_status"
-    case serverReached = "server_reached"
   }
 
   public static func databaseDateEncodingStrategy(for _: String) -> DatabaseDateEncodingStrategy {

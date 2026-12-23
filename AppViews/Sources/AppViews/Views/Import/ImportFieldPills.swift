@@ -9,6 +9,22 @@ import Networking
 import Persistence
 import SwiftUI
 
+extension DocumentStore {
+  /// The fields ``ImportFieldPills`` shows. Those of an empty document depend on
+  /// the server only: what holds the pills animates on them when it changes.
+  func importFields(
+    for document: ProtoDocument = ProtoDocument(), documents: Int = 1
+  ) -> [DetailField] {
+    DetailLayout.creation(
+      DetailLayout.visible(
+        selection: fieldSelection(for: .detail), customFields: customFields,
+        canViewCustomFields: permissions.test(.view, for: .customField)),
+      documents: documents,
+      supportsCustomFields: repository.supports(feature: .customFieldsOnCreate),
+      hasTags: !document.tags.isEmpty)
+  }
+}
+
 /// The fields the user chose for the document detail screen, as far as they
 /// can be set on a document that does not exist yet. A field sets
 /// `activeField`;
@@ -17,10 +33,12 @@ import SwiftUI
 struct ImportFieldPills<Editor: DocumentFieldEditor>: View
 where Editor.Subject == ProtoDocument {
   let editor: Editor
+  /// From ``AppShared/DocumentStore/importFields(for:documents:)``. The caller
+  /// reads them, so that they change in the same update as the animation it
+  /// puts around the pills.
+  let fields: [DetailField]
   @Binding var activeField: ImportFieldEdit?
   let transitionNamespace: Namespace.ID
-  /// How many documents get the fields.
-  var documents = 1
   /// Indents the tags, which have no background of their own, where the
   /// rounded corner of a list section would cut into them.
   var tagsInset: CGFloat = 0
@@ -29,16 +47,6 @@ where Editor.Subject == ProtoDocument {
   var varying: Set<PendingImportMetadata.SharedField> = []
 
   @Environment(DocumentStore.self) private var store
-
-  private var fields: [DetailField] {
-    DetailLayout.creation(
-      DetailLayout.visible(
-        selection: store.fieldSelection(for: .detail), customFields: store.customFields,
-        canViewCustomFields: store.permissions.test(.view, for: .customField)),
-      documents: documents,
-      supportsCustomFields: store.repository.supports(feature: .customFieldsOnCreate),
-      hasTags: !editor.document.tags.isEmpty)
-  }
 
   private var variesLabel: AspectLabel { .text(String(localized: .imports(.fieldVaries))) }
 

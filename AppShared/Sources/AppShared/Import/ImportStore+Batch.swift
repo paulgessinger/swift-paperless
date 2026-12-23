@@ -36,21 +36,61 @@ public enum ImportGrouping {
   }
 }
 
+/// What drafts were before they were combined, for taking them apart again.
+public struct ImportCombination: Sendable {
+  /// Each file's draft, in the order of the combined draft's files.
+  private(set) var parts: [PendingImportMetadata]
+  /// The combined draft's metadata at the start.
+  private(set) var combined: PendingImportMetadata
+
+  /// `nil` if a draft had several files, which no longer has a part each.
+  public init?(of drafts: [PendingImport], as combined: PendingImport) {
+    guard drafts.allSatisfy({ $0.files.count == 1 }) else { return nil }
+    parts = drafts.map(\.record.metadata)
+    self.combined = combined.record.metadata
+  }
+
+  /// Follows the combined draft to another server, see
+  /// ``ImportStore/move(_:to:tags:)``.
+  public mutating func move(tags: [PendingImportMetadata.Reference]) {
+    parts = parts.map { $0.moved(tags: tags) }
+    combined = combined.moved(tags: tags)
+  }
+
+  /// The metadata of the file at `index`: its draft's own, with what was
+  /// changed while combined, whose metadata is now `metadata`.
+  func part(_ index: Int, after metadata: PendingImportMetadata) -> PendingImportMetadata {
+    var part = parts[index]
+    let asn = part.asn
+    part.apply(changesFrom: combined, to: metadata)
+    // An archive serial number belongs to one document.
+    if index > 0 { part.asn = asn }
+    return part
+  }
+}
+
+extension PendingImportMetadata {
+  /// What stays on another server: the title, the date and the filename choice.
+  /// Everything else refers to the old one and is replaced by `tags`.
+  fileprivate func moved(tags: [Reference]) -> PendingImportMetadata {
+    PendingImportMetadata(
+      title: title, created: created, tags: tags, useOriginalFilename: useOriginalFilename)
+  }
+}
+
 /// Operations over several drafts at once.
 extension ImportStore {
   /// Makes the changes from `old` to `new` on each draft, see
   /// ``Persistence/PendingImportMetadata/apply(changesFrom:to:)``, and sets
   /// the title from `titles` where it names the draft. All or none; throws
-  /// ``ImportTransitionError/notADraft(_:)`` if one is not a draft.
+  /// ``ImportTransitionError`` if one is not a draft, or not of `serverID`.
   public func applyShared(
     changesFrom old: PendingImportMetadata, to new: PendingImportMetadata,
-    titles: [UUID: String] = [:], drafts ids: [UUID]
+    titles: [UUID: String] = [:], drafts ids: [UUID], of serverID: UUID
   ) async throws {
     let date = now()
     try await database.updatePendingImports(ids: ids) { record in
-      guard record.state == .draft else {
-        throw ImportTransitionError.notADraft(record.state)
-      }
+      try Self.checkDraft(record, of: serverID)
       record.metadata.apply(changesFrom: old, to: new)
       if let title = titles[record.id] { record.metadata.title = title }
       record.updatedAt = date
@@ -61,19 +101,18 @@ extension ImportStore {
   /// choice; everything else refers to the old server and is replaced by
   /// `tags`. All or none; throws ``ImportTransitionError/notADraft(_:)`` if
   /// one is not a draft.
+  /// - Returns: the moved drafts, in the order of `ids`.
+  @discardableResult
   public func move(
     _ ids: [UUID], to serverID: UUID, tags: [PendingImportMetadata.Reference]
-  ) async throws {
+  ) async throws -> [PendingImportRecord] {
     let date = now()
-    try await database.updatePendingImports(ids: ids) { record in
+    return try await database.updatePendingImports(ids: ids) { record in
       guard record.state == .draft else {
         throw ImportTransitionError.notADraft(record.state)
       }
-      let old = record.metadata
       record.serverId = serverID
-      record.metadata = PendingImportMetadata(
-        title: old.title, created: old.created, tags: tags,
-        useOriginalFilename: old.useOriginalFilename)
+      record.metadata = record.metadata.moved(tags: tags)
       record.updatedAt = date
     }
   }
@@ -114,23 +153,30 @@ extension ImportStore {
   }
 
   /// Replaces a draft of several files by one draft per file, each titled
-  /// after its file and otherwise with the same metadata.
-  public func split(_ id: UUID) async throws -> [PendingImport] {
+  /// after its file and otherwise with the same metadata, or with what the
+  /// drafts had before they were combined if `combination` tells.
+  public func split(
+    _ id: UUID, restoring combination: ImportCombination? = nil
+  ) async throws -> [PendingImport] {
     let draft = try await imports([id])[0]
     guard draft.files.count > 1 else { throw ImportBatchError.nothingToDo }
     // Without a batch of its own the parts become one.
     let batchID = draft.record.batchId ?? UUID()
     var parts: [PendingImport] = []
     do {
-      for file in draft.files {
+      for (index, file) in draft.files.enumerated() {
         var record = PendingImportRecord(
           serverId: draft.record.serverId, origin: draft.record.origin,
           sourceApp: draft.record.sourceApp, batchId: batchID,
           batchPosition: draft.record.batchPosition, metadata: draft.record.metadata,
           createdAt: draft.record.createdAt)
-        record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
-        // An archive serial number belongs to one document.
-        if !parts.isEmpty { record.metadata.asn = nil }
+        if let combination, combination.parts.count == draft.files.count {
+          record.metadata = combination.part(index, after: draft.record.metadata)
+        } else {
+          record.metadata.title = (file.originalFilename as NSString).deletingPathExtension
+          // An archive serial number belongs to one document.
+          if index > 0 { record.metadata.asn = nil }
+        }
         parts.append(
           PendingImport(record: record, files: try files.adopt([file], importID: record.id)))
       }
@@ -142,19 +188,6 @@ extension ImportStore {
     }
     try await replace([draft], with: parts)
     return parts
-  }
-
-  /// Deletes those of `ids` that are still drafts, with their files, and
-  /// leaves the others: what "discard" means for a set in which some were
-  /// saved in the meantime. The rest of a set is kept by doing nothing.
-  /// - Returns: the discarded ids.
-  @discardableResult
-  public func discardDrafts(_ ids: [UUID]) async throws -> [UUID] {
-    let discarded = try await database.deletePendingImports(ids: ids, inStates: [.draft])
-    for id in discarded {
-      files.remove(importID: id)
-    }
-    return discarded
   }
 
   /// The imports with the given ids, in that order.

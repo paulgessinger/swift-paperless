@@ -34,6 +34,16 @@ public protocol ImportTransport: Sendable {
   func task(uuid: UUID) async throws -> PaperlessTask?
 }
 
+extension ImportTransport {
+  /// The document made from `file`, whichever checksum the server uses.
+  func documentID(of file: URL) async throws -> UInt? {
+    for checksum in try ImportChecksum.candidates(of: file) {
+      if let documentID = try await documentID(checksum: checksum) { return documentID }
+    }
+    return nil
+  }
+}
+
 public enum ImportTransportError: Error, Equatable {
   /// No server with this id is configured.
   case unknownServer(UUID)

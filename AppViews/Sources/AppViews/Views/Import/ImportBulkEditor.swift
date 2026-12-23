@@ -8,6 +8,7 @@ import DataModel
 import Foundation
 import Observation
 import Persistence
+import SwiftUI
 
 /// Edits several drafts at once: every field but the title is shared, and
 /// each draft has its own title. A change to a shared field is written to all
@@ -24,11 +25,17 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   public let isNew: Bool
 
   public private(set) var drafts: [PendingImport]
+  /// The server the drafts are edited for.
+  @ObservationIgnored private var serverID: UUID
   /// What the drafts have in common. Its title is not used.
   public var document: ProtoDocument
   /// `document` as it is stored on the drafts: what edits are compared with.
   @ObservationIgnored private var stored: ProtoDocument
-  public var titles: [UUID: String]
+  /// The titles edited here and not stored yet. A title that was not edited is
+  /// not written, since the draft's own form may have changed it.
+  private var editedTitles: [UUID: String] = [:]
+  /// What the photos were before they were combined here.
+  @ObservationIgnored private var combination: ImportCombination?
   public let suggestions = Suggestions()
 
   public var allowsRemovingCreated: Bool { true }
@@ -42,9 +49,17 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     self.store = store
     self.isNew = isNew
     self.drafts = drafts
+    serverID = drafts[0].record.serverId
     stored = Self.commonDocument(of: drafts)
     document = stored
-    titles = Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0.record.metadata.title) })
+  }
+
+  public func title(of draft: PendingImport) -> String {
+    editedTitles[draft.id] ?? draft.record.metadata.title
+  }
+
+  public func setTitle(_ title: String, of draft: PendingImport) {
+    editedTitles[draft.id] = title
   }
 
   private static func commonDocument(of drafts: [PendingImport]) -> ProtoDocument {
@@ -116,16 +131,18 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
         previous: previous)
     }
     try await imports.applyShared(
-      changesFrom: metadata(stored), to: metadata(document), titles: titles, drafts: ids)
+      changesFrom: metadata(stored), to: metadata(document), titles: editedTitles,
+      drafts: ids, of: serverID)
     try await reload()
   }
 
-  /// Reads the drafts again and drops those that are no longer drafts.
+  /// Reads the drafts again and drops those that are no longer drafts of the
+  /// server.
   public func reload() async throws {
     var current: [PendingImport] = []
     for id in ids {
       if let pending = try await imports.database.pendingImport(id: id),
-        pending.record.state == .draft
+        pending.record.state == .draft, pending.record.serverId == serverID
       {
         current.append(pending)
       }
@@ -133,11 +150,26 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     adopt(current)
   }
 
+  /// Shows the drafts as they are after they were moved to another server.
+  /// - Parameters:
+  ///   - records: one for each of ``ids``, in that order.
+  ///   - tags: what the move replaced their tags by.
+  func adopt(moved records: [PendingImportRecord], tags: [PendingImportMetadata.Reference]) {
+    guard let first = records.first else { return }
+    serverID = first.serverId
+    combination?.move(tags: tags)
+    withAnimation {
+      adopt(zip(drafts, records).map { PendingImport(record: $1, files: $0.files) })
+    }
+  }
+
   private func adopt(_ drafts: [PendingImport]) {
     self.drafts = drafts
     stored = Self.commonDocument(of: drafts)
     document = stored
-    titles = Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0.record.metadata.title) })
+    editedTitles = editedTitles.filter { id, title in
+      drafts.contains { $0.id == id && $0.record.metadata.title != title }
+    }
   }
 
   /// Makes one document of all the photos, or one of each.
@@ -145,8 +177,15 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     guard combined != isCombined, let first = drafts.first else { return }
     let firstRow = rowID(of: first.id)
     try await persist()
-    let replacements =
-      combined ? [try await imports.combine(ids)] : try await imports.split(first.id)
+    let replacements: [PendingImport]
+    if combined {
+      let pdf = try await imports.combine(ids)
+      combination = ImportCombination(of: drafts, as: pdf)
+      replacements = [pdf]
+    } else {
+      replacements = try await imports.split(first.id, restoring: combination)
+      combination = nil
+    }
     rowIDs = [replacements[0].id: firstRow]
     adopt(replacements)
   }
@@ -154,18 +193,18 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   /// Saves every draft for upload.
   public func saveAll() async throws {
     try await persist()
-    try await queue.save(ids)
+    try await queue.save(ids, of: serverID)
   }
 
   /// Deletes one draft and keeps editing the others, with what was edited so
   /// far.
   public func discard(_ id: UUID) async throws {
     try await persist()
-    try await imports.discardDrafts([id])
+    try await imports.discard([id], in: [.draft])
     try await reload()
   }
 
   public func discardAll() async throws {
-    try await imports.discardDrafts(ids)
+    try await imports.discard(ids, in: [.draft])
   }
 }

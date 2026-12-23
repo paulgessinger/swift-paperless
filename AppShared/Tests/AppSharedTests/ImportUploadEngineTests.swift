@@ -23,35 +23,38 @@ struct EngineHarness {
   var server: UUID { imports.server }
 
   /// - Parameter background: whether uploads go through ``transfers``.
-  init(background: Bool = false) throws {
+  init(background: Bool = false, taskCheckInterval: TimeInterval = 600) throws {
     let clock = clock
     transfers = background ? StubImportTransfers() : nil
     transport.state.withLock { $0.makesRequests = background }
     imports = try ImportHarness(now: { clock.now })
     engine = Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
-      otherTransport: otherTransport, transfers: transfers)
+      otherTransport: otherTransport, transfers: transfers,
+      taskCheckInterval: taskCheckInterval)
   }
 
   /// Another engine over the same rows, as a second process would run one.
-  func secondEngine(recoversInterrupted: Bool = true) -> ImportUploadEngine {
+  func secondEngine(ownsQueue: Bool = true) -> ImportUploadEngine {
     Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
       otherTransport: otherTransport, transfers: transfers,
-      recoversInterrupted: recoversInterrupted)
+      ownsQueue: ownsQueue)
   }
 
   private static func makeEngine(
     imports: ImportHarness, clock: TestClock, online: OSAllocatedUnfairLock<Bool>,
     transport: StubImportTransport, otherTransport: StubImportTransport,
-    transfers: StubImportTransfers?, recoversInterrupted: Bool = true
+    transfers: StubImportTransfers?, ownsQueue: Bool = true,
+    taskCheckInterval: TimeInterval = 600
   ) -> ImportUploadEngine {
     let server = imports.server
     return ImportUploadEngine(
       store: imports.store,
       transport: { $0 == server ? transport : otherTransport },
-      transfers: transfers, recoversInterrupted: recoversInterrupted,
+      transfers: transfers, ownsQueue: ownsQueue,
       isOnline: { online.withLock { $0 } },
+      taskCheckInterval: taskCheckInterval,
       now: { clock.now })
   }
 
@@ -62,7 +65,7 @@ struct EngineHarness {
       let draft = try await imports.store.createDrafts(
         documents: [[try imports.source(name, bytes: 100)]], serverID: serverID ?? server,
         origin: .app)[0]
-      try await store.enqueue([draft.id])
+      try await store.enqueue([draft.id], of: serverID ?? server)
       clock.advance(1)
       ids.append(draft.id)
     }
@@ -170,7 +173,6 @@ struct ImportUploadEngineTests {
     let first = try await harness.record(ids[0])
     #expect(first.state == .queued)
     #expect(first.errorKind == .connectivity)
-    #expect(first.serverReached == false)
     #expect(first.attemptCount == 1)
     // The second waits behind it instead of overtaking.
     #expect(harness.transport.uploads.map(\.filename) == ["a.pdf"])
@@ -222,7 +224,6 @@ struct ImportUploadEngineTests {
     #expect(failed.errorKind == .http)
     #expect(failed.errorStatus == 400)
     #expect(failed.errorMessage == "File type not supported")
-    #expect(failed.serverReached == true)
     #expect(harness.transport.uploads.map(\.filename) == ["a.docx", "b.pdf"])
     #expect(try await harness.record(ids[1]).state == .accepted)
 
@@ -246,7 +247,6 @@ struct ImportUploadEngineTests {
     let record = try await harness.record(id)
     #expect(record.state == .failed)
     #expect(record.errorKind == .preparation)
-    #expect(record.serverReached == false)
     #expect(harness.transport.uploads.isEmpty)
   }
 
@@ -262,7 +262,6 @@ struct ImportUploadEngineTests {
     let record = try await harness.record(id)
     #expect(record.state == .failed)
     #expect(record.errorKind == .unknownOutcome)
-    #expect(record.serverReached == true)
     #expect(harness.transport.uploads.count == 1)
   }
 
@@ -284,33 +283,140 @@ struct ImportUploadEngineTests {
     #expect(harness.transport.uploads.count == 1)
   }
 
-  @Test("Retrying an unknown outcome adopts the task of the upload that did arrive")
-  func retryFindsTask() async throws {
-    let harness = try EngineHarness()
-    harness.transport.script(.fail(StubImportTransport.lost, sent: 100))
-    let id = try await harness.queue("a.pdf")[0]
-    await harness.run()
-    let task = UUID()
-    let started = try #require(try await harness.record(id).uploadStartedAt)
+  /// The server is running a task that may be the interrupted upload of
+  /// `pending`.
+  private func runTask(for pending: PendingImport, _ harness: EngineHarness) {
     harness.transport.state.withLock {
       $0.tasks = [
         // Same name, but from long before this upload.
         PaperlessTask(
           id: 1, taskId: UUID(), taskFileName: "a.pdf",
-          dateCreated: started.addingTimeInterval(-86_400), type: "file", status: .SUCCESS,
-          acknowledged: false),
+          dateCreated: pending.record.uploadStartedAt?.addingTimeInterval(-86_400), type: "file",
+          status: .STARTED, acknowledged: false),
         PaperlessTask(
-          id: 2, taskId: task, taskFileName: "a.pdf", dateCreated: started.addingTimeInterval(2),
-          type: "file", status: .STARTED, acknowledged: false),
+          id: 2, taskId: UUID(), taskFileName: "a.pdf",
+          dateCreated: pending.record.uploadStartedAt, type: "file", status: .STARTED,
+          acknowledged: false),
+      ]
+    }
+  }
+
+  @Test(
+    "While a task may be a lost upload's, the import waits and others go out; then its checksum tells",
+    arguments: [true, false])
+  func waitsForTask(arrived: Bool) async throws {
+    let harness = try EngineHarness()
+    let pending = try await harness.interrupted(age: 60)
+    let next = try await harness.queue("b.pdf")[0]
+    runTask(for: pending, harness)
+
+    await harness.run()
+
+    #expect(try await harness.record(pending.id).state == .queued)
+    #expect(try await harness.record(pending.id).errorKind == .unknownOutcome)
+    #expect(try await harness.record(next).state == .accepted)
+    #expect(harness.transport.uploads.map(\.filename) == ["b.pdf"])
+
+    harness.transport.state.withLock {
+      $0.tasks = []
+      if arrived { $0.documents[try! harness.checksum(of: pending)] = 9 }
+    }
+    await harness.run()
+
+    #expect(try await harness.record(pending.id).state == (arrived ? .consumed : .accepted))
+    #expect(harness.transport.uploads.count == (arrived ? 1 : 2))
+  }
+
+  @Test("The engine asks again by itself whether the task has ended")
+  func asksAgain() async throws {
+    let harness = try EngineHarness(taskCheckInterval: 0.02)
+    let pending = try await harness.interrupted(age: 60)
+    runTask(for: pending, harness)
+    await harness.run()
+    #expect(try await harness.record(pending.id).state == .queued)
+
+    harness.transport.state.withLock { $0.tasks = [] }
+
+    try await waitUntil(
+      { try await harness.record(pending.id).state == .accepted }, "the import was not sent")
+  }
+
+  @Test("An import whose task does not end is left to the user")
+  func taskNeverEnds() async throws {
+    let harness = try EngineHarness()
+    let pending = try await harness.interrupted(age: ImportUploadEngine.taskPatience)
+    runTask(for: pending, harness)
+
+    await harness.run()
+
+    #expect(try await harness.record(pending.id).state == .failed)
+    #expect(try await harness.record(pending.id).errorKind == .unknownOutcome)
+    #expect(harness.transport.uploads.isEmpty)
+  }
+
+  @Test("A heartbeat from before the clock was set back does not hold up the queue")
+  func clockSetBack() async throws {
+    let harness = try EngineHarness()
+    let pending = try await harness.interrupted(age: -3600)
+    let next = try await harness.queue("b.pdf")[0]
+
+    let other = harness.secondEngine(ownsQueue: false)
+    await other.kick(for: [next])
+    await other.waitUntilIdle()
+    #expect(try await harness.record(next).state == .accepted)
+
+    await harness.run()
+    #expect(try await harness.record(pending.id).state == .accepted)
+  }
+
+  @Test("A task that ended, or that another import has, is not taken for a lost upload's")
+  func ignoresOtherTasks() async throws {
+    let harness = try EngineHarness()
+    let taken = UUID()
+    harness.transport.script(.accept(taken), .fail(StubImportTransport.lost, sent: 100))
+    let ids = try await harness.queue("a.pdf", "a.pdf")
+    await harness.run()
+    let started = try #require(try await harness.record(ids[1]).uploadStartedAt)
+    harness.transport.state.withLock {
+      $0.tasks = [
+        PaperlessTask(
+          id: 1, taskId: taken, taskFileName: "a.pdf", dateCreated: started, type: "file",
+          status: .STARTED, acknowledged: false),
+        PaperlessTask(
+          id: 2, taskId: UUID(), taskFileName: "a.pdf", dateCreated: started, type: "file",
+          status: .SUCCESS, acknowledged: false, relatedDocument: "9"),
       ]
     }
 
+    try await harness.store.retry(ids[1])
+    await harness.run()
+
+    #expect(try await harness.record(ids[1]).state == .accepted)
+    #expect(try await harness.record(ids[1]).taskUuid != taken)
+    #expect(harness.transport.uploads.count == 3)
+  }
+
+  @Test("An unknown outcome survives a retry that fails before the server was asked")
+  func unknownOutcomeSurvives() async throws {
+    let harness = try EngineHarness()
+    harness.transport.script(.fail(StubImportTransport.lost, sent: 100))
+    let id = try await harness.queue("a.pdf")[0]
+    await harness.run()
+    let pending = try #require(try await harness.imports.database.pendingImport(id: id))
+    let file = harness.store.files.url(for: pending.files[0])
+    let hidden = file.appendingPathExtension("hidden")
+    try FileManager.default.moveItem(at: file, to: hidden)
+    try await harness.store.retry(id)
+    await harness.run()
+    #expect(try await harness.record(id).state == .failed)
+    #expect(try await harness.record(id).errorKind == .unknownOutcome)
+
+    try FileManager.default.moveItem(at: hidden, to: file)
+    harness.transport.state.withLock { $0.documents[try! harness.checksum(of: pending)] = 77 }
     try await harness.store.retry(id)
     await harness.run()
 
-    let record = try await harness.record(id)
-    #expect(record.state == .accepted)
-    #expect(record.taskUuid == task)
+    #expect(try await harness.record(id).documentId == 77)
     #expect(harness.transport.uploads.count == 1)
   }
 
@@ -349,26 +455,6 @@ struct ImportUploadEngineTests {
     #expect(harness.transport.uploads.isEmpty)
   }
 
-  @Test("After a relaunch, an interrupted upload still being processed is accepted")
-  func recoveryFindsTask() async throws {
-    let harness = try EngineHarness()
-    let pending = try await harness.interrupted()
-    let task = UUID()
-    harness.transport.state.withLock {
-      $0.tasks = [
-        PaperlessTask(
-          id: 2, taskId: task, taskFileName: "a.pdf",
-          dateCreated: pending.record.uploadStartedAt, type: "file", status: .PENDING,
-          acknowledged: false)
-      ]
-    }
-
-    await harness.run()
-
-    #expect(try await harness.record(pending.id).taskUuid == task)
-    #expect(try await harness.record(pending.id).state == .accepted)
-  }
-
   @Test("After a relaunch, an interrupted upload the server does not have is sent again")
   func recoveryResends() async throws {
     let harness = try EngineHarness()
@@ -385,7 +471,7 @@ struct ImportUploadEngineTests {
   func extensionDoesNotRecover() async throws {
     let harness = try EngineHarness()
     let pending = try await harness.interrupted()
-    let engine = harness.secondEngine(recoversInterrupted: false)
+    let engine = harness.secondEngine(ownsQueue: false)
 
     await engine.kick()
     await engine.waitUntilIdle()
@@ -405,14 +491,16 @@ struct ImportUploadEngineTests {
     #expect(harness.transport.state.withLock { $0.lookups } == 0)
   }
 
-  @Test("An interrupted upload waits as it is while the server cannot be asked")
+  @Test("An interrupted upload is not sent again while the server cannot be asked")
   func recoveryWaitsForServer() async throws {
     let harness = try EngineHarness()
     let pending = try await harness.interrupted()
     harness.transport.state.withLock { $0.lookupError = StubImportTransport.offline }
 
     await harness.run()
-    #expect(try await harness.record(pending.id).state == .uploading)
+    #expect(try await harness.record(pending.id).state == .queued)
+    #expect(try await harness.record(pending.id).errorKind == .unknownOutcome)
+    #expect(harness.transport.uploads.isEmpty)
 
     harness.transport.state.withLock { $0.lookupError = nil }
     await harness.run()
@@ -430,8 +518,10 @@ struct ImportUploadEngineTests {
           ImportSource(url: try ImportFixtures.image("p2.png", type: .png, in: fixtures)),
         ]
       ], serverID: harness.server, origin: .app)[0]
-    try await harness.store.updateMetadata(id: draft.id) { $0.title = "Lease 2026" }
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.updateMetadata(id: draft.id, of: harness.server) {
+      $0.title = "Lease 2026"
+    }
+    try await harness.store.enqueue([draft.id], of: harness.server)
 
     await harness.run()
 
@@ -447,7 +537,7 @@ struct ImportUploadEngineTests {
     let draft = try await harness.store.createDrafts(
       documents: [[try harness.imports.source("a.pdf"), try harness.imports.source("b.txt")]],
       serverID: harness.server, origin: .app)[0]
-    try await harness.store.enqueue([draft.id])
+    try await harness.store.enqueue([draft.id], of: harness.server)
 
     await harness.run()
 
@@ -468,8 +558,49 @@ struct ImportUploadEngineTests {
 
     #expect(
       harness.transport.uploads.map(\.filename).sorted() == ["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
+    #expect(harness.transport.state.withLock { $0.maxRunning } == 1)
     for id in ids {
       #expect(try await harness.record(id).state == .accepted)
+    }
+  }
+
+  @Test("Nothing goes out while another process sends an import of the same server")
+  func waitsForOtherProcess() async throws {
+    let harness = try EngineHarness()
+    let sending = try await harness.interrupted("a.pdf", age: 10)
+    let id = try await harness.queue("b.pdf")[0]
+    let foreign = try await harness.queue("x.pdf", on: harness.imports.other)[0]
+
+    await harness.run()
+    #expect(harness.transport.uploads.isEmpty)
+    #expect(try await harness.record(id).state == .queued)
+    #expect(try await harness.record(id).attemptCount == 0)
+    #expect(try await harness.record(foreign).state == .accepted)
+
+    try await harness.store.apply(.accept(taskUUID: nil), to: sending.id)
+    await harness.run()
+    #expect(try await harness.record(id).state == .accepted)
+  }
+
+  @Test("Without the queue, an engine uploads only the imports it was given")
+  func uploadsOnlyGiven() async throws {
+    let harness = try EngineHarness()
+    let others =
+      try await harness.queue("a.pdf")
+      + harness.queue(
+        "x.pdf", on: harness.imports.other)
+    let mine = try await harness.queue("b.pdf")
+    let engine = harness.secondEngine(ownsQueue: false)
+
+    await engine.kick()
+    await engine.kick(for: mine)
+    await engine.waitUntilIdle()
+
+    #expect(harness.transport.uploads.map(\.filename) == ["b.pdf"])
+    #expect(harness.otherTransport.uploads.isEmpty)
+    #expect(try await harness.record(mine[0]).state == .accepted)
+    for id in others {
+      #expect(try await harness.record(id).state == .queued)
     }
   }
 
@@ -496,7 +627,7 @@ struct ImportUploadEngineTests {
 
     await harness.engine.kick()
     try await waitUntil({ harness.engine.progress[ids[0]] != nil }, "the upload never started")
-    try await harness.store.discard([ids[0]])
+    try await harness.store.discard([ids[0]], in: [.uploading])
     await harness.engine.cancelUpload(ids[0])
     await harness.engine.waitUntilIdle()
 
@@ -535,10 +666,10 @@ struct ImportUploadOutcomeTests {
   func connectivity() {
     #expect(
       classify(StubImportTransport.offline)
-        == .postpone(ImportFailure(kind: .connectivity, message: "offline", serverReached: false)))
+        == .postpone(.connectivity(message: "offline")))
     #expect(
       classify(StubImportTransport.lost, sent: 10)
-        == .fail(ImportFailure(kind: .unknownOutcome, message: "lost", serverReached: true)))
+        == .fail(.unknownOutcome(message: "lost")))
   }
 
   @Test("A 401 is postponed; other statuses fail with their code")
@@ -546,36 +677,36 @@ struct ImportUploadOutcomeTests {
     #expect(
       classify(RequestError.unauthorized(detail: "no"))
         == .postpone(
-          ImportFailure(kind: .unauthorized, message: "no", status: 401, serverReached: true)))
+          .unauthorized(message: "no")))
     #expect(
       classify(RequestError.forbidden(detail: "no"))
-        == .fail(ImportFailure(kind: .http, message: "no", status: 403, serverReached: true)))
+        == .fail(.http(.forbidden, message: "no")))
     #expect(
       classify(RequestError.unexpectedStatusCode(code: .internalServerError, detail: nil))
-        == .fail(ImportFailure(kind: .http, status: 500, serverReached: true)))
+        == .fail(.http(.internalServerError)))
     #expect(
       classify(DocumentCreateError.tooLarge)
-        == .fail(ImportFailure(kind: .http, status: 413, serverReached: true)))
+        == .fail(.http(.contentTooLarge)))
   }
 
   @Test("A failure a retry cannot fix waits for the user even though nothing was sent")
   func waitsForUser() {
     #expect(
       classify(RequestError.certificate(detail: "untrusted"))
-        == .fail(ImportFailure(kind: .connectivity, message: "untrusted", serverReached: false)))
+        == .fail(.connectivity(message: "untrusted")))
     #expect(
       classify(RequestError.localNetworkDenied)
-        == .fail(ImportFailure(kind: .connectivity, serverReached: false)))
+        == .fail(.connectivity()))
   }
 
   @Test("A cancelled upload is postponed if nothing was sent, unknown otherwise")
   func cancellation() {
     #expect(
       classify(CancellationError())
-        == .postpone(ImportFailure(kind: .connectivity, serverReached: false)))
+        == .postpone(.connectivity()))
     #expect(
       classify(CancellationError(), sent: 1)
-        == .fail(ImportFailure(kind: .unknownOutcome, serverReached: true)))
+        == .fail(.unknownOutcome()))
   }
 
   @Test("The upload filename follows the title unless the original name is asked for")

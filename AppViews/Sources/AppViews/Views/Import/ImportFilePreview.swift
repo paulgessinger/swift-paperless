@@ -54,7 +54,6 @@ private struct ImportFilePreview: View {
     case loading
     case pdf(PDFDocument)
     case files
-    case tooLarge
   }
 
   @State private var content: Content
@@ -101,9 +100,6 @@ private struct ImportFilePreview: View {
           )
           .ignoresSafeArea(.container, edges: .bottom)
           .toolbar { dismissButton }
-        case .tooLarge:
-          ImportTooLargeNotice()
-            .toolbar { dismissButton }
         }
       }
       .navigationBarTitleDisplayMode(.inline)
@@ -112,9 +108,7 @@ private struct ImportFilePreview: View {
     }
     .task {
       guard case .loading = content else { return }
-      if !ImportMemory.allows(.preview, on: files.map(\.url)) {
-        content = .tooLarge
-      } else if let url = Self.pdfURL(of: files),
+      if let url = Self.pdfURL(of: files),
         let document = await ImportPreviewDocuments.load(url)
       {
         content = .pdf(document)

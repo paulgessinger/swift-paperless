@@ -33,25 +33,27 @@ public final class ImportQueue: Sendable {
     await engine.waitUntilIdle(limit: .seconds(10))
   }
 
-  /// Saves drafts for upload and starts uploading.
-  public func save(_ ids: [UUID]) async throws {
-    try await store.enqueue(ids)
-    await engine.kick()
+  /// Saves drafts of `serverID` for upload and starts uploading.
+  public func save(_ ids: [UUID], of serverID: UUID) async throws {
+    try await store.enqueue(ids, of: serverID)
+    await engine.kick(for: ids)
   }
 
   /// Queues a failed or rejected import again and starts uploading.
   public func retry(_ id: UUID) async throws {
     try await store.retry(id)
-    await engine.kick()
+    await engine.kick(for: [id])
   }
 
-  /// Deletes imports in any state with their files, stopping an upload in
-  /// flight first.
-  public func discard(_ ids: [UUID]) async throws {
-    for id in ids {
+  /// Deletes those of `ids` that are in one of `states`, with their files, and
+  /// stops their uploads.
+  ///
+  /// The rows go first, so an upload that is just starting finds its import
+  /// gone, or is there to be stopped.
+  public func discard(_ ids: [UUID], in states: Set<PendingImportRecord.State>) async throws {
+    for id in try await store.discard(ids, in: states) {
       await engine.cancelUpload(id)
     }
-    try await store.discard(ids)
   }
 
   /// Waits for the uploads running now to end, as the Share Extension does

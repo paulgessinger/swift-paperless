@@ -151,7 +151,7 @@ public final class AppStack {
     let importEngine = importStore.map {
       ImportUploadEngine(
         store: $0, transport: importTransport, transfers: importUploadSession,
-        recoversInterrupted: ownsBackgroundSessions, performWork: importWork)
+        ownsQueue: ownsBackgroundSessions, performWork: importWork)
     }
     self.importEngine = importEngine
     let importReconciler = importStore.map {
@@ -181,6 +181,12 @@ public final class AppStack {
     // The rows went with the server; its files are only found by the walk,
     // and its downloads are called off.
     sessionRegistry.onServersRemoved = { removed in
+      // Its pending imports cascaded away with the row; their uploads and
+      // files did not.
+      Task {
+        await importEngine?.kick()
+        await Self.removeOrphanedImportFiles(importStore)
+      }
       Task { @MainActor in
         for serverID in removed {
           await fileDownloader?.cancel(serverID: serverID)
@@ -188,10 +194,6 @@ public final class AppStack {
         _ = await suspension.performBackgroundWork {
           await contentReclaimer.run(reason: .connectionRemoved)
         }
-        // Its pending imports cascaded away with the row; their uploads and
-        // files did not.
-        await importEngine?.kick()
-        await Self.removeOrphanedImportFiles(importStore)
       }
     }
     // What the new mode no longer keeps goes, after the library's downloads

@@ -449,14 +449,8 @@ struct DocumentView: View {
       }
       .tint(.accent)
 
-      .confirmationDialog(
-        String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
-        titleVisibility: .visible
-      ) {
-        Button(String(localized: .app(.logout)), role: .destructive) {
-          connectionManager.logout(animated: true)
-        }
-      }
+      .logoutConfirmation(
+        isRequested: $logoutRequested, animated: true, reviewImports: { showUploads = true })
 
       if isDataScannerAvailable, horizontalSizeClass != .regular {
         Button {
@@ -852,6 +846,9 @@ struct DocumentView: View {
           let urls = try await ImportIntake.files(from: selectedPhotos)
           selectedPhotos = []
           await beginImport(urls)
+          if let directory = urls.first?.deletingLastPathComponent() {
+            try? FileManager.default.removeItem(at: directory)
+          }
         } catch {
           preparingImport = false
           Logger.shared.error("Got error when creating PDF from photos: \(error)")

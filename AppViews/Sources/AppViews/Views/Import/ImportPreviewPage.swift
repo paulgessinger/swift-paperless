@@ -51,12 +51,12 @@ struct ImportPreviewPage: Hashable, Sendable {
   }
 }
 
-/// Draws the pages of previews, large enough for the page preview. The ones
-/// used last stay in memory, up to a limit.
+/// Draws the pages of previews, large enough for the page preview: one at a
+/// time, since a scan in color can take tens of megabytes while it is drawn.
+/// The ones used last stay in memory, up to a limit.
 ///
-/// A page is drawn once, and one at a time, which takes up to 40 MB for a
-/// moment. A `PDFView` takes several times the size of the images on a page:
-/// more than a share extension has for a scan in color.
+/// A `PDFView` takes several times the size of the images on a page: more than
+/// a share extension has for a scan in color.
 actor ImportPageImages {
   static let shared = ImportPageImages()
 
@@ -118,7 +118,10 @@ struct ImportPreviewPageView: View {
         }
       }
       .task(id: page) {
-        image = await ImportPageImages.shared.image(of: page)
+        let drawn = await ImportPageImages.shared.image(of: page)
+        // The page may have gone while it was drawn, and stays in the stack.
+        guard !Task.isCancelled else { return }
+        image = drawn
       }
       // The lazy stack keeps the pages it made.
       .onDisappear { image = nil }

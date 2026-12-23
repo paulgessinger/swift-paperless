@@ -16,6 +16,10 @@ struct ShareServerPill: View {
   @Environment(ConnectionManager.self) private var connectionManager
   @EnvironmentObject private var errorController: ErrorController
 
+  /// The switch is taking long enough to say so. It is mostly done before the
+  /// menu has closed.
+  @State private var showsProgress = false
+
   private var hasChoice: Bool { connectionManager.connections.count > 1 }
 
   private func select(_ connection: StoredConnection) {
@@ -47,20 +51,23 @@ struct ShareServerPill: View {
           .truncationMode(.middle)
       }
       Spacer(minLength: 0)
-      if model.isSwitchingServer {
-        ProgressView()
-      } else if hasChoice {
+      if hasChoice {
         Image(systemName: "chevron.up.chevron.down")
           .font(.footnote.weight(.semibold))
           .foregroundStyle(.secondary)
           .accessibilityHidden(true)
+          .opacity(showsProgress ? 0 : 1)
+          .overlay {
+            if showsProgress { ProgressView() }
+          }
       }
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 10)
     .background(
       Color(uiColor: .quaternarySystemFill),
-      in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+    )
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
   }
@@ -74,6 +81,13 @@ struct ShareServerPill: View {
         pill
       }
       .buttonStyle(.plain)
+      .task(id: model.isSwitchingServer) {
+        if model.isSwitchingServer {
+          try? await Task.sleep(for: .seconds(0.5))
+          guard !Task.isCancelled else { return }
+        }
+        showsProgress = model.isSwitchingServer
+      }
       .accessibilityHint(Text(.settings(.chooseServerAccessibilityLabel)))
     } else {
       pill
@@ -273,6 +287,7 @@ public struct ShareImportView: View {
     content
       // An edit or upload now would be for the old server.
       .allowsHitTesting(!model.isSwitchingServer)
+      .animation(.default, value: model.server.id)
   }
 
   @ViewBuilder
@@ -284,15 +299,12 @@ public struct ShareImportView: View {
       ) {
         ShareServerPill(model: model)
       }
-      // The sheet keeps the session it was made with.
-      .id(session.id)
     case .editing(.bulk(let editor)):
       ImportBulkEditSheet(
         editor: editor, onSaved: { model.didSave($0.map(\.id)) }, onClose: model.editingFinished
       ) {
         ShareServerPill(model: model)
       }
-      .id(editor.id)
     case .status:
       if let editor = model.singleEditor, model.saved.count == 1 {
         ShareSingleStatusView(model: model, editor: editor)

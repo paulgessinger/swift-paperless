@@ -8,6 +8,7 @@ import DataModel
 import Foundation
 import Observation
 import Persistence
+import SwiftUI
 
 /// Edits one draft import through the per-field edit sheets. Every change is
 /// written to the draft's row at once, so a draft closed at any point is as
@@ -57,9 +58,11 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public func updateDocument(_ change: (inout ProtoDocument) -> Void) async throws {
     var changed = document
     change(&changed)
+    let hadCreated = document.created != nil
+    let hasCreated = changed.created != nil
     try await persist(changed, useOriginalFilename: useOriginalFilename)
     // Removing or setting the date is remembered for the next import.
-    ImportDefaults.shared.includesCreated = changed.created != nil
+    if hasCreated != hadCreated { ImportDefaults.shared.includesCreated = hasCreated }
   }
 
   public func setUseOriginalFilename(_ value: Bool) async throws {
@@ -67,11 +70,21 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
     ImportDefaults.shared.useOriginalFilename = value
   }
 
+  /// Shows the draft as it is after it was moved to another server.
+  func adopt(moved record: PendingImportRecord) {
+    withAnimation {
+      pending.record = record
+      document = pending.protoDocument
+    }
+  }
+
   private func persist(_ document: ProtoDocument, useOriginalFilename: Bool) async throws {
     let metadata = PendingImportMetadata(
       document: document, useOriginalFilename: useOriginalFilename,
       names: ImportElementNames(store: store), previous: pending.record.metadata)
-    pending.record = try await imports.updateMetadata(id: pending.id) { $0 = metadata }
+    pending.record = try await imports.updateMetadata(
+      id: pending.id, of: pending.record.serverId
+    ) { $0 = metadata }
     self.document = document
   }
 }

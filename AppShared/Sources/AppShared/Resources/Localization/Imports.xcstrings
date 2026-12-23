@@ -483,6 +483,30 @@
         }
       }
     },
+    "clearUnconfirmedMessage" : {
+      "comment" : "Message of the confirmation before an upload is cleared for which the server never reported a result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server hasn't confirmed that it added the document. The copy on this device will be deleted."
+          }
+        }
+      }
+    },
+    "clearUnconfirmedTitle" : {
+      "comment" : "Title of the confirmation before an upload is cleared for which the server never reported a result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear this upload?"
+          }
+        }
+      }
+    },
     "closeContinue" : {
       "comment" : "Button that dismisses the dialog and returns to the add document sheet.",
       "extractionState" : "manual",
@@ -683,6 +707,18 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "draftMoved" : {
+      "comment" : "Error when an open draft can't be saved, because the share sheet moved it to another server meanwhile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This draft was moved to another server. Close it and open it again."
           }
         }
       }

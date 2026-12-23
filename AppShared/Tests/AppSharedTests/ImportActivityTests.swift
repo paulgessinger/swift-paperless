@@ -163,7 +163,7 @@ struct ImportActivityTests {
 
     // A hanging upload shows its progress.
     harness.transport.script(.hang)
-    try await harness.store.enqueue([drafts[0].id])
+    try await harness.store.enqueue([drafts[0].id], of: harness.server)
     await harness.engine.kick()
     try await waitUntil(
       { model.snapshot[.uploading].first?.progress?.sentBytes == 1 },
@@ -175,7 +175,7 @@ struct ImportActivityTests {
 
     // A 401 parks the next one.
     harness.transport.script(.fail(.unauthorized(detail: "no"), sent: 0))
-    try await harness.store.enqueue([drafts[1].id])
+    try await harness.store.enqueue([drafts[1].id], of: harness.server)
     await harness.run()
     try await waitUntil(
       { model.snapshot[.needsAttention].contains { $0.attention == .signIn } },
@@ -196,6 +196,23 @@ struct ImportActivityTests {
     #expect(model.snapshot[.recent].map(\.task?.id) == [7])
   }
 
+  @Test("An accepted import becomes unconfirmed without a write")
+  @MainActor
+  func becomesUnconfirmed() async throws {
+    let harness = try EngineHarness()
+    let id = try await harness.queue("a.pdf")[0]
+    await harness.run()
+    harness.clock.advance(ImportTaskReconciler.unconfirmedAfter - 0.2)
+    let model = ImportActivityModel(store: harness.store, now: { harness.clock.now })
+    try await model.refresh()
+    #expect(model.snapshot[.processing].map(\.id) == [id])
+
+    harness.clock.advance(1)
+    try await waitUntil(
+      { model.snapshot[.needsAttention].first?.attention == .unconfirmed },
+      "it never became unconfirmed")
+  }
+
   @Test("A refresh picks up rows the observation did not deliver")
   @MainActor
   func refresh() async throws {
@@ -204,7 +221,7 @@ struct ImportActivityTests {
     _ = try await harness.drafts("a.pdf")
     #expect(model.snapshot[.drafts].isEmpty)
 
-    await model.refresh()
+    try await model.refresh()
 
     #expect(model.snapshot[.drafts].count == 1)
   }
