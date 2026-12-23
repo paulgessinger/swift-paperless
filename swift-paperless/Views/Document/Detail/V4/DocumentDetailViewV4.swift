@@ -1112,6 +1112,73 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  /// Whether `sheet` covers the whole screen. A sheet at full height pushes back
+  /// the one this view is in, and one that zooms out of the bottom bar leaves
+  /// the gap below it in sight.
+  private func isFullScreen(_ sheet: AuxiliarySheet) -> Bool {
+    guard !usesInspectorLayout, !isSplitViewDetail else { return false }
+    switch sheet {
+    case .metadata, .notes, .content: return true
+    case .duplicates, .shareLink, .detailFields: return false
+    }
+  }
+
+  /// `activeSheet` if it is presented in the given style. Only the presentation
+  /// that shows it can clear it.
+  private func activeSheet(fullScreen: Bool) -> Binding<AuxiliarySheet?> {
+    Binding(
+      get: { activeSheet.flatMap { isFullScreen($0) == fullScreen ? $0 : nil } },
+      set: { new in
+        if let activeSheet, isFullScreen(activeSheet) != fullScreen { return }
+        activeSheet = new
+      })
+  }
+
+  @ViewBuilder
+  private func auxiliaryContent(_ sheet: AuxiliarySheet) -> some View {
+    switch sheet {
+    case .metadata:
+      DocumentMetadataView(document: $viewModel.savedDocument, metadata: $viewModel.metadata)
+        .environment(store)
+        .environmentObject(errorController)
+        .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
+
+    case .notes:
+      DocumentNoteView(document: $viewModel.savedDocument)
+        .environment(store)
+        .environmentObject(errorController)
+        .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
+
+    case .content:
+      DocumentContentView(
+        document: $viewModel.savedDocument, isDocumentLoaded: viewModel.isDocumentLoaded
+      )
+      .environment(store)
+      .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
+
+    case .duplicates:
+      DocumentDuplicatesView(duplicates: viewModel.duplicates) { id in
+        pendingDuplicate = id
+        activeSheet = nil
+      }
+      .sheetZoomTransition(sourceID: TransitionID.duplicates, in: namespace)
+
+    case .shareLink:
+      ShareLinkView(document: viewModel.document)
+
+    case .detailFields:
+      NavigationStack {
+        DetailFieldsView()
+          .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+              CancelIconButton()
+            }
+          }
+      }
+      .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
+    }
+  }
+
   var body: some View {
     Group {
       if usesInspectorLayout {
@@ -1214,53 +1281,16 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
     }
 
-    .sheet(item: $activeSheet) {
+    .sheet(item: activeSheet(fullScreen: false)) {
       if let pendingDuplicate {
         self.pendingDuplicate = nil
         openDocument(id: pendingDuplicate)
       }
-    } content: { sheet in
-      switch sheet {
-      case .metadata:
-        DocumentMetadataView(document: $viewModel.savedDocument, metadata: $viewModel.metadata)
-          .environment(store)
-          .environmentObject(errorController)
-          .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
-
-      case .notes:
-        DocumentNoteView(document: $viewModel.savedDocument)
-          .environment(store)
-          .environmentObject(errorController)
-          .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
-
-      case .content:
-        DocumentContentView(
-          document: $viewModel.savedDocument, isDocumentLoaded: viewModel.isDocumentLoaded
-        )
-        .environment(store)
-        .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
-
-      case .duplicates:
-        DocumentDuplicatesView(duplicates: viewModel.duplicates) { id in
-          pendingDuplicate = id
-          activeSheet = nil
-        }
-        .sheetZoomTransition(sourceID: TransitionID.duplicates, in: namespace)
-
-      case .shareLink:
-        ShareLinkView(document: viewModel.document)
-
-      case .detailFields:
-        NavigationStack {
-          DetailFieldsView()
-            .toolbar {
-              ToolbarItem(placement: .cancellationAction) {
-                CancelIconButton()
-              }
-            }
-        }
-        .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
-      }
+    } content: {
+      auxiliaryContent($0)
+    }
+    .fullScreenCover(item: activeSheet(fullScreen: true)) {
+      auxiliaryContent($0)
     }
     .namedShareSheet(item: $sharedFile)
     .navigationDestination(item: $pushedDocument) { document in
