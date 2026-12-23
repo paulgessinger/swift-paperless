@@ -194,11 +194,11 @@ struct ApiUISettingsTest {
   @Test(
     "theme.color is carried as stored, and a non-string reads as unset",
     arguments: [
-      (#"{"color": "#A8E4B6"}"#, "#A8E4B6"),
+      (##"{"color": "#A8E4B6"}"##, "#A8E4B6"),
       (#"{"color": ""}"#, ""),
       (#"{}"#, nil),
       (#"{"color": 5}"#, nil),
-      (#"{"color": {"hex": "#a8e4b6"}}"#, nil),
+      (##"{"color": {"hex": "#a8e4b6"}}"##, nil),
     ] as [(String, String?)])
   func testThemeColorDecodes(theme: String, expected: String?) throws {
     let json = """
