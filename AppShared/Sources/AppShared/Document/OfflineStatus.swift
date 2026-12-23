@@ -12,6 +12,7 @@ import Common
 import DataModel
 import Foundation
 import Persistence
+import os
 
 @MainActor
 @Observable
@@ -78,6 +79,68 @@ public final class OfflineStatus {
         database.observeKeptOfflineViewProgress(serverID: serverID),
         into: \.keptOfflineViewProgress, of: self, throttle: UpdateThrottle()),
     ])
+  }
+
+  deinit {
+    observationTasks.cancelAll()
+  }
+}
+
+/// Live download progress and sync errors for kept saved views, observed only
+/// while the *Kept offline* list is on screen — avoids starting the full
+/// ``OfflineStatus`` library-wide file and text observations.
+@MainActor
+@Observable
+public final class KeptOfflineViewProgress {
+  /// Progress by saved-view id, or `nil` before the initial DB read lands.
+  public private(set) var progressByView: [UInt: LibraryFileProgress]?
+
+  /// Most recent sync errors on this server, keyed by `queryKey`.
+  public private(set) var syncErrorsByKey: [String: QuerySyncError] = [:]
+
+  public let serverID: UUID
+
+  @ObservationIgnored private let observationTasks = TaskBox()
+
+  public init(database: Database, serverID: UUID) {
+    self.serverID = serverID
+    let progressThrottle = UpdateThrottle()
+    observationTasks.replace(with: [
+      Task { @MainActor [weak self] in
+        do {
+          for try await progress in database.observeKeptOfflineViewProgress(serverID: serverID) {
+            guard let self else { break }
+            if self.progressByView == nil {
+              // Publish the initial read immediately so rows don't wait a throttle window.
+              self.progressByView = progress
+            } else {
+              progressThrottle.run { [weak self] in self?.progressByView = progress }
+            }
+          }
+        } catch is CancellationError {
+        } catch {
+          Logger.shared.error("KeptOfflineViewProgress observation terminated: \(error)")
+        }
+      },
+      Task { @MainActor [weak self] in
+        do {
+          for try await errors in database.observeQuerySyncErrors(serverID: serverID) {
+            guard let self else { break }
+            self.syncErrorsByKey = Dictionary(
+              errors.map { ($0.queryKey, $0) }, uniquingKeysWith: { first, _ in first })
+          }
+        } catch is CancellationError {
+        } catch {
+          Logger.shared.error("QuerySyncError observation terminated: \(error)")
+        }
+      },
+    ])
+  }
+
+  /// The recorded sync error for `savedView`, if its last sync failed.
+  public func syncError(for savedView: SavedView) -> QuerySyncError? {
+    let key = QueryKey(serverID: serverID, filter: FilterState(savedView: savedView)).rawValue
+    return syncErrorsByKey[key]
   }
 
   deinit {

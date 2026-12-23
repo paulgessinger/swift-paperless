@@ -86,6 +86,12 @@ public actor ContentReclaimer: FileIndex {
   private var rerunRequested = false
   private var lastRun: Date?
   private var lastTouched: [ContentStore.Key: Date] = [:]
+  /// Per pool, the evictable total as last summed from the index, plus what
+  /// this actor stored since. Summing reads every row of the pool, so it is
+  /// not done per store. What changes the total otherwise (the other process,
+  /// a removed file, a mode or kept document that unpins files) shows at the
+  /// next sum, at most ``StoragePolicy/evictableTotalMaxAge`` later.
+  private var evictableTotals: [EvictionPool: (bytes: Int64, summedAt: Date)] = [:]
 
   /// - Parameter now: injectable clock, so tests can age files and accesses
   ///   without backdating them.
@@ -142,6 +148,7 @@ public actor ContentReclaimer: FileIndex {
       removed += unlink(row)
     }
     store.removeEmptyDirectories()
+    await compactTextIndex()
     Logger.persistence.info("Removed \(removed, privacy: .public) bytes of unopened files")
   }
 
@@ -159,7 +166,18 @@ public actor ContentReclaimer: FileIndex {
     _ = try await database.deleteFiles(rows)
     try store?.purge(serverID: serverID)
     await run(reason: .manual)
+    await compactTextIndex()
     Logger.persistence.info("Removed every downloaded file on request")
+  }
+
+  /// Free what removed texts take in the index, which otherwise waits for
+  /// later writes to merge it away.
+  private func compactTextIndex() async {
+    do {
+      try await database.optimizeTextIndex()
+    } catch {
+      Logger.persistence.error("Compacting the text index failed: \(error)")
+    }
   }
 
   private func pass(_ reason: Reason) async -> Report {
@@ -204,6 +222,8 @@ public actor ContentReclaimer: FileIndex {
       }
     }
 
+    // The pass removed files; the next store sums again.
+    evictableTotals = [:]
     report.evictableBytes = (try? await database.evictableFileBytes(pool: .documents)) ?? 0
     report.evictableThumbnailBytes =
       (try? await database.evictableFileBytes(pool: .thumbnails)) ?? 0
@@ -314,12 +334,50 @@ public actor ContentReclaimer: FileIndex {
     _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
     storedAt: Date, accessed: Bool
   ) async throws {
-    let total = try await database.recordFile(
+    try await record(
       key, documentID: documentID, size: size, modified: modified, checksum: checksum,
-      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil)
-    if let total, total > budget(for: EvictionPool(kind: key.kind)) {
+      storedAt: storedAt, accessed: accessed, text: nil)
+  }
+
+  /// Also indexes the text with its row.
+  public func recordText(
+    _ text: String, at key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?,
+    checksum: String?, storedAt: Date, accessed: Bool
+  ) async throws {
+    try await record(
+      key, documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, accessed: accessed, text: text)
+  }
+
+  private func record(
+    _ key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?, checksum: String?,
+    storedAt: Date, accessed: Bool, text: String?
+  ) async throws {
+    let added = try await database.recordFile(
+      key, documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, lastAccessedAt: accessed ? storedAt : nil, text: text)
+    guard let added else { return }
+    let pool = EvictionPool(kind: key.kind)
+    if try await evictableTotal(of: pool, afterAdding: added) > budget(for: pool) {
       Task { await run(reason: .overBudget) }
     }
+  }
+
+  /// The evictable total of `pool` after a store that changed it by `added`.
+  private func evictableTotal(of pool: EvictionPool, afterAdding added: Int64) async throws
+    -> Int64
+  {
+    let now = now()
+    if let known = evictableTotals[pool],
+      now.timeIntervalSince(known.summedAt) < StoragePolicy.evictableTotalMaxAge
+    {
+      evictableTotals[pool] = (known.bytes + added, known.summedAt)
+      return known.bytes + added
+    }
+    // Summed after the store, so `added` is in it.
+    let bytes = try await database.evictableFileBytes(pool: pool)
+    evictableTotals[pool] = (bytes, now)
+    return bytes
   }
 
   public func recordAccess(_ key: ContentStore.Key, at date: Date) async throws {

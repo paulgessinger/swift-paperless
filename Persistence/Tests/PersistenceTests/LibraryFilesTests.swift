@@ -148,19 +148,33 @@ struct LibraryFilesTests {
       next == LibraryFileProgress(totalDocuments: 2, downloadedFiles: 1, downloadedBytes: 100))
   }
 
-  @Test("Downloaded documents are those with a fresh archive, observed as they arrive")
+  @Test("Downloaded documents are those with an archive of their current version")
   func downloadedDocumentIDs() async throws {
-    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2), doc(3)])
-    // 1: fresh archive. 2: stale archive. 3: an original only.
+    let database = try Database.seeded(
+      serverID: server, documents: [doc(1), doc(2), doc(3), versioned(4, versions: [4, 9])])
+    // 1: fresh archive. 2: nothing. 3: an original only. 4: an older version's archive.
     try await recordArchive(database, 1, modified: date(500))
-    try await recordArchive(database, 2, modified: date(400))
     try await recordArchive(database, 3, modified: date(500), kind: .original)
+    try await recordArchive(database, 4, version: 4, modified: date(500))
 
     var iterator = database.observeDownloadedDocumentIDs(serverID: server).makeAsyncIterator()
     #expect(try await iterator.next() == [1])
 
     try await recordArchive(database, 2, modified: date(500))
     #expect(try await iterator.next() == [1, 2])
+  }
+
+  @Test("A metadata edit leaves a document downloaded, with its archive to be checked again")
+  func downloadedAfterEdit() async throws {
+    let database = try Database.seeded(serverID: server, documents: [doc(1)])
+    try await recordArchive(database, 1, modified: date(500))
+
+    try await database.upsertDocument(doc(1, modified: date(600)), serverID: server)
+
+    var iterator = database.observeDownloadedDocumentIDs(serverID: server).makeAsyncIterator()
+    #expect(try await iterator.next() == [1])
+    let stale = try await needingArchive(database, scope: .library, limit: 10)
+    #expect(stale.map(\.documentID) == [1])
   }
 
   @Test("The kept scope lists only members, cached or stale, and counts every member")

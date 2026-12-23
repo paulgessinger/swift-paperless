@@ -17,6 +17,8 @@ public struct CustomFieldRecord: Codable, Sendable, Equatable {
     public var selectOptions: [CustomFieldSelectOption]
     public var defaultCurrency: String?
     public var documentCount: UInt?
+    // Optional so that rows cached without it still decode.
+    public var hasUnreadableSelectOptions: Bool?
   }
 
   enum CodingKeys: String, CodingKey {
@@ -38,7 +40,8 @@ extension CustomFieldRecord: ElementRecord {
       dataType: domain.dataType,
       selectOptions: domain.extraData.selectOptions,
       defaultCurrency: domain.extraData.defaultCurrency,
-      documentCount: domain.documentCount)
+      documentCount: domain.documentCount,
+      hasUnreadableSelectOptions: domain.extraData.hasUnreadableSelectOptions ? true : nil)
   }
 
   public var domain: CustomField {
@@ -48,7 +51,8 @@ extension CustomFieldRecord: ElementRecord {
       dataType: payload.dataType,
       extraData: CustomFieldExtraData(
         selectOptions: payload.selectOptions,
-        defaultCurrency: payload.defaultCurrency),
+        defaultCurrency: payload.defaultCurrency,
+        hasUnreadableSelectOptions: payload.hasUnreadableSelectOptions ?? false),
       documentCount: payload.documentCount)
   }
 }

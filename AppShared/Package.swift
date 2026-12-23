@@ -9,7 +9,7 @@ let package = Package(
   // Builds for macOS so the package can be tested on the host via
   // `swift test`; views and UIKit-dependent code live in AppViews.
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
@@ -55,6 +55,7 @@ let package = Package(
       dependencies: [
         "AppShared",
         .product(name: "Common", package: "Common"),
+        .product(name: "CommonTestSupport", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
         .product(name: "Networking", package: "Networking"),
         .product(name: "Persistence", package: "Persistence"),

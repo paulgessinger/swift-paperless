@@ -3366,7 +3366,7 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidligere år"
+            "value" : "Forrige år"
           }
         },
         "de" : {
@@ -3658,7 +3658,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Letzte %u Monate"
+                  "value" : "Innerhalb von %u Monaten"
                 }
               }
             }
@@ -3669,7 +3669,7 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Within %u month"
                 }
               },
@@ -3688,13 +3688,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u mois"
+                  "value" : "Il y a moins de %u mois"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u mois"
+                  "value" : "Il y a moins de %u mois"
                 }
               }
             }
@@ -3830,7 +3830,7 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Within %u week"
                 }
               },
@@ -3849,13 +3849,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u semaine"
+                  "value" : "Il y a moins de %u semaine"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u semaines"
+                  "value" : "Il y a moins de %u semaines"
                 }
               }
             }
@@ -3991,7 +3991,7 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Within %u year"
                 }
               },
@@ -4010,13 +4010,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u année"
+                  "value" : "Il y a moins de %u an"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Dans un délai de %u années"
+                  "value" : "Il y a moins de %u ans"
                 }
               }
             }
@@ -5171,6 +5171,168 @@
         }
       }
     },
+    "documentDetailCustomizeFields" : {
+      "comment" : "VoiceOver label of the sliders button above the fields of the document detail view. It opens the settings for which fields are shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilpas felter"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Felder anpassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize fields"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnaliser les champs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizza campi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velden aanpassen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostosuj pola"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alanları özelleştir"
+          }
+        }
+      }
+    },
+    "documentDetailFieldsHeader" : {
+      "comment" : "Header above the fields (correspondent, date, custom fields and so on) of the document detail view.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Felter"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Felder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fields"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Champs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Campi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velden"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pola"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alanlar"
+          }
+        }
+      }
+    },
+    "documentDetailOpenField" : {
+      "comment" : "VoiceOver label of the button beside a link or document link field in the document detail view, which opens the link or linked document. %@ is the field name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åbn %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ openen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aç"
+          }
+        }
+      }
+    },
     "documentDetailRefresh" : {
       "comment" : "Toolbar button on the iPad document detail view that reloads the document from the server.",
       "extractionState" : "manual",
@@ -5595,6 +5757,276 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” tamamen yüklenemedi"
+          }
+        }
+      }
+    },
+    "documentListLocalOffline" : {
+      "comment" : "Title of a banner above the document list when the server can't be reached and the list shows what the device worked out from its stored documents. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline-resultater"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline-Ergebnisse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline results"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats hors ligne"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risultati offline"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline resultaten"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyniki offline"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çevrimdışı sonuçlar"
+          }
+        }
+      }
+    },
+    "documentListLocalOfflineDetail" : {
+      "comment" : "Second line of the 'Offline results' banner above the document list. Says the results come from the device's own copy of the documents, not from the server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fra dokumenterne gemt på denne enhed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus den auf diesem Gerät gespeicherten Dokumenten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the documents stored on this device"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À partir des documents stockés sur cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dai documenti salvati su questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uit de documenten die op dit apparaat zijn opgeslagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z dokumentów zapisanych na tym urządzeniu"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu cihazda saklanan dokümanlardan"
+          }
+        }
+      }
+    },
+    "documentListLocalUpdating" : {
+      "comment" : "Title of a banner above the document list, shown while the server is slow to answer and the list shows what the device worked out from its stored documents. Keep it short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultater fra denne enhed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse von diesem Gerät"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results from this device"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats de cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risultati da questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultaten van dit apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyniki z tego urządzenia"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu cihazdaki sonuçlar"
+          }
+        }
+      }
+    },
+    "documentListLocalUpdatingDetail" : {
+      "comment" : "Second line of the banner above the document list while results from the device are shown and the server's answer is still loading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opdaterer…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird aktualisiert…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiornamento…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bijwerken…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualizowanie…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleniyor…"
+          }
+        }
+      }
+    },
+    "documentListNeedsServer" : {
+      "comment" : "Shown under 'Couldn't load documents' when the server can't be reached and the current filter or search is one the device can't work out from its stored documents.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette filter kan kun besvares af serveren."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Filter kann nur vom Server beantwortet werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This filter can only be answered by the server."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce filtre ne peut être traité que par le serveur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo filtro può essere elaborato solo dal server."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit filter kan alleen door de server worden beantwoord."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten filtr może obsłużyć tylko serwer."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu filtreyi yalnızca sunucu yanıtlayabilir."
           }
         }
       }
@@ -8380,56 +8812,218 @@
         }
       }
     },
-    "keptOfflineEmptyMessage" : {
-      "comment" : "Empty state of the Kept offline view, below the title; 'Keep offline' is the action's name",
+    "keptOfflineBySavedView" : {
+      "comment" : "Shown in a document's offline menu when a single kept saved view keeps it on the device. %@ is the saved view's name",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brug Behold offline på et dokument for at hente det og beholde det på denne enhed."
+            "value" : "Gemt offline via gemt visning “%@”"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende „Offline behalten“ bei einem Dokument, um es herunterzuladen und auf diesem Gerät zu behalten."
+            "value" : "Offline behalten durch gespeicherte Ansicht „%@“"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use Keep offline on a document to download it and keep it on this device."
+            "value" : "Kept offline by saved view “%@”"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez Conserver hors ligne sur un document pour le télécharger et le conserver sur cet appareil."
+            "value" : "Conservé hors ligne par la vue enregistrée « %@ »"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa Mantieni offline su un documento per scaricarlo e conservarlo su questo dispositivo."
+            "value" : "Mantenuto offline dalla vista salvata «%@»"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gebruik Offline bewaren bij een document om het te downloaden en op dit apparaat te bewaren."
+            "value" : "Offline bewaard door opgeslagen weergave “%@”"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Użyj opcji Zachowaj offline przy dokumencie, aby go pobrać i zachować na tym urządzeniu."
+            "value" : "Zachowany offline przez zapisany widok „%@”"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir dokümanı indirip bu cihazda tutmak için Çevrimdışı tut seçeneğini kullanın."
+            "value" : "“%@” kayıtlı görünümü tarafından çevrimdışı tutuluyor"
+          }
+        }
+      }
+    },
+    "keptOfflineBySavedViews" : {
+      "comment" : "Shown in a document's offline menu when multiple kept saved views keep it on the device. %@ is a formatted list of the saved views' names",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemt offline via gemte visninger: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline behalten durch gespeicherte Ansichten: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept offline by saved views: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservé hors ligne par les vues enregistrées : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenuto offline dalle viste salvate: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline bewaard door opgeslagen weergaven: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zachowany offline przez zapisane widoki: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kayıtlı görünümler tarafından çevrimdışı tutuluyor: %@"
+          }
+        }
+      }
+    },
+    "keptOfflineByUnknownSavedView" : {
+      "comment" : "Shown in a document's offline menu when a kept saved view keeps it on the device, while that saved view's name is not cached yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemt offline via en gemt visning"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline behalten durch eine gespeicherte Ansicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept offline by a saved view"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservé hors ligne par une vue enregistrée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenuto offline da una vista salvata"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline bewaard door een opgeslagen weergave"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zachowany offline przez zapisany widok"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kayıtlı görünüm tarafından çevrimdışı tutuluyor"
+          }
+        }
+      }
+    },
+    "keptOfflineEmptyMessage" : {
+      "comment" : "Empty state of the Kept offline view, below the title; 'Keep offline' is the action's name on a document or saved view",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brug Behold offline på et dokument eller en gemt visning for at hente og beholde dokumenter på denne enhed."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende „Offline behalten“ bei einem Dokument oder einer gespeicherten Ansicht, um Dokumente herunterzuladen und auf diesem Gerät zu behalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Keep offline on a document or saved view to download and keep documents on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez Conserver hors ligne sur un document ou une vue enregistrée pour télécharger et conserver des documents sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Mantieni offline su un documento o una vista salvata per scaricare e conservare i documenti su questo dispositivo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruik Offline bewaren bij een document of opgeslagen weergave om documenten te downloaden en op dit apparaat te bewaren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyj opcji Zachowaj offline przy dokumencie lub zapisanym widoku, aby pobrać i zachować dokumenty na tym urządzeniu."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokümanları indirip bu cihazda tutmak için bir doküman veya kayıtlı görünümde Çevrimdışı tut seçeneğini kullanın."
           }
         }
       }
@@ -8484,6 +9078,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Çevrimdışı tutulan doküman yok"
+          }
+        }
+      }
+    },
+    "keptOfflineSavedViewProgressAccessibility" : {
+      "comment" : "VoiceOver value for a kept saved view row in the Kept offline list. %1$lld is how many documents are downloaded, %2$lld is the total number of documents in the view, %3$@ is the formatted storage size",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld af %2$lld dokumenter hentet, %3$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Dokumenten heruntergeladen, %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld documents downloaded, %3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld sur %2$lld documents téléchargés, %3$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld di %2$lld documenti scaricati, %3$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld van %2$lld documenten gedownload, %3$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pobrano %1$lld z %2$lld dokumentów, %3$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld dokümandan %1$lld tanesi indirildi, %3$@"
           }
         }
       }
@@ -9435,13 +10083,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "new",
+                  "state" : "translated",
                   "value" : "%lld note"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "new",
+                  "state" : "translated",
                   "value" : "%lld notes"
                 }
               }
@@ -14138,7 +14786,7 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Søg efter score"
+            "value" : "Søgescore"
           }
         },
         "de" : {

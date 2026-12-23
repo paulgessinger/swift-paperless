@@ -28,6 +28,7 @@ private enum FieldEdit: Identifiable, Hashable {
   case storagePath
   case owner
   case customFields
+  case customField(UInt)
 
   var id: Self { self }
 
@@ -57,6 +58,41 @@ private enum FieldEdit: Identifiable, Hashable {
     case .storagePath: .storagePath
     case .owner: .owner
     case .customFields: .customFields
+    case .customField(let id): .customField(id)
+    }
+  }
+
+  /// `nil` for a field that isn't edited in the panel.
+  init?(_ field: DetailField) {
+    switch field {
+    case .field(.asn): self = .asn
+    case .field(.correspondent): self = .correspondent
+    case .field(.documentType): self = .documentType
+    case .field(.created): self = .date
+    case .field(.storagePath): self = .storagePath
+    case .field(.owner): self = .owner
+    case .field(.tags): self = .tags
+    case .field(.customField(let id)): self = .customField(id)
+    case .customFieldsButton: self = .customFields
+    case .field: return nil
+    }
+  }
+
+  var detents: Set<PresentationDetent> {
+    switch self {
+    // The text field takes focus on appear, which forces the sheet to full height anyway.
+    case .title: [.large]
+    case .asn, .date: [.fraction(0.25), .medium]
+    default: [.medium, .large]
+    }
+  }
+
+  var popoverSize: CGSize {
+    switch self {
+    case .title: CGSize(width: 480, height: 240)
+    case .asn: CGSize(width: 380, height: 240)
+    case .date: CGSize(width: 380, height: 440)
+    default: CGSize(width: 420, height: 520)
     }
   }
 }
@@ -69,6 +105,7 @@ private enum AuxiliarySheet: Identifiable, Hashable {
   case content
   case duplicates
   case shareLink
+  case detailFields
 
   var id: Self { self }
 }
@@ -80,6 +117,17 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @EnvironmentObject private var errorController: ErrorController
   @Environment(RouteManager.self) private var routeManager
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.openURL) private var openURL
+  @Environment(\.isSplitViewDetail) private var isSplitViewDetail
+  @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
+  @Environment(\.dismiss) private var dismiss
+  @Environment(ConnectionManager.self) private var connectionManager
+
+  /// A document opened from this one where there is no navigation path.
+  @State private var pushedDocument: Document?
+  /// Fetches a document to open, so that a second tap doesn't open it twice.
+  /// Cancelled when this view disappears, so it can't open over another screen.
+  @State private var openingDocument: Task<Void, Never>?
 
   @State private var activeFieldEdit: FieldEdit? = nil
   @State private var activeSheet: AuxiliarySheet? = nil
@@ -182,6 +230,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         try await Task.sleep(for: .seconds(0.2))
         if let navPath {
           navPath.wrappedValue = []
+        } else if isPushedWithoutPath {
+          dismiss()
         }
       } catch {
         errorController.push(mutationError: error)
@@ -189,21 +239,38 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
-  /// iPad's detail column has no navigation path of its own, so a document
-  /// opens there through its route. On iPhone the duplicate is pushed, keeping
-  /// this document one step back.
-  private func openDuplicate(id: UInt) {
-    guard horizontalSizeClass == .compact, let navPath else {
+  /// In the split view's detail column, a document opens through its route,
+  /// which selects it in the library in place of this one. Elsewhere it is
+  /// pushed, keeping this document one step back: onto the given path, or onto
+  /// the stack this view is in if it has none, like in the scanner.
+  private func openDocument(id: UInt) {
+    if isSplitViewDetail {
       routeManager.pendingRoute = Route(action: .document(id: id, edit: nil))
       return
     }
-    Task {
+    guard openingDocument == nil else { return }
+    openingDocument = Task {
+      defer { if !Task.isCancelled { openingDocument = nil } }
       do {
-        guard let document = try await store.document(id: id) else { return }
+        let document = try await store.document(id: id)
+        guard !Task.isCancelled else { return }
+        guard let document else {
+          if let connectionID = connectionManager.activeConnectionId,
+            let connection = connectionManager.connections[connectionID]
+          {
+            errorController.push(error: DocumentNotFoundError(id: id, connection: connection))
+          }
+          return
+        }
         store.preloadThumbnail(for: document)
-        navPath.wrappedValue.append(.detail(document: document))
+        if let navPath {
+          navPath.wrappedValue.append(.detail(document: document))
+        } else {
+          pushedDocument = document
+        }
       } catch {
-        Logger.shared.error("Unable to open duplicate document: \(error)")
+        guard !Task.isCancelled else { return }
+        Logger.shared.error("Unable to open document: \(error)")
         errorController.push(readError: error)
       }
     }
@@ -215,140 +282,255 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     return .text(item.name)
   }
 
-  private var detailAspects: some View {
-    @Bindable var viewModel = viewModel
-    let document = viewModel.document
-    let canChange = store.userCanChange(document: document)
-    let asnLabel: AspectLabel =
-      document.asn.map { .text(String(localized: .app(.documentAsn($0)))) } ?? .notAssigned
-    // Inspector lays out one column so each aspect spans full width;
-    // iPhone keeps the two-column pill layout.
-    let columns: [GridItem] =
-      usesInspectorLayout
-      ? [GridItem(.flexible(), spacing: 12)]
-      : [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12),
-      ]
-    return LazyVGrid(columns: columns, spacing: 12) {
-      EditableAspect(
-        title: .app(.asn),
-        label: asnLabel,
-        systemImage: "qrcode",
-        action: { activeFieldEdit = .asn },
-        transitionID: .asn,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .asn,
-        active: $activeFieldEdit,
-        detents: [.fraction(0.25), .medium],
-        popoverSize: CGSize(width: 380, height: 240),
-        transitionNamespace: namespace
-      ) {
-        AsnEditSheet(viewModel: viewModel)
-      }
+  /// The editor for a field. Shown from the field's element in the panel, or from
+  /// the panel itself for a field that is hidden.
+  @ViewBuilder
+  private func editor(for field: FieldEdit) -> some View {
+    switch field {
+    case .title: TitleEditSheet(viewModel: viewModel)
+    case .tags: TagsEditSheet(viewModel: viewModel)
+    case .asn: AsnEditSheet(viewModel: viewModel)
+    case .correspondent: CorrespondentEditSheet(viewModel: viewModel)
+    case .documentType: DocumentTypeEditSheet(viewModel: viewModel)
+    case .date: DateEditSheet(viewModel: viewModel)
+    case .storagePath: StoragePathEditSheet(viewModel: viewModel)
+    case .owner: OwnerEditSheet(viewModel: viewModel)
+    case .customFields: CustomFieldsEditSheet(viewModel: viewModel)
+    case .customField(let id): CustomFieldsEditSheet(viewModel: viewModel, singleField: id)
+    }
+  }
 
-      EditableAspect(
-        title: .app(.correspondent),
-        label: aspectLabel(id: document.correspondent, in: store.correspondents),
-        systemImage: "person.fill",
-        action: { activeFieldEdit = .correspondent },
-        transitionID: .correspondent,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .correspondent, active: $activeFieldEdit, transitionNamespace: namespace
-      ) {
-        CorrespondentEditSheet(viewModel: viewModel)
-      }
+  private var visibleFields: [DetailField] {
+    DetailLayout.visible(
+      selection: store.fieldSelection(for: .detail),
+      customFields: store.customFields,
+      canViewCustomFields: store.permissions.test(.view, for: .customField))
+  }
 
-      EditableAspect(
-        title: .app(.documentType),
-        label: aspectLabel(id: document.documentType, in: store.documentTypes),
-        systemImage: "doc.fill",
-        action: { activeFieldEdit = .documentType },
-        transitionID: .documentType,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .documentType, active: $activeFieldEdit, transitionNamespace: namespace
-      ) {
-        DocumentTypeEditSheet(viewModel: viewModel)
-      }
+  /// The active edit if its field has no element to anchor the editor to: a deep
+  /// link can ask for a hidden field.
+  private var unanchoredFieldEdit: Binding<FieldEdit?> {
+    Binding(
+      get: {
+        guard let active = activeFieldEdit, active != .title,
+          !visibleFields.contains(where: { FieldEdit($0) == active })
+        else { return nil }
+        return active
+      },
+      set: { activeFieldEdit = $0 })
+  }
 
-      EditableAspect(
-        title: .app(.documentEditCreatedDateLabel),
-        label: .text(DocumentCell.dateFormatter.string(from: document.created)),
-        systemImage: "calendar",
-        action: { activeFieldEdit = .date },
-        transitionID: .date,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .date,
-        active: $activeFieldEdit,
-        detents: [.fraction(0.25), .medium],
-        popoverSize: CGSize(width: 380, height: 440),
-        transitionNamespace: namespace
-      ) {
-        DateEditSheet(viewModel: viewModel)
-      }
+  private func aspect(
+    _ field: DetailField, label: AspectLabel, showsName: Bool = true,
+    accessory: EditableAspect.Accessory? = nil,
+    openItems: [EditableAspect.OpenItem] = []
+  ) -> some View {
+    let edit = FieldEdit(field)
+    return EditableAspect(
+      title: showsName ? field.localizedName(customFields: store.customFields) : nil,
+      label: label,
+      systemImage: field.systemImage(customFields: store.customFields),
+      action: { activeFieldEdit = edit },
+      transitionID: edit?.transitionID,
+      namespace: namespace,
+      accessory: accessory ?? editAccessory,
+      wide: DetailLayout.isWide(field, customFields: store.customFields),
+      openItems: openItems
+    )
+  }
 
-      EditableAspect(
-        title: .app(.storagePath),
-        label: aspectLabel(id: document.storagePath, in: store.storagePaths),
-        systemImage: "archivebox.fill",
-        action: { activeFieldEdit = .storagePath },
-        transitionID: .storagePath,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .storagePath, active: $activeFieldEdit, transitionNamespace: namespace
-      ) {
-        StoragePathEditSheet(viewModel: viewModel)
-      }
+  private func openItems(url rawValue: CustomFieldRawValue?) -> [EditableAspect.OpenItem] {
+    // A value like `nas.local:5000/x` parses with `nas.local` as its scheme, so
+    // only URLs with a host, or schemes that need none, are offered.
+    guard case .string(let string) = rawValue, let url = URL(string: string),
+      let scheme = url.scheme?.lowercased(),
+      url.host != nil || ["mailto", "tel", "sms"].contains(scheme)
+    else { return [] }
+    return [.init(id: string, title: string, open: { openURL(url) })]
+  }
 
-      EditableAspect(
-        title: .app(.sortOrderOwner),
-        label: aspectLabel(
-          id: { if case .user(let id) = document.owner { return id } else { return nil } }(),
-          in: store.users
-        ),
-        systemImage: "person.badge.key.fill",
-        action: { activeFieldEdit = .owner },
-        transitionID: .owner,
-        namespace: namespace,
-        enabled: store.userCanChangePermissions(document: document)
-      )
-      .editPopover(
-        forFieldEdit: .owner,
-        active: $activeFieldEdit,
-        detents: [.medium, .large],
-        transitionNamespace: namespace
-      ) {
-        OwnerEditSheet(viewModel: viewModel)
-      }
+  private var editAccessory: EditableAspect.Accessory {
+    store.userCanChange(document: viewModel.document) ? .edit : .locked
+  }
 
-      EditableAspect(
-        label: .text(String(localized: .customFields(.title))),
-        systemImage: "list.bullet.rectangle.fill",
-        action: { activeFieldEdit = .customFields },
-        transitionID: .customFields,
-        namespace: namespace,
-        enabled: canChange
-      )
-      .editPopover(
-        forFieldEdit: .customFields, active: $activeFieldEdit, transitionNamespace: namespace
-      ) {
-        CustomFieldsEditSheet(viewModel: viewModel)
+  /// A field that has no editor in the panel.
+  private func infoAspect(
+    _ field: DetailField, label: AspectLabel, action: (() -> Void)? = nil,
+    transitionID: TransitionID? = nil
+  ) -> some View {
+    EditableAspect(
+      title: field.localizedName(customFields: store.customFields),
+      label: label,
+      systemImage: field.systemImage(customFields: store.customFields),
+      action: action,
+      transitionID: transitionID,
+      namespace: transitionID.map { _ in namespace },
+      accessory: action == nil ? .none : .disclosure)
+  }
+
+  @ViewBuilder
+  private func customFieldAspect(_ id: UInt) -> some View {
+    if let customField = store.customFields[id] {
+      let field = DetailField.field(.customField(id))
+      let rawValue = viewModel.document.customFields.first { $0.field == id }?.value
+      switch CustomFieldFormatter.current.display(customField, rawValue) {
+      case .unset:
+        aspect(field, label: .notAssigned)
+      case .text(let text), .longText(let text):
+        aspect(field, label: .text(text))
+      case .url(let text):
+        aspect(field, label: .text(text), openItems: openItems(url: rawValue))
+      case .boolean(let value):
+        aspect(field, label: .text(String(localized: value ? .app(.yes) : .app(.no))))
+      case .documentLinks(let ids):
+        LinkedDocumentsAspect(
+          title: customField.name,
+          ids: ids,
+          systemImage: field.systemImage(customFields: store.customFields),
+          action: { activeFieldEdit = .customField(id) },
+          transitionID: .customField(id),
+          namespace: namespace,
+          accessory: editAccessory,
+          open: openDocument(id:))
+      case .invalid:
+        aspect(field, label: .invalid)
       }
     }
+  }
+
+  private var tagsSection: some View {
+    DocumentTagsSection(
+      tags: viewModel.document.tags.map { store.tags[$0] },
+      action: {
+        activeFieldEdit = .tags
+      },
+      transitionID: .tags,
+      namespace: namespace,
+      enabled: store.userCanChange(document: viewModel.document)
+    )
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(.app(.tags)))
+  }
+
+  @ViewBuilder
+  private func fieldElement(_ field: DetailField) -> some View {
+    let document = viewModel.document
+    switch field {
+    case .field(.asn):
+      aspect(
+        field,
+        label: document.asn.map { .text(String(localized: .app(.documentAsn($0)))) }
+          ?? .notAssigned)
+    case .field(.correspondent):
+      aspect(field, label: aspectLabel(id: document.correspondent, in: store.correspondents))
+    case .field(.documentType):
+      aspect(field, label: aspectLabel(id: document.documentType, in: store.documentTypes))
+    case .field(.created):
+      aspect(
+        field, label: .text(DocumentCell.dateFormatter.string(from: document.created)))
+    case .field(.storagePath):
+      aspect(field, label: aspectLabel(id: document.storagePath, in: store.storagePaths))
+    case .field(.owner):
+      aspect(
+        field,
+        label: aspectLabel(
+          id: { if case .user(let id) = document.owner { return id } else { return nil } }(),
+          in: store.users),
+        accessory: store.userCanChangePermissions(document: document) ? .edit : .locked)
+    case .field(.added):
+      infoAspect(
+        field,
+        label: document.added.map { .text(DocumentCell.dateFormatter.string(from: $0)) }
+          ?? .notAssigned)
+    case .field(.pageCount):
+      infoAspect(
+        field, label: document.pageCount.map { .text($0.formatted()) } ?? .notAssigned)
+    case .field(.notes):
+      infoAspect(
+        field, label: .text(document.notes.count.formatted()),
+        action: { activeSheet = .notes }, transitionID: .notes)
+    case .field(.tags):
+      tagsSection
+    case .field(.customField(let id)):
+      customFieldAspect(id)
+    case .customFieldsButton:
+      aspect(
+        field, label: .text(field.localizedName(customFields: store.customFields)), showsName: false
+      )
+    case .field:
+      EmptyView()
+    }
+  }
+
+  private var fieldsHeader: some View {
+    HStack {
+      Text(.app(.documentDetailFieldsHeader))
+        .font(.caption2)
+        .fontWeight(.semibold)
+        .textCase(.uppercase)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityAddTraits(.isHeader)
+
+      Spacer()
+
+      Button {
+        activeSheet = .detailFields
+      } label: {
+        Image(systemName: "slider.horizontal.3")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .frame(width: 44, height: 44)
+          .contentShape(.rect)
+          .backport.matchedTransitionSource(id: TransitionID.detailFields, in: namespace)
+      }
+      .buttonStyle(.plain)
+      // Keeps the full tap target without making the row as tall.
+      .padding(.vertical, -10)
+      .padding(.trailing, -8)
+      .accessibilityLabel(Text(.app(.documentDetailCustomizeFields)))
+    }
+  }
+
+  private var detailFields: some View {
+    // Inspector lays out one column so each aspect spans full width;
+    // iPhone keeps the two-column pill layout.
+    let columns = usesInspectorLayout ? 1 : 2
+    let customFields = store.customFields
+    let fields = visibleFields
+    let rows = DetailLayout.rows(
+      fields, columns: columns,
+      isWide: { DetailLayout.isWide($0, customFields: customFields) })
+
+    return VStack(alignment: .leading, spacing: 12) {
+      ForEach(rows, id: \.self) { row in
+        HStack(alignment: .top, spacing: 12) {
+          ForEach(row, id: \.self) { field in
+            fieldElement(field)
+              // Without a minimum a long label would claim more than its half.
+              .frame(minWidth: 0, maxWidth: .infinity)
+              .apply {
+                if let edit = FieldEdit(field) {
+                  $0.editPopover(
+                    forFieldEdit: edit, active: $activeFieldEdit,
+                    transitionNamespace: namespace
+                  ) {
+                    editor(for: edit)
+                  }
+                } else {
+                  $0
+                }
+              }
+          }
+          if row.count < columns,
+            !row.contains(where: { DetailLayout.isWide($0, customFields: customFields) })
+          {
+            Color.clear.frame(minWidth: 0, maxWidth: .infinity, maxHeight: 0)
+          }
+        }
+      }
+    }
+    .animation(.spring(duration: 0.25), value: fields)
   }
 
   @ViewBuilder
@@ -492,15 +674,18 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       badge: nil
     )
 
-    BottomBarButton(
-      label: .documentMetadata(.notes), image: "note.text",
-      action: {
-        activeSheet = .notes
-      },
-      transitionID: .notes,
-      namespace: namespace,
-      badge: viewModel.document.notes.count > 0 ? "\(viewModel.document.notes.count)" : nil
-    )
+    // The notes field opens them instead, and is the source of their transition.
+    if !visibleFields.contains(.field(.notes)) {
+      BottomBarButton(
+        label: .documentMetadata(.notes), image: "note.text",
+        action: {
+          activeSheet = .notes
+        },
+        transitionID: .notes,
+        namespace: namespace,
+        badge: viewModel.document.notes.count > 0 ? "\(viewModel.document.notes.count)" : nil
+      )
+    }
 
     BottomBarButton(
       label: .documentMetadata(.content), image: "doc.plaintext",
@@ -687,48 +872,32 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       .editPopover(
         forFieldEdit: .title,
         active: $activeFieldEdit,
-        // The text field takes focus on appear, which forces the sheet to full height anyway.
-        detents: [.large],
-        popoverSize: CGSize(width: 480, height: 240),
         transitionNamespace: namespace
       ) {
-        TitleEditSheet(viewModel: viewModel)
+        editor(for: .title)
       }
 
       readOnlyExplanation
 
       duplicatesNotice
 
-      detailAspects
-        .animation(.spring(duration: 0.25), value: viewModel.document)
+      VStack(alignment: .leading, spacing: 8) {
+        fieldsHeader
 
-      VStack(alignment: .leading, spacing: 6) {
-        Text(.app(.tags))
-          .font(.caption2)
-          .fontWeight(.semibold)
-          .textCase(.uppercase)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .truncationMode(.tail)
-
-        DocumentTagsSection(
-          tags: viewModel.document.tags.map { store.tags[$0] },
-          action: {
-            activeFieldEdit = .tags
-          },
-          transitionID: .tags,
-          namespace: namespace,
-          enabled: store.userCanChange(document: viewModel.document)
-        )
-        .editPopover(
-          forFieldEdit: .tags,
-          active: $activeFieldEdit,
-          detents: [.medium, .large],
-          transitionNamespace: namespace
-        ) {
-          TagsEditSheet(viewModel: viewModel)
-        }
+        detailFields
+          .animation(.spring(duration: 0.25), value: viewModel.document)
       }
+    }
+    .background(alignment: .top) {
+      Color.clear
+        .frame(height: 1)
+        .popover(item: unanchoredFieldEdit) { field in
+          DeferredPopoverContent(size: field.popoverSize) { editor(for: field) }
+            #if !targetEnvironment(macCatalyst)
+              .presentationDetents(field.detents)
+              .presentationCompactAdaptation(.sheet)
+            #endif
+        }
     }
     .animation(.spring(duration: 0.25), value: viewModel.duplicates)
   }
@@ -836,6 +1005,19 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  private func toggleKeptOffline() {
+    let documentID = viewModel.document.id
+    let kept = store.isKeptOffline(documentID)
+    Task {
+      do {
+        try await store.setKeptOffline(documentID, !kept)
+      } catch {
+        Logger.shared.error("Keeping a document offline failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
   var body: some View {
     Group {
       if usesInspectorLayout {
@@ -852,21 +1034,28 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         let kept = store.isKeptOffline(viewModel.document.id)
-        Button {
-          Task {
-            do {
-              try await store.setKeptOffline(viewModel.document.id, !kept)
-            } catch {
-              Logger.shared.error("Keeping a document offline failed: \(error)")
-              errorController.push(error: error)
+        let keptByView = store.keptOfflineBySavedViewsDescription(for: viewModel.document.id)
+        if let keptByView {
+          Menu {
+            Text(keptByView)
+            Button(action: toggleKeptOffline) {
+              Label(
+                localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+                systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+              )
             }
+          } label: {
+            Label(keptByView, systemImage: "arrow.down.circle.fill")
+              .labelStyle(.iconOnly)
           }
-        } label: {
-          Label(
-            localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
-            systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
-          )
-          .labelStyle(.iconOnly)
+        } else {
+          Button(action: toggleKeptOffline) {
+            Label(
+              localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+              systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+            )
+            .labelStyle(.iconOnly)
+          }
         }
       }
       ToolbarItem(placement: .topBarTrailing) {
@@ -934,7 +1123,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .sheet(item: $activeSheet) {
       if let pendingDuplicate {
         self.pendingDuplicate = nil
-        openDuplicate(id: pendingDuplicate)
+        openDocument(id: pendingDuplicate)
       }
     } content: { sheet in
       switch sheet {
@@ -966,9 +1155,24 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
       case .shareLink:
         ShareLinkView(document: viewModel.document)
+
+      case .detailFields:
+        NavigationStack {
+          DetailFieldsView()
+            .toolbar {
+              ToolbarItem(placement: .cancellationAction) {
+                CancelIconButton()
+              }
+            }
+        }
+        .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
       }
     }
     .namedShareSheet(item: $sharedFile)
+    .navigationDestination(item: $pushedDocument) { document in
+      DocumentDetailView(store: store, document: document)
+        .environment(\.isPushedWithoutPath, true)
+    }
 
     // A sheet at regular width is a small form sheet, so the PDF goes full
     // screen there. Two bindings rather than swapping modifiers, which would
@@ -989,6 +1193,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     // is looking at, and can toast over the screen that replaced it.
     .onDisappear {
       viewModel.cancelLoad()
+      openingDocument?.cancel()
+      openingDocument = nil
     }
 
     .onChange(of: routeManager.pendingRoute, initial: true, handlePendingRoute)
@@ -1050,13 +1256,13 @@ extension View {
   }
 
   /// Presents the per-field editor anchored to the source view. Renders as a
-  /// popover on regular size class and as a sheet (with the supplied detents)
+  /// popover on regular size class and as a sheet (with the field's detents)
   /// on compact via `presentationCompactAdaptation(.sheet)`. The shared
   /// `active` enum drives a derived isPresented binding so deep-link routing
   /// and aspect taps both flow through one piece of state.
   ///
-  /// `popoverSize` only affects the popover layer — sheets ignore it and
-  /// honour the supplied detents instead.
+  /// The field's `popoverSize` only affects the popover layer — sheets ignore it and
+  /// honour its detents instead.
   ///
   /// The zoom transition matching the field's pill is applied here, on the
   /// presented root, rather than inside `content()`: the deferred content is
@@ -1066,8 +1272,6 @@ extension View {
   fileprivate func editPopover<Content: View>(
     forFieldEdit field: FieldEdit,
     active: Binding<FieldEdit?>,
-    detents: Set<PresentationDetent> = [.medium, .large],
-    popoverSize: CGSize = CGSize(width: 420, height: 520),
     transitionNamespace: Namespace.ID,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
@@ -1087,10 +1291,10 @@ extension View {
       // visibly merge with the share/inspector buttons until the popover
       // host takes over. Deferring the first render of `content()` past
       // that frame keeps those modifiers from running in the wrong scope.
-      DeferredPopoverContent(size: popoverSize, content: content)
+      DeferredPopoverContent(size: field.popoverSize, content: content)
         .sheetZoomTransition(sourceID: field.transitionID, in: transitionNamespace)
         #if !targetEnvironment(macCatalyst)
-          .presentationDetents(detents)
+          .presentationDetents(field.detents)
           .presentationCompactAdaptation(.sheet)
         #endif
     }
@@ -1110,19 +1314,19 @@ extension Tag {
 #Preview("EditableAspect", traits: .sizeThatFitsLayout) {
   VStack(alignment: .leading, spacing: 12) {
     EditableAspect(
-      title: .app(.asn),
+      title: String(localized: .app(.asn)),
       label: .text(String(localized: .app(.documentAsn(42)))), systemImage: "qrcode")
     EditableAspect(
-      title: .app(.correspondent),
+      title: String(localized: .app(.correspondent)),
       label: .text("Preview Correspondent"), systemImage: "person.fill")
     EditableAspect(
-      title: .app(.documentType),
+      title: String(localized: .app(.documentType)),
       label: .text("Preview Type"), systemImage: "doc.fill")
     EditableAspect(
-      title: .app(.sortOrderOwner),
+      title: String(localized: .app(.sortOrderOwner)),
       label: .notAssigned, systemImage: "person.badge.key.fill")
     EditableAspect(
-      title: .app(.sortOrderOwner),
+      title: String(localized: .app(.sortOrderOwner)),
       label: .private, systemImage: "person.badge.key.fill")
 
     DocumentTagsSection(

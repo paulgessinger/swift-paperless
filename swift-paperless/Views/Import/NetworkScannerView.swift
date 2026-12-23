@@ -336,6 +336,10 @@ private struct ScanProgressView: View {
         .padding(.top, 8)
     }
     .padding()
+    // Auto-lock would suspend the app and stall the page transfer. This view
+    // is on screen exactly while a scan runs, whichever way the scan ends.
+    .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+    .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
   }
 }
 

@@ -546,9 +546,10 @@ public final class ServerSession {
     public var isClean: Bool { !failed && !cancelled }
   }
 
-  /// Throttled remote-delete reconcile: drop cached documents that no longer
-  /// exist on the server, fold in the changed-metadata delta, rebuild
-  /// saved-view membership, then collect query keys nothing can reach any more.
+  /// Throttled document reconcile: fold in the changed-metadata delta, drop
+  /// cached documents that no longer exist on the server, refetch those whose
+  /// attributes differ from the server's, rebuild saved-view membership, then
+  /// collect query keys nothing can reach any more.
   /// Soft-fail throughout. `force` bypasses the 300 s sub-throttle.
   @discardableResult
   public func reconcileDocuments(force: Bool = false) async -> ReconcileResult {
@@ -572,14 +573,14 @@ public final class ServerSession {
     var failedSweeps = 0
     var firstFailure: String?
 
-    // Each sweep carries its own catch. The delete sweep is the most
-    // failure-prone of the three — it fetches the server's entire live id set —
-    // and under one shared `do` its failure took the freshness delta *and* the
-    // membership rebuild down with it, so a single flaky request cost the whole
-    // reconcile. Cancellation is the exception: it means the pass as a whole is
-    // unwanted, so it stops the remaining sweeps instead of being stepped over.
+    // Each sweep carries its own catch, so one failing does not take the
+    // others down with it: the document sweep, which lists every document of
+    // the server, still runs when the delta before it fails. Cancellation is
+    // the exception: it means the pass as a whole is unwanted, so it stops the
+    // remaining sweeps instead of being stepped over.
     var result = ReconcileResult()
     var keptChanges = 0
+    var differingRows = 0
     func sweep(_ site: SyncFailureSite, _ body: () async throws -> Void) async {
       guard !result.cancelled else { return }
       do {
@@ -610,35 +611,35 @@ public final class ServerSession {
       }
     }
 
-    // Deletes first (correctness), then the changed-metadata delta (freshness),
-    // then what is kept offline, then the saved-view membership
-    // sweep (so newly-matched docs — now landed at detail by the delta — appear
-    // in every offline list). The delta and the membership sweep are no-ops
-    // unless *Entire library* is enabled.
+    // The changed-metadata delta first, so the document sweep after it (deletes,
+    // unknown ids, and attributes that differ) only finds what `modified` did
+    // not explain rather than fetching the delta's documents a second time.
+    // Then what is kept offline, then the saved-view membership sweep (so
+    // newly-matched docs — now landed at detail by the delta — appear in every
+    // offline list). The membership sweep is a no-op unless *Entire library* is
+    // enabled; the others run in every mode.
     //
     // The query-key GC goes last, in both modes: it drops the lists nothing
     // reaches any more, after the membership sweep has rewritten the ones that
     // stay.
     await NetworkTransfer.$category.withValue(.reconcile) {
-      await sweep(.deletions) { try await backend.reconcileDocumentDeletions() }
-      await sweep(.changes) {
-        try await backend.reconcileDocumentChanges { [weak self] in
-          // The delta finishing doesn't end the reconcile — the membership
-          // sweep runs after it — so fall back to the bare stage.
-          self?.report($0 ?? SyncActivity(stage: .reconcile), for: .reconcile)
-        }
+      // A sweep finishing doesn't end the reconcile, so its `nil` falls back to
+      // the bare stage.
+      let progress: SyncProgressReporter = { [weak self] in
+        self?.report($0 ?? SyncActivity(stage: .reconcile), for: .reconcile)
+      }
+      await sweep(.changes) { try await backend.reconcileDocumentChanges(progress: progress) }
+      await sweep(.deletions) {
+        differingRows = try await backend.reconcileDocumentIDs(progress: progress)
       }
       // The view sweeps report which view they are on; in between, the bare
       // stage.
-      let viewProgress: SyncProgressReporter = { [weak self] in
-        self?.report($0 ?? SyncActivity(stage: .reconcile), for: .reconcile)
-      }
       await sweep(.keptOffline) {
-        keptChanges = try await backend.reconcileKeptOffline(progress: viewProgress)
+        keptChanges = try await backend.reconcileKeptOffline(progress: progress)
       }
       report(SyncActivity(stage: .reconcile), for: .reconcile)
       await sweep(.membership) {
-        try await backend.reconcileSavedViewMembership(progress: viewProgress)
+        try await backend.reconcileSavedViewMembership(progress: progress)
       }
       report(SyncActivity(stage: .reconcile), for: .reconcile)
       await sweep(.reachability) { try await backend.collectUnreachableQueries() }
@@ -680,9 +681,14 @@ public final class ServerSession {
         try await backend.database.setLastRefreshedAt(Date(), serverID: backend.serverID)
       }
     }
+    // Beside the first failure, how many rows the document sweep found
+    // differing from the server's attributes.
+    let notes = [firstFailure, differingRows > 0 ? "\(differingRows) rows differed" : nil]
+      .compactMap { $0 }
     await recorder.end(
       row, result.cancelled ? .cancelled : result.failed ? .failed : .ok,
-      message: firstFailure, succeeded: result.succeeded, failed: failedSweeps)
+      message: notes.isEmpty ? nil : notes.joined(separator: "; "),
+      succeeded: result.succeeded, failed: failedSweeps)
     return result
   }
 

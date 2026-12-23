@@ -94,26 +94,37 @@ public struct QueryStatus: Equatable, Sendable {
   public var totalCount: UInt?
   public var localCount: Int
   public var orderStale: Bool
-  /// A fill paged this query to the end (`query_meta.filled_at` is stamped) and
-  /// nothing has cut its tail since. `false` for a never-filled key, for one
-  /// whose last fill stopped short (page 1's replace clears the stamp, so only a
-  /// fill that reaches the end sets it again), and for one a storage cap
+  /// A fill paged this query to the end — or a kept saved view's sync wrote
+  /// its full order after fetching its rows — (`query_meta.filled_at` is
+  /// stamped) and nothing has cut its tail since. `false` for a never-completed
+  /// key, for one whose last fill stopped short (page 1's replace clears the
+  /// stamp, so only a complete pass sets it again), and for one a storage cap
   /// truncated (the stamp survives that, but the order no longer reaches the
   /// total). The list uses this to tell a truncated cache from a complete one
   /// when its fill fails.
   public var isComplete: Bool
+  /// When a fill or kept-view sync last completed this query; `nil` if none has
+  /// since the last fill started.
+  public var filledAt: Date?
   /// Advances on every mark, so an observer sees a new mark on an order that
   /// is already stale.
   public var orderGeneration: QueryOrderGeneration
 
   public init(
     totalCount: UInt?, localCount: Int, orderStale: Bool, isComplete: Bool = false,
-    orderGeneration: QueryOrderGeneration = .initial
+    filledAt: Date? = nil, orderGeneration: QueryOrderGeneration = .initial
   ) {
     self.totalCount = totalCount
     self.localCount = localCount
     self.orderStale = orderStale
     self.isComplete = isComplete
+    self.filledAt = filledAt
     self.orderGeneration = orderGeneration
+  }
+
+  /// Whether the order is the query's whole membership as of `date` or later.
+  public func isComplete(since date: Date) -> Bool {
+    guard isComplete, let filledAt else { return false }
+    return filledAt >= date
   }
 }

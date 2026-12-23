@@ -41,7 +41,8 @@ struct DocumentCacheTests {
 
     var input = Document(
       id: 1, title: "Invoice", asn: 42, documentType: 2, correspondent: 3,
-      created: date(1000), tags: [4, 5], added: date(2000), modified: date(3000),
+      created: Calendar.current.startOfDay(for: date(1000)), tags: [4, 5], added: date(2000),
+      modified: date(3000),
       originalFileName: "scan.pdf", archivedFileName: "archive.pdf", mimeType: "application/pdf",
       storagePath: 6, owner: .user(7), pageCount: 3, notes: NotesPayload(count: 2),
       versions: [
@@ -372,6 +373,41 @@ struct DocumentCacheTests {
     try await database.replaceQueryOrder(
       queryKey: key, serverID: server, orderedIDs: [2, 1], basis: .initial)
     #expect(try await database.queryFillCompletedAt(queryKey: key, serverID: server) == stamped)
+  }
+
+  @Test("replaceQueryOrder with markComplete marks an unfilled query complete")
+  func replaceQueryOrderCanMarkComplete() async throws {
+    let server = UUID()
+    let database = try database(server)
+    let key = QueryKey(sentinel: "kept-view")
+    try await database.upsertDocuments([doc(1, "A"), doc(2, "B")], serverID: server)
+
+    try await database.replaceQueryOrder(
+      queryKey: key, serverID: server, orderedIDs: [1, 2], basis: .initial, markComplete: true)
+
+    let status = try await database.queryStatus(queryKey: key, serverID: server)
+    #expect(status.totalCount == 2)
+    #expect(status.isComplete)
+    #expect(try await database.queryFillCompletedAt(queryKey: key, serverID: server) != nil)
+  }
+
+  @Test("replaceQueryOrder with markComplete still marks the order stale when deletion log evicted")
+  func replaceQueryOrderMarkCompleteWithEvictedDeletionLog() async throws {
+    let server = UUID()
+    let database = try database(server)
+    let key = QueryKey(sentinel: "kept-view")
+    try await database.upsertDocuments([doc(1, "A"), doc(2, "B")], serverID: server)
+
+    let basis = try await database.queryWriteBasis(queryKey: key, serverID: server)
+    let flood = (UInt(1000)...UInt(1000 + DocumentDeletionLog.defaultCapacity))
+    try await database.deleteDocuments(serverID: server, removedIDs: Array(flood))
+
+    try await database.replaceQueryOrder(
+      queryKey: key, serverID: server, orderedIDs: [1, 2], basis: basis, markComplete: true)
+
+    let status = try await database.queryStatus(queryKey: key, serverID: server)
+    #expect(status.isComplete)
+    #expect(status.orderStale)
   }
 
   // MARK: - Order staleness

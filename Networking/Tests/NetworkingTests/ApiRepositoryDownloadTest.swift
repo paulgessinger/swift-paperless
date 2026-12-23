@@ -4,6 +4,7 @@
 //
 
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Testing
@@ -62,6 +63,8 @@ actor InMemoryFileIndex: FileIndex {
     var checksum: String?
     var storedAt: Date
     var accessed: Bool
+    /// What came with the row, for an index that searches texts.
+    var text: String? = nil
   }
 
   private(set) var entries: [ContentStore.Key: Entry] = [:]
@@ -84,20 +87,21 @@ actor InMemoryFileIndex: FileIndex {
       storedAt: storedAt, accessed: accessed)
   }
 
+  func recordText(
+    _ text: String, at key: ContentStore.Key, documentID: UInt, size: Int64, modified: Date?,
+    checksum: String?, storedAt: Date, accessed: Bool
+  ) async throws {
+    entries[key] = Entry(
+      documentID: documentID, size: size, modified: modified, checksum: checksum,
+      storedAt: storedAt, accessed: accessed, text: text)
+  }
+
   func recordAccess(_ key: ContentStore.Key, at date: Date) async throws {
     accesses.append(key)
   }
 
   func forget(_ key: ContentStore.Key) async throws {
     entries[key] = nil
-  }
-
-  /// Wait for the fire-and-forget access records to land.
-  func accessCount(awaiting expected: Int = 1) async -> Int {
-    for _ in 0..<50 where accesses.count < expected {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    return accesses.count
   }
 }
 
@@ -251,7 +255,9 @@ struct ApiRepositoryDownloadTest {
     #expect(await index.accesses.isEmpty)
     _ = try await repo.download(document: Self.makeDocument())
 
-    #expect(await index.accessCount(awaiting: 2) == 2)
+    // The access records are fire-and-forget.
+    try await waitUntil { await index.accesses.count >= 2 }
+    #expect(await index.accesses.count == 2)
     let document = Self.makeDocument()
     #expect(
       await index.accesses == [
@@ -780,6 +786,7 @@ struct ApiRepositoryDownloadTest {
     #expect(entry.checksum == ContentStore.checksum(of: "Rechnung 4711"))
     #expect(entry.size == store.size(of: Self.contentKey))
     #expect(entry.accessed)
+    #expect(entry.text == "Rechnung 4711")
   }
 
   @Test("The stored text is read without the network and without recording an access")
@@ -884,6 +891,7 @@ struct ApiRepositoryDownloadTest {
     #expect(try store.text(for: eight) == "eight")
     #expect(await index.entries[eight]?.documentID == 8)
     #expect(await index.entries[eight]?.accessed == false)
+    #expect(await index.entries[eight]?.text == "eight")
   }
 
   @Test("Without the id filter each document is fetched on its own and its text kept")

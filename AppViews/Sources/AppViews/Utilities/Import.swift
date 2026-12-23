@@ -39,15 +39,19 @@ public func createPDFFrom(photos: [PhotosPickerItem]) async throws -> URL {
   Logger.shared.debug("Creating PDF from \(photos.count) PhotosPickerItems")
   var images: [UIImage] = []
   for item in photos {
-    guard let image = try await item.loadTransferable(type: Image.self) else {
-      Logger.shared.error("loadTransferableImage returned nil instead of image")
+    // Load the encoded bytes rather than `Image`: SwiftUI's `Image` importer
+    // returns nil for some photos the picker delivers (#334).
+    guard let data = try await item.loadTransferable(type: Data.self) else {
+      Logger.shared.error(
+        "loadTransferable returned nil instead of data, content types: \(item.supportedContentTypes)"
+      )
       throw DocumentImportError.nilTransferableImage
     }
 
-    let renderer = ImageRenderer(content: image)
-
-    guard let uiImage = renderer.uiImage else {
-      Logger.shared.error("Image renderer returned nil instead of UIImage")
+    guard let uiImage = UIImage(data: data) else {
+      Logger.shared.error(
+        "Could not decode \(data.count) bytes of picked photo, content types: \(item.supportedContentTypes)"
+      )
       throw DocumentImportError.imageRenderFailed
     }
     images.append(uiImage)

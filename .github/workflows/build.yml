@@ -8,23 +8,31 @@ on:
       - "develop/**"
       - "release/**"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
       - develop
       - "develop/**"
       - "release/**"
+  # The full suite, as a backstop for the change-based selection below and for
+  # runner image updates.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # Pull requests run only the jobs whose inputs changed; pushes run everything.
+  # Pull requests and pushes run only the jobs and package tests whose inputs
+  # changed; a push compares with the commit before it. Scheduled and manual
+  # runs test everything.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -32,17 +40,28 @@ jobs:
       pull-requests: read
     outputs:
       app: ${{ steps.decide.outputs.app }}
+      macos: ${{ steps.decide.outputs.macos }}
+      packages: ${{ steps.decide.outputs.packages }}
       scripts: ${{ steps.decide.outputs.scripts }}
       telemetry: ${{ steps.decide.outputs.telemetry }}
       # The gated jobs this run does not need, for the CI job's allowed-skips.
       skips: ${{ steps.decide.outputs.skips }}
+    env:
+      FILTER: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
     steps:
+      # For .ci/changes.py, and for paths-filter on a push, which has no API
+      # file list and diffs the checkout instead.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Everything can affect the app except the paths listed here, so a new
-      # top-level directory runs the Swift jobs until it is added.
+      # top-level directory runs the app build until it is added.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        if: github.event_name == 'pull_request'
+        if: env.FILTER == 'true'
         id: app
         with:
+          # A push compares with the branch's previous commit.
+          base: ${{ github.event_name == 'push' && github.ref_name || '' }}
           predicate-quantifier: every
           filters: |
             app:
@@ -62,11 +81,25 @@ jobs:
               - "!.github/workflows/docs.yml"
               - "!.github/workflows/filter-rules.yml"
               - "!.github/workflows/crowdin*.yml"
+      # A package's tests depend only on its own directory, the local packages
+      # it depends on, the toolchain, and this workflow.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        if: github.event_name == 'pull_request'
+        if: env.FILTER == 'true'
         id: tools
         with:
+          base: ${{ github.event_name == 'push' && github.ref_name || '' }}
           filters: |
+            toolchain:
+              - ".xcode-version"
+              - ".github/workflows/build.yml"
+              - ".github/actions/swift-package-test/**"
+              - ".ci/package-tests-project.sh"
+            common: "Common/**"
+            datamodel: "DataModel/**"
+            networking: "Networking/**"
+            persistence: "Persistence/**"
+            scanning: "Scanning/**"
+            appshared: "AppShared/**"
             scripts:
               - "scripts/**"
               - ".ci/**"
@@ -75,104 +108,28 @@ jobs:
             telemetry:
               - "telemetry-collector/**"
               - ".github/workflows/build.yml"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       - id: decide
         env:
-          APP: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
-          SCRIPTS: ${{ github.event_name != 'pull_request' || steps.tools.outputs.scripts == 'true' }}
-          TELEMETRY: ${{ github.event_name != 'pull_request' || steps.tools.outputs.telemetry == 'true' }}
-        run: |
-          skips=()
-          [ "$APP" = true ] || skips+=(build test)
-          [ "$SCRIPTS" = true ] || skips+=(release-tools)
-          [ "$TELEMETRY" = true ] || skips+=(telemetry-collector)
-          {
-            echo "app=$APP"
-            echo "scripts=$SCRIPTS"
-            echo "telemetry=$TELEMETRY"
-            echo "skips=$(IFS=,; echo "${skips[*]}")"
-          } | tee -a "$GITHUB_OUTPUT"
+          # Empty when the filters did not run: everything counts as changed.
+          APP_CHANGES: ${{ steps.app.outputs.changes }}
+          TOOL_CHANGES: ${{ steps.tools.outputs.changes }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: uv run --locked --project scripts --only-group ci python .ci/changes.py
 
-  build:
+  # One job for the package tests and the app build: GitHub caps concurrent
+  # macOS jobs per account, and each job pays its own setup.
+  macos:
+    name: macOS build & test
     needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ${{ matrix.macos }}
-    timeout-minutes: 40
-    strategy:
-      matrix:
-        include:
-          - macos: xcode-27
-            ios: "27.0"
-            xcode: default
-      fail-fast: false
-    name: "iOS ${{ matrix.ios }} (Xcode ${{ matrix.xcode }}, ${{ matrix.macos }})"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read Xcode version
-        id: xcode-version
-        run: |
-          if [ "${{ matrix.xcode }}" = "default" ]; then
-            echo "version=$(cat .xcode-version)" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=${{ matrix.xcode }}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "${{ steps.xcode-version.outputs.version }}"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Cache SwiftPM sources
-        # Validation only, including release/**: no artifacts are published here.
-        # actions/cache v6.1.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
-        with:
-          path: SourcePackages
-          key: spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ hashFiles('**/Package.swift', 'project.yml', 'swift-paperless.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-          restore-keys: |
-            spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
-
-      - name: Build application
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -scheme swift-paperless \
-            -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=${{ matrix.ios }}" \
-            -clonedSourcePackagesDirPath SourcePackages \
-            -disableAutomaticPackageResolution \
-            -skipPackagePluginValidation -skipMacroValidation \
-            CODE_SIGN_IDENTITY="" \
-            | xcbeautify
-
-  test:
-    name: "swift tests ${{ matrix.package }}"
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.macos == 'true'
     runs-on: xcode-27
-    timeout-minutes: 25
-    # Only Common's own job declares the macro tests; set for a package that
-    # depends on Common, it would make that build compile swift-syntax.
+    timeout-minutes: 60
     env:
-      SWP_MACRO_TESTS: ${{ matrix.package == 'Common' && '1' || '' }}
-
-    strategy:
-      matrix:
-        package:
-          - DataModel
-          - Common
-          - Networking
-          - Persistence
-          - AppShared
-          - Scanning
-
+      PACKAGES: ${{ needs.changes.outputs.packages }}
+      IOS_VERSION: "27.0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -187,21 +144,169 @@ jobs:
         with:
           xcode-version: "${{ steps.xcode-version.outputs.version }}"
 
-      - name: Cache SwiftPM build
-        # Validation only, including release/**: no artifacts are published here.
-        # actions/cache v6.1.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+      # Each test and build step runs after an earlier one failed, so a run
+      # reports every failure at once.
+      - name: Common tests
+        uses: ./.github/actions/swift-package-test
+        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' && contains(fromJSON(env.PACKAGES), 'Common') }}
         with:
-          path: ${{ matrix.package }}/.build
-          key: spm-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.swift', matrix.package), format('{0}/Package.resolved', matrix.package)) }}
+          package: Common
+          xcode-version: ${{ steps.xcode-version.outputs.version }}
+
+      # The other packages' tests run in one xcodebuild invocation, which plans
+      # and builds their shared dependencies once (.ci/package-tests-project.sh).
+      - name: Plan Xcode steps
+        id: plan
+        if: ${{ !cancelled() && steps.xcode-version.outcome == 'success' }}
+        env:
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          packages=$(jq -r '[.[] | select(. != "Common")] | join(" ")' <<< "$PACKAGES")
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          if [ -n "$packages" ] || [ "$APP" = true ]; then
+            echo "xcode=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install XcodeGen
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
+        run: brew install xcodegen
+
+      # Every branch restores the caches below; only main saves them, so pull
+      # requests do not fill the repository's cache quota with copies.
+      - name: Restore SwiftPM sources
+        id: restore-spm
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
+        # Validation only, including release/**: no artifacts are published here.
+        # actions/cache/restore v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+        with:
+          path: SourcePackages
+          key: spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ hashFiles('**/Package.swift', 'project.yml', 'swift-paperless.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: |
-            spm-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ matrix.package }}-
+            spm-xcode-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
-      - name: Show resolved dependencies
-        run: swift package show-dependencies --package-path ${{ matrix.package }}
+      # Xcode's compilation cache is keyed by content, not file timestamps, so
+      # it also serves sources after a fresh checkout. The package tests and the
+      # app build share it through COMPILATION_CACHE_CAS_PATH. Each main run
+      # saves a new entry under its commit; the prune-compilation-cache job
+      # deletes the older ones.
+      - name: Restore compilation cache
+        id: restore-cc
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' }}
+        # Validation only, including release/**: no artifacts are published here.
+        # actions/cache/restore v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+        with:
+          path: CompilationCache
+          key: xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            xcode-cc-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
-      - name: Run ${{ matrix.package }} tests
-        run: swift test --package-path ${{ matrix.package }} --jobs 4
+      # The project lists only the packages under test: xcodebuild builds every
+      # testable in a scheme, even with -only-testing.
+      - name: Package tests
+        id: package-tests
+        if: ${{ !cancelled() && steps.plan.outputs.packages != '' }}
+        # Guards against a stalled package checkout.
+        timeout-minutes: 30
+        env:
+          PACKAGE_TESTS: ${{ steps.plan.outputs.packages }}
+        run: |
+          set -o pipefail
+          read -ra packages <<< "$PACKAGE_TESTS"
+          .ci/package-tests-project.sh "${packages[@]}"
+          xcodebuild test \
+            -project build/PackageTests.xcodeproj \
+            -scheme PackageTests \
+            -destination platform=macOS \
+            -derivedDataPath DerivedData-packages \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation -skipMacroValidation \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/CompilationCache" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            | tee "$RUNNER_TEMP/package-tests.log" \
+            | xcbeautify
+
+      - name: Generate project
+        id: generate
+        if: ${{ !cancelled() && steps.plan.outputs.xcode == 'true' && needs.changes.outputs.app == 'true' }}
+        run: xcodegen generate
+
+      # Past COMPILATION_CACHE_LIMIT_SIZE, Xcode starts a new cache generation
+      # and drops the old one at the next rotation, so the directory peaks at
+      # about twice the limit.
+      - name: Build application
+        id: build
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -scheme swift-paperless \
+            -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=$IOS_VERSION" \
+            -derivedDataPath DerivedData \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGN_IDENTITY="" \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/CompilationCache" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            | tee "$RUNNER_TEMP/build.log" \
+            | xcbeautify
+
+      # Xcode ends each build with "N hits / M cacheable tasks (P%)".
+      - name: Report compilation cache hits
+        if: ${{ !cancelled() && steps.restore-cc.outcome == 'success' }}
+        run: |
+          {
+            echo "### Compilation cache"
+            for log in package-tests build; do
+              file="$RUNNER_TEMP/$log.log"
+              [ -f "$file" ] || continue
+              hits=$(grep -oE '[0-9]+ hits / [0-9]+ cacheable tasks \([0-9]+%\)' "$file" | tail -1)
+              echo "- $log: ${hits:-no summary}"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save SwiftPM sources
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore-spm.outputs.cache-hit != 'true' && (steps.package-tests.outcome == 'success' || steps.build.outcome == 'success') }}
+        # actions/cache/save v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: SourcePackages
+          key: ${{ steps.restore-spm.outputs.cache-primary-key }}
+
+      # Also after a failed build: its entries are keyed by content and stay valid.
+      - name: Save compilation cache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore-cc.outcome == 'success' && steps.restore-cc.outputs.cache-hit != 'true' && (steps.package-tests.outcome != 'skipped' || steps.build.outcome != 'skipped') }}
+        # actions/cache/save v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: CompilationCache
+          key: ${{ steps.restore-cc.outputs.cache-primary-key }}
+
+  # Each main build saves a compilation cache under its own commit. Keeping only
+  # the newest stops them from evicting the other caches from the repository's
+  # quota. A separate job, so the macOS job's token never gets actions: write.
+  prune-compilation-cache:
+    name: Prune compilation caches
+    needs: macos
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.macos.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete all but the newest compilation cache
+        run: |
+          gh cache list --ref refs/heads/main --key xcode-cc- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[1:][].id' \
+            | xargs -r -n1 gh cache delete
 
   lint:
     runs-on: ubuntu-latest
@@ -243,7 +348,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Run tests with coverage
@@ -263,7 +368,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - run: python3 -I scripts/fetch_vendor.py
@@ -272,16 +377,15 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pyright
 
-  # The only check branch protection requires. The other job names embed matrix
-  # values (iOS/Xcode/runner versions) that change with every toolchain bump;
-  # gating on this one job keeps the required-check list stable. `always()` is
-  # needed so a failed dependency fails this job instead of skipping it, which
-  # GitHub would count as passing.
+  # The only check branch protection requires. Job names can change, for
+  # example with a toolchain bump; gating on this one job keeps the required-check
+  # list stable. `always()` is needed so a failed dependency fails this job
+  # instead of skipping it, which GitHub would count as passing.
   all-green:
     name: CI
     if: always()
-    needs: [changes, build, test, lint, release-tools, telemetry-collector]
-    runs-on: ubuntu-latest
+    needs: [changes, macos, lint, release-tools, telemetry-collector]
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0

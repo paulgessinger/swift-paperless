@@ -1,0 +1,1 @@
+- Signing in with an identity provider no longer fails after the server's database was restored or migrated

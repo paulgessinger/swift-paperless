@@ -17,11 +17,12 @@ struct ApiDocumentNote: Decodable, Sendable {
   var note: String
   var created: Date
   var user: DocumentNote.User?
+  var format: DocumentNote.Format
 
   // Required because of the custom init(from:) below (needed for the polymorphic
   // `user` field) — that opts out of Codable's auto-synthesized CodingKeys.
   enum CodingKeys: String, CodingKey {
-    case id, note, created, user
+    case id, note, created, user, format
   }
 
   init(from decoder: any Decoder) throws {
@@ -29,6 +30,8 @@ struct ApiDocumentNote: Decodable, Sendable {
     id = try container.decode(UInt.self, forKey: .id)
     note = try container.decode(String.self, forKey: .note)
     created = try container.decode(Date.self, forKey: .created)
+    // Missing before paperless-ngx 3.5.
+    format = try container.decodeIfPresent(DocumentNote.Format.self, forKey: .format) ?? .plain
 
     if container.contains(.user) {
       if try container.decodeNil(forKey: .user) {
@@ -48,16 +51,19 @@ struct ApiDocumentNote: Decodable, Sendable {
 
 extension ApiDocumentNote {
   var domain: DocumentNote {
-    DocumentNote(id: id, note: note, created: created, user: user)
+    DocumentNote(id: id, note: note, created: created, user: user, format: format)
   }
 }
 
 // MARK: - Wire type for creating a document note (POST body)
 
+// Servers before paperless-ngx 3.5 ignore `format`.
 struct ApiDocumentNoteCreate: Encodable, Sendable {
   var note: String
+  var format: DocumentNote.Format
 
   init(from proto: ProtoDocument.Note) {
     note = proto.note
+    format = proto.format
   }
 }

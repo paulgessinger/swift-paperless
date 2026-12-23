@@ -40,6 +40,10 @@ public enum StoragePolicy {
   /// never costs a write per tap.
   public static let accessCoalescing: TimeInterval = 60
 
+  /// How long the reclaimer holds a pool's evictable total against the budget
+  /// before reading it from the index again.
+  public static let evictableTotalMaxAge: TimeInterval = 60
+
   /// How many library file downloads are handed to the system at once; the
   /// window is refilled as they finish, so the queue iOS holds stays small.
   public static let libraryDownloadWindow = 8

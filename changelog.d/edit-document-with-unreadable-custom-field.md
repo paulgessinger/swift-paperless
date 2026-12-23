@@ -1,0 +1,1 @@
+- Editing the title, tags or other details of a document now saves when one of its custom fields holds a value the app cannot read

@@ -654,16 +654,10 @@ private struct KeptOfflineViewsView: View {
 
   let status: OfflineStatus?
 
-  private var views: [(id: UInt, savedView: SavedView?)] {
-    store.keptOfflineViewIDs
-      .map { (id: $0, savedView: store.savedViews[$0]) }
-      .sorted { ($0.savedView?.name ?? "") < ($1.savedView?.name ?? "") }
-  }
-
   var body: some View {
     Form {
       Section {
-        ForEach(views, id: \.id) { view in
+        ForEach(store.keptOfflineSavedViews, id: \.id) { view in
           LabeledContent {
             Text(keptFilesText(status?.keptOfflineViewProgress[view.id] ?? .zero))
               .foregroundStyle(.secondary)

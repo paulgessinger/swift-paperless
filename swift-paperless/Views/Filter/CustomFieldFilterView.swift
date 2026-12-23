@@ -154,6 +154,14 @@ private struct OpView: View {
   }
 }
 
+#Preview("Relative date") {
+  @Previewable @State var expr = ExprContent(id: 3, op: .gte, arg: .string("30 days ago"))
+
+  PreviewHelper {
+    ExprView(expr: $expr)
+  }
+}
+
 private struct MultiPicker<T, Content, Label>: View
 where Content: View, Label: View, T: CustomStringConvertible & Hashable {
   let content: (T) -> Content
@@ -262,10 +270,113 @@ private struct WarningView<Content: View>: View {
   }
 }
 
+private struct DateArgView: View {
+  typealias RelativeDate = CustomFieldQuery.RelativeDate
+
+  let label: String
+  @Binding var value: CustomFieldQuery.Argument
+  let allowsRelativeDates: Bool
+
+  private enum Mode: Hashable {
+    case fixed
+    case relative
+  }
+
+  private static var today: Date { Calendar.current.startOfDay(for: .now) }
+  private static let defaultAmount = 30
+
+  @FocusState private var amountFocused: Bool
+  // Changing it recreates the amount field, so its text shows the amount again.
+  @State private var amountFieldID = 0
+
+  private var mode: Binding<Mode> {
+    Binding(
+      get: { value.relativeDate == nil ? .fixed : .relative },
+      set: { mode in
+        guard mode != (value.relativeDate == nil ? .fixed : .relative) else { return }
+        switch mode {
+        case .fixed: value.date = Self.today
+        case .relative: value.relativeDate = RelativeDate(.daysAgo, amount: Self.defaultAmount)
+        }
+      })
+  }
+
+  var body: some View {
+    let relativeDate = value.relativeDate
+    // An expression the app doesn't read, such as "1 month ago" written through
+    // the API. It is kept unless the user replaces it.
+    if relativeDate == nil, value.date == nil, !value.text.isEmpty {
+      LabeledContent(label) {
+        Text(verbatim: value.text)
+      }
+      Button(.customFields(.queryUseFixedDate)) {
+        value.date = Self.today
+      }
+    } else {
+      if allowsRelativeDates || relativeDate != nil {
+        Picker(label, selection: mode) {
+          Text(.customFields(.queryDateFixed)).tag(Mode.fixed)
+          Text(.customFields(.queryDateRelative)).tag(Mode.relative)
+        }
+        .pickerStyle(.segmented)
+      }
+
+      if let relativeDate {
+        if relativeDate.unit.takesAmount {
+          VStack(alignment: .leading) {
+            Text(.customFields(.queryRelativeDateAmount))
+              .font(.caption)
+            NumberField(
+              String(localized: .customFields(.queryRelativeDateAmount)),
+              value: Binding(
+                get: { Decimal(relativeDate.amount) },
+                set: { amount in
+                  // Without a number (the field was cleared), the amount stays,
+                  // so the field doesn't refill with 0 while typing. Leaving
+                  // the field shows the amount again.
+                  if let amount = amount.flatMap({ Int("\($0)") }) {
+                    value.relativeDate?.amount = amount
+                  }
+                }),
+              fractionDigits: 0
+            )
+            .focused($amountFocused)
+            .id(amountFieldID)
+            .onChange(of: amountFocused) {
+              if !amountFocused { amountFieldID += 1 }
+            }
+          }
+        }
+        Picker(
+          .customFields(.queryRelativeDateUnit),
+          selection: Binding(
+            get: { relativeDate.unit },
+            set: { unit in
+              // Today has no amount of its own; leaving it starts from the
+              // same default as switching to relative.
+              let amount = relativeDate.unit.takesAmount ? relativeDate.amount : Self.defaultAmount
+              value.relativeDate = RelativeDate(unit, amount: amount)
+            })
+        ) {
+          ForEach(RelativeDate.Unit.allCases, id: \.self) { unit in
+            Text(relativeDate.unitLabel(unit)).tag(unit)
+          }
+        }
+      } else {
+        DatePicker(
+          label,
+          selection: Binding(get: { value.date ?? .now }, set: { value.date = $0 }),
+          displayedComponents: .date)
+      }
+    }
+  }
+}
+
 private struct ExprArgView: View {
   let kind: CustomFieldQuery.ArgumentKind
   let field: CustomField
   @Binding var value: CustomFieldQuery.Argument
+  var allowsRelativeDates = false
 
   private var label: String { String(localized: .customFields(.queryArgumentLabel)) }
 
@@ -289,10 +400,7 @@ private struct ExprArgView: View {
           label, value: $value.number,
           fractionDigits: kind == .integer ? 0 : field.dataType == .monetary ? 2 : 38))
     case .date:
-      DatePicker(
-        label,
-        selection: Binding(get: { value.date ?? .now }, set: { value.date = $0 }),
-        displayedComponents: .date)
+      DateArgView(label: label, value: $value, allowsRelativeDates: allowsRelativeDates)
     case .option:
       Picker(label, selection: $value.text) {
         ForEach(field.extraData.selectOptions) { option in
@@ -329,12 +437,7 @@ private struct ExprView: View {
 
   /// Changes the field or operator, and the argument along with them.
   private func update(_ change: (inout ExprContent) -> Void) {
-    var new = expr
-    change(&new)
-    if let field = store.customFields[new.id], let kind = new.op.argumentKind(for: field.dataType) {
-      new.arg = new.arg.fitted(to: kind, options: field.extraData.selectOptions)
-    }
-    expr = new
+    expr = expr.changing(fields: store.customFields, change)
   }
 
   var body: some View {
@@ -362,7 +465,9 @@ private struct ExprView: View {
           }
 
           if let kind = expr.op.argumentKind(for: field.dataType) {
-            ExprArgView(kind: kind, field: field, value: $expr.arg)
+            ExprArgView(
+              kind: kind, field: field, value: $expr.arg,
+              allowsRelativeDates: store.repository.supports(feature: .customFieldRelativeDates))
           } else {
             WarningView {
               Text(.customFields(.invalidOperatorForField))

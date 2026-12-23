@@ -79,7 +79,8 @@ extension Database {
         .filter { !excluding.contains($0.record.id) }
         .prefix(limit)
         .map { record, kinds in
-          let document = record.domain
+          // Only the version is read; tags and custom fields play no part.
+          let document = record.domain(tags: [], customFields: .init())
           return LibraryFileCandidate(
             documentID: record.id, versionID: document.currentVersionID,
             versionQueryID: document.versionQueryID, modified: record.modified ?? Date(),
@@ -110,7 +111,8 @@ extension Database {
             """,
           arguments: [serverID, below.map(Int64.init) ?? .max, limit]
         ).map { record in
-          let document = record.domain
+          // Only the version is read; tags and custom fields play no part.
+          let document = record.domain(tags: [], customFields: .init())
           return LibraryFileCandidate(
             documentID: record.id, versionID: document.currentVersionID,
             versionQueryID: document.versionQueryID, modified: record.modified ?? Date(),
@@ -194,8 +196,10 @@ extension Database {
     return stream(observation)
   }
 
-  /// Live set of the server's documents whose current version has a fresh
-  /// archive on the device: what the list's availability badge reads.
+  /// Live set of the server's documents whose current version has an archive
+  /// on the device: what the list's availability badge reads. The archive need
+  /// not be fresh: every metadata edit bumps `modified`, and the file is still
+  /// there.
   public func observeDownloadedDocumentIDs(serverID: UUID)
     -> AsyncThrowingStream<Set<UInt>, Error>
   {
@@ -207,8 +211,7 @@ extension Database {
             db,
             sql: """
               SELECT d.id FROM document d
-              WHERE d.server_id = ? AND d.modified IS NOT NULL
-                AND \(Self.freshFileExists(.archive))
+              WHERE d.server_id = ? AND \(Self.fileExists(.archive))
               """,
             arguments: [serverID]))
       }
@@ -232,16 +235,18 @@ extension Database {
     """
   }
 
-  /// A thumbnail for the document's current version, correlated on `d`. Any
-  /// row will do: the image cache records its own without a `modified`.
-  private static let thumbnailExists = """
+  /// A file of `kind` for the document's current version, whatever `modified`
+  /// it was fetched against, correlated on `d`.
+  private static func fileExists(_ kind: ContentStore.Kind) -> String {
+    """
     EXISTS (
       SELECT 1 FROM file f
       WHERE f.server_id = d.server_id
         AND f.version_id = COALESCE(NULLIF(d.current_version_id, 0), d.id)
-        AND f.kind = 'thumbnail'
+        AND f.kind = '\(kind.rawValue)'
     )
     """
+  }
 
   /// A document of the server bound first whose text is missing or stale,
   /// on `document d`.
@@ -268,13 +273,15 @@ extension Database {
     // Ids rather than bound arguments: a kept view can exceed SQLite's limit.
     let onlyClause =
       only.map { "AND d.id IN (\($0.map(String.init).joined(separator: ",")))" } ?? ""
+    // Any thumbnail will do: the image cache records its own without a
+    // `modified`.
     return try Row.fetchAll(
       db,
       sql: """
         SELECT * FROM (
           SELECT d.*,
             NOT \(freshFileExists(.archive)) AS needs_archive,
-            NOT \(thumbnailExists) AS needs_thumbnail
+            NOT \(fileExists(.thumbnail)) AS needs_thumbnail
           FROM document d
           WHERE d.server_id = ?
             AND d.modified IS NOT NULL

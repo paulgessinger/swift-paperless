@@ -40,6 +40,15 @@ public enum DocumentListScope: Equatable, Sendable {
   }
 }
 
+/// The list shows the filter's answer from the documents stored on the
+/// device instead of the server's.
+public enum LocalAnswerStatus: Equatable, Sendable {
+  /// The server has been asked and hasn't answered yet.
+  case updating
+  /// The server couldn't be reached.
+  case offline
+}
+
 public struct DocumentListState: Equatable, Sendable {
   public enum Content: Equatable, Sendable {
     /// Rows are on their way: show placeholders.
@@ -75,9 +84,12 @@ public struct DocumentListState: Equatable, Sendable {
   ///   - fillFailed: The list's most recent fill for this query failed, at page
   ///     1 or while paging the rest — or another fill took the query over and
   ///     ended without completing it (see ``DocumentListFillTracking``).
+  ///   - localAnswer: The rows are the filter's answer from the device's stored
+  ///     documents, which is whole whatever the fill did. With the server
+  ///     unreachable, no rows then means no matches.
   public init(
     hasRows: Bool, isFetching: Bool, isFillTakenOver: Bool, totalCount: UInt?,
-    isCacheComplete: Bool, fillFailed: Bool
+    isCacheComplete: Bool, fillFailed: Bool, localAnswer: LocalAnswerStatus? = nil
   ) {
     let isBeingFilled = isFetching || isFillTakenOver
 
@@ -85,12 +97,15 @@ public struct DocumentListState: Equatable, Sendable {
       content = .documents
       // Hidden while a retry runs, so the retry visibly does something; it
       // comes back if that attempt fails too.
-      isIncomplete = fillFailed && !isCacheComplete && !isBeingFilled
+      isIncomplete =
+        fillFailed && !isCacheComplete && !isBeingFilled && localAnswer == nil
       return
     }
 
     isIncomplete = false
-    if isBeingFilled {
+    if localAnswer == .offline {
+      content = .empty
+    } else if isBeingFilled {
       content = .loading
     } else if fillFailed {
       // An empty *complete* cache is a real zero-match answer from an earlier

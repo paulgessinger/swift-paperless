@@ -1,0 +1,108 @@
+//
+//  DetailField.swift
+//  AppShared
+//
+
+import DataModel
+import Foundation
+
+/// An element of the document detail view that can be hidden and moved.
+public enum DetailField: RawRepresentable, Hashable, Sendable {
+  case field(DocumentField)
+  /// The button that opens all of the document's custom fields. Only the detail
+  /// view has it, so its key is none of paperless-ngx's.
+  case customFieldsButton
+
+  private static let customFieldsButtonKey = "app:custom_fields"
+
+  public init(rawValue: String) {
+    self =
+      rawValue == Self.customFieldsButtonKey
+      ? .customFieldsButton : .field(DocumentField(rawValue: rawValue))
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .field(let field): field.rawValue
+    case .customFieldsButton: Self.customFieldsButtonKey
+    }
+  }
+}
+
+/// Which fields the detail view shows, and in which rows.
+public enum DetailLayout {
+  public static let defaults: [DetailField] = [
+    .field(.asn), .field(.correspondent), .field(.documentType), .field(.created),
+    .field(.storagePath), .field(.owner), .customFieldsButton, .field(.tags),
+  ]
+
+  /// Built-in fields that can be picked but aren't shown by default.
+  public static let extras: [DetailField] = [
+    .field(.added), .field(.pageCount), .field(.notes),
+  ]
+
+  /// The fields that can be picked: the built-in ones, then the custom fields by
+  /// name.
+  public static func available(
+    customFields: [UInt: CustomField], canViewCustomFields: Bool
+  ) -> [DetailField] {
+    let builtIn = defaults + extras
+    guard canViewCustomFields else { return builtIn }
+    return builtIn
+      + customFields.values
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      .map { .field(.customField($0.id)) }
+  }
+
+  /// The fields of `selection` that can be shown now. One that can't, such as a
+  /// custom field whose definition isn't cached, is skipped but stays selected.
+  public static func visible(
+    selection: [String]?, customFields: [UInt: CustomField], canViewCustomFields: Bool
+  ) -> [DetailField] {
+    guard let selection else { return defaults }
+    var seen = Set<DetailField>()
+    return selection.map(DetailField.init(rawValue:)).filter { field in
+      let canShow =
+        if case .field(.customField(let id)) = field {
+          // The cache keeps definitions after the permission is revoked.
+          canViewCustomFields && customFields[id] != nil
+        } else {
+          defaults.contains(field) || extras.contains(field)
+        }
+      return canShow && seen.insert(field).inserted
+    }
+  }
+
+  /// Whether a field takes a full row. Decided by its type, not its value, so
+  /// that fields keep their place from one document to the next.
+  public static func isWide(_ field: DetailField, customFields: [UInt: CustomField]) -> Bool {
+    switch field {
+    case .field(.tags): true
+    case .field(.customField(let id)):
+      switch customFields[id]?.dataType {
+      case .longText, .url, .documentLink: true
+      default: false
+      }
+    default: false
+    }
+  }
+
+  /// `fields` in rows of up to `columns`, in order. A wide field has a row to
+  /// itself, which can leave the row before it short.
+  public static func rows(
+    _ fields: [DetailField], columns: Int, isWide: (DetailField) -> Bool
+  ) -> [[DetailField]] {
+    var rows: [[DetailField]] = []
+    var isOpen = false
+    for field in fields {
+      let wide = isWide(field)
+      if !wide, isOpen, rows[rows.count - 1].count < columns {
+        rows[rows.count - 1].append(field)
+      } else {
+        rows.append([field])
+      }
+      isOpen = !wide
+    }
+    return rows
+  }
+}

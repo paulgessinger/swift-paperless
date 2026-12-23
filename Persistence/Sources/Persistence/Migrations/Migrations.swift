@@ -139,6 +139,26 @@ enum Migrations {
       try V22_AddServerAuthMethod.run(db)
     }
 
+    migrator.registerMigration("v23_create_field_selection") { db in
+      try V23_CreateFieldSelection.run(db)
+    }
+
+    migrator.registerMigration("v24_create_text_index") { db in
+      try V24_CreateTextIndex.run(db)
+    }
+
+    migrator.registerMigration("v25_promote_document_filter_columns") { db in
+      try V25_PromoteDocumentFilterColumns.run(db)
+    }
+
+    migrator.registerMigration("v26_shorten_query_key") { db in
+      try V26_ShortenQueryKey.run(db)
+    }
+
+    migrator.registerMigration("v27_add_attributes_compared_at") { db in
+      try V27_AddAttributesComparedAt.run(db)
+    }
+
     return migrator
   }
 }

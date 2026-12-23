@@ -32,6 +32,12 @@ extension SettingKey {
     .init("filterBarConfiguration", default: .default)
   }
 
+  /// Whether document notes show their Markdown source instead of the
+  /// formatted text. Toggled from the notes sheet's toolbar.
+  public static var showNotesRawText: SettingKey<Bool> {
+    .init("showNotesRawText", default: false)
+  }
+
   /// Whether the user opted in to sharing usage data, or `nil` until they've
   /// been asked. Shared, because the ShareExtension records telemetry too.
   public static var telemetryOptIn: SettingKey<Bool?> {

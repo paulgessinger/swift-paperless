@@ -9,7 +9,7 @@ let package = Package(
   // on macOS via `swift test --package-path Persistence`. Production consumer
   // is iOS-only (AppShared).
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
@@ -42,9 +42,11 @@ let package = Package(
       dependencies: [
         "Persistence",
         .product(name: "Common", package: "Common"),
+        .product(name: "CommonTestSupport", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
       ],
-      path: "Tests/PersistenceTests"
+      path: "Tests/PersistenceTests",
+      resources: [.copy("Resources/simple_search_vectors.json")]
     ),
   ]
 )

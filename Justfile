@@ -88,6 +88,12 @@ release-test:
 beta-ci *args:
   scripts/beta_ci.sh {{args}}
 
+# Build the working tree as an ad-hoc IPA and publish it to Flightdeck for
+# over-the-air installation. Needs .flightdeck.env (see scripts/flightdeck.sh
+# --help); --no-publish stops after the export.
+flightdeck *args:
+  scripts/flightdeck.sh {{args}}
+
 # The notes the next beta from `ref` would publish (bullets added to
 # changelog.d/ since the last build tag).
 beta-notes ref='HEAD':

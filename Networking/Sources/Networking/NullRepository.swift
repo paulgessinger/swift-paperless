@@ -81,6 +81,10 @@ public class NullRepository: Repository {
     NullDocumentSource()
   }
 
+  public nonisolated func documents(modifiedAfter _: Date) -> NullDocumentSource {
+    NullDocumentSource()
+  }
+
   // No server-side projection to reach for; the source is empty anyway.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedDocumentIDs(filter: filter)
@@ -88,6 +92,10 @@ public class NullRepository: Repository {
 
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedOrderedDocumentIDs(filter: filter)
+  }
+
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await pagedDocumentAttributes(filter: filter)
   }
 
   public func trash() async -> [Document] { [] }
@@ -126,6 +134,11 @@ public class NullRepository: Repository {
   public func delete(storagePath _: StoragePath) async throws { throw NotImplemented() }
 
   public func customFields() async -> [CustomField] { [] }
+  public func create(customField _: ProtoCustomField) async throws -> CustomField {
+    throw NotImplemented()
+  }
+  public func update(customField: CustomField) async throws -> CustomField { customField }
+  public func delete(customField _: CustomField) async throws { throw NotImplemented() }
 
   public func serverConfiguration() async throws -> ServerConfiguration {
     ServerConfiguration(id: 0, barcodeAsnPrefix: nil)

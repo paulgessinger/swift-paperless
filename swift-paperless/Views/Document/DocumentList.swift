@@ -65,12 +65,37 @@ struct DocumentList: View {
   var selectedDocumentID: UInt?
 
   @State private var viewModel: DocumentListViewModel
+  /// Live per-view download progress and sync errors, observed only while the
+  /// *Kept offline* list is on screen. Passed directly into each view row so
+  /// download ticks do not re-evaluate `DocumentList.body` or document rows.
+  @State private var viewProgress: KeptOfflineViewProgress?
 
   @EnvironmentObject private var errorController: ErrorController
   @Environment(\.scenePhase) private var scenePhase
   @Environment(NetworkMonitor.self) private var networkMonitor: NetworkMonitor?
 
   private let appSettings = AppSettings.shared
+
+  private struct KeptOfflineStatusTaskKey: Equatable {
+    let isKeptOffline: Bool
+    let serverID: UUID?
+  }
+
+  /// Namespaced scroll targets so saved-view and document IDs never collide
+  /// inside the shared `ScrollViewReader`.
+  private enum ListScrollTarget: Hashable {
+    case savedView(UInt)
+    case document(UInt)
+  }
+
+  /// Whether the *Kept offline* list should show its kept saved views section.
+  /// Waits for `documentsLocalView` while switching away from another query's
+  /// rows so the section does not briefly appear above those rows.
+  private var showsKeptOfflineViews: Bool {
+    viewModel.scope == .keptOffline
+      && !store.keptOfflineViewIDs.isEmpty
+      && (viewModel.documentsLocalView == .keptOffline || viewModel.documents.isEmpty)
+  }
 
   init(
     store: DocumentStore, onSelect: @escaping (Document) -> Void, filterModel: FilterModel,
@@ -345,7 +370,7 @@ struct DocumentList: View {
           // Still filling (cold cache + a fill in flight, or the server reports
           // a non-empty count): don't flash "No documents" during the fill.
           LoadingDocumentList()
-        case .empty:
+        case .empty where !showsKeptOfflineViews:
           Group {
             if viewModel.scope == .keptOffline {
               KeptOfflineEmptyView()
@@ -365,7 +390,9 @@ struct DocumentList: View {
           // the query matched no documents.
           DocumentsUnavailableView(
             title: failureTitle(incomplete: false),
-            message: viewModel.fillErrorDescription,
+            message: viewModel.needsServer
+              ? String(localized: .app(.documentListNeedsServer))
+              : viewModel.fillErrorDescription,
             retry: retry
           )
           .refreshable {
@@ -374,56 +401,101 @@ struct DocumentList: View {
             }.value
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        case .documents:
+        case .documents, .empty:
           ScrollViewReader { proxy in
             List {
-              Section {
-                ForEach(Array(zip(documents.indices, documents)), id: \.1.id) { idx, entry in
-                  Group {
-                    switch entry {
-                    case .loaded(let document):
-                      Cell(
-                        store: store,
-                        document: document,
-                        onSelect: onSelect,
-                        documentDeleteConfirmation: appSettings.documentDeleteConfirmation,
-                        viewModel: viewModel,
-                        isSelected: document.id == selectedDocumentID
-                      )
-                    case .skeleton(let id):
-                      // Membership is known but the object isn't cached yet
-                      // (offline, or pending the next delta). A non-interactive
-                      // redacted placeholder. `listRowInsets` matches what
-                      // `Cell` sets on the loaded branch — without it a skeleton
-                      // keeps List's default insets *on top of* its own padding
-                      // and sits visibly narrower than its neighbours, which is
-                      // the normal state of a list mid-fill.
-                      DocumentCell(document: .skeletonPlaceholder(id: id), store: store)
-                        .padding(.horizontal)
-                        .padding(.vertical)
-                        .redacted(reason: .placeholder)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    }
+              if showsKeptOfflineViews {
+                Section {
+                  ForEach(store.keptOfflineSavedViews, id: \.id) { view in
+                    KeptOfflineSavedViewRow(
+                      viewID: view.id,
+                      savedView: view.savedView,
+                      viewProgress: viewProgress,
+                      onOpen: {
+                        guard let savedView = view.savedView else { return }
+                        withAnimation {
+                          filterModel.show(.init(savedView: savedView))
+                        }
+                      },
+                      onStopKeeping: {
+                        Task {
+                          do {
+                            try await store.stopKeepingOffline(savedViewID: view.id)
+                          } catch {
+                            Logger.shared.error("Stopping kept saved view failed: \(error)")
+                            errorController.push(error: error)
+                          }
+                        }
+                      }
+                    )
+                    .id(ListScrollTarget.savedView(view.id))
                   }
-                  .id(entry.id)
-
-                  .alignmentGuide(.listRowSeparatorLeading) { _ in 15 }
-
-                  .task {
-                    // Pure local windowing: grow the observed prefix. No network.
-                    viewModel.fetchMoreIfNeeded(currentIndex: idx)
-                  }
+                } header: {
+                  Text(.app(.savedViews))
                 }
               }
-              .listSectionSeparator(.hidden)
+
+              if !documents.isEmpty {
+                Section {
+                  ForEach(Array(zip(documents.indices, documents)), id: \.1.id) { idx, entry in
+                    Group {
+                      switch entry {
+                      case .loaded(let document):
+                        Cell(
+                          store: store,
+                          document: document,
+                          onSelect: onSelect,
+                          documentDeleteConfirmation: appSettings.documentDeleteConfirmation,
+                          viewModel: viewModel,
+                          isSelected: document.id == selectedDocumentID
+                        )
+                      case .skeleton(let id):
+                        // Membership is known but the object isn't cached yet
+                        // (offline, or pending the next delta). A non-interactive
+                        // redacted placeholder. `listRowInsets` matches what
+                        // `Cell` sets on the loaded branch — without it a skeleton
+                        // keeps List's default insets *on top of* its own padding
+                        // and sits visibly narrower than its neighbours, which is
+                        // the normal state of a list mid-fill.
+                        DocumentCell(document: .skeletonPlaceholder(id: id), store: store)
+                          .padding(.horizontal)
+                          .padding(.vertical)
+                          .redacted(reason: .placeholder)
+                          .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                      }
+                    }
+                    .id(ListScrollTarget.document(entry.id))
+
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 15 }
+
+                    .task {
+                      // Pure local windowing: grow the observed prefix. No network.
+                      viewModel.fetchMoreIfNeeded(currentIndex: idx)
+                    }
+                  }
+                } header: {
+                  if showsKeptOfflineViews {
+                    Text(.app(.documents))
+                  }
+                }
+                .listSectionSeparator(showsKeptOfflineViews ? .automatic : .hidden)
+              }
             }
             .listStyle(.plain)
             // A switch to or from a local view keeps the other list's scroll
             // offset otherwise.
             .onChange(of: viewModel.documentsLocalView) {
-              guard let first = viewModel.documents.first else { return }
+              let target: ListScrollTarget? =
+                if showsKeptOfflineViews, let firstView = store.keptOfflineSavedViews.first {
+                  .savedView(firstView.id)
+                } else if let firstDoc = viewModel.documents.first {
+                  .document(firstDoc.id)
+                } else {
+                  nil
+                }
+              guard let target else { return }
               withAnimation {
-                proxy.scrollTo(first.id, anchor: .top)
+                proxy.scrollTo(target, anchor: .top)
               }
             }
             // Pinned below the filter bar: the rows scroll under it, so the
@@ -448,11 +520,21 @@ struct DocumentList: View {
             .onChange(of: selectedDocumentID, initial: true) { _, id in
               guard let id else { return }
               withAnimation {
-                proxy.scrollTo(id, anchor: .center)
+                proxy.scrollTo(ListScrollTarget.document(id), anchor: .center)
               }
             }
           }
         }
+      }
+    }
+    // Outside the switch over the content: the banner stays put while a refresh
+    // or a filter change swaps rows, placeholders and the empty state below it.
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if viewModel.ready, let localAnswer = viewModel.localAnswer {
+        LocalAnswerBanner(
+          status: localAnswer, isRetrying: viewModel.isRetrying, retry: retry
+        )
+        .transition(.move(edge: .top).combined(with: .opacity))
       }
     }
     // The filter bar follows the rows on screen, not the filter: see
@@ -465,6 +547,7 @@ struct DocumentList: View {
     .animation(.default, value: viewModel.ready)
     .animation(.default, value: viewModel.noPermissions)
     .animation(.default, value: viewModel.state)
+    .animation(.default, value: viewModel.localAnswer)
 
     .onChange(of: filterModel.listSource) { _, source in
       Task {
@@ -519,6 +602,13 @@ struct DocumentList: View {
       await viewModel.load()
     }
 
+    .task(
+      id: KeptOfflineStatusTaskKey(
+        isKeptOffline: viewModel.scope == .keptOffline, serverID: store.activeServerID)
+    ) {
+      viewProgress = viewModel.scope == .keptOffline ? store.makeKeptOfflineViewProgress() : nil
+    }
+
     .onAppear {
       viewModel.noteAppeared()
     }
@@ -528,19 +618,140 @@ struct DocumentList: View {
 }
 
 /// "Keep offline" or "Stop keeping offline", reading the state itself so
-/// the row it sits in does not depend on it.
+/// the row it sits in does not depend on it. Notes the keeping saved view(s)
+/// when one or more kept views already keep the document on the device.
 private struct KeepOfflineMenuButton: View {
   let store: DocumentStore
   let documentID: UInt
   let action: () -> Void
 
   var body: some View {
+    let kept = store.isKeptOffline(documentID)
+    let keptByView = store.keptOfflineBySavedViewsDescription(for: documentID)
     Button(action: action) {
-      if store.isKeptOffline(documentID) {
+      if let keptByView {
+        Text(kept ? .app(.stopKeepingOffline) : .app(.keepOffline))
+        Text(keptByView)
+        Image(systemName: kept ? "arrow.down.circle.fill" : "arrow.down.circle")
+      } else if kept {
         Label(
           String(localized: .app(.stopKeepingOffline)), systemImage: "arrow.down.circle.fill")
       } else {
         Label(String(localized: .app(.keepOffline)), systemImage: "arrow.down.circle")
+      }
+    }
+  }
+}
+
+/// One kept saved view in the *Kept offline* list: opens the view on tap and
+/// lets the user stop keeping it via swipe or context menu. Reads its live
+/// progress from `viewProgress` so download ticks only invalidate this row.
+private struct KeptOfflineSavedViewRow: View {
+  let viewID: UInt
+  let savedView: SavedView?
+  let viewProgress: KeptOfflineViewProgress?
+  let onOpen: () -> Void
+  let onStopKeeping: () -> Void
+
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  private var title: String {
+    savedView?.name ?? String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
+  }
+
+  private var progress: LibraryFileProgress? {
+    viewProgress?.progressByView?[viewID]
+  }
+
+  private var syncError: QuerySyncError? {
+    savedView.flatMap { viewProgress?.syncError(for: $0) }
+  }
+
+  private var progressText: String? {
+    guard let progress else { return nil }
+    return String(
+      localized: .settings(
+        .offlineSyncKeptOfflineFiles(
+          progress.downloadedFiles.formatted(),
+          progress.totalDocuments.formatted(),
+          progress.downloadedBytes.formatted(.byteCount(style: .file)))))
+  }
+
+  private var accessibilityValueText: String {
+    var parts: [String] = []
+    if let progress {
+      parts.append(
+        String(
+          localized: .app(
+            .keptOfflineSavedViewProgressAccessibility(
+              progress.downloadedFiles,
+              progress.totalDocuments,
+              progress.downloadedBytes.formatted(.byteCount(style: .file))))))
+    }
+    if let syncError {
+      parts.append(syncError.message)
+    }
+    return parts.joined(separator: ", ")
+  }
+
+  var body: some View {
+    Button(action: onOpen) {
+      HStack(spacing: 12) {
+        Image(systemName: "arrow.down.circle.fill")
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.white, Color.indigo)
+          .font(.title2)
+          .accessibilityHidden(true)
+
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title)
+            .font(.body)
+            .foregroundStyle(.primary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+          if let progressText {
+            Text(progressText)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .monospacedDigit()
+          }
+
+          if let syncError {
+            Label(syncError.message, systemImage: "exclamationmark.triangle.fill")
+              .font(.caption)
+              .foregroundStyle(.orange)
+              .lineLimit(2)
+          }
+        }
+
+        Spacer(minLength: 8)
+
+        if savedView != nil {
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+      }
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(savedView == nil)
+    .accessibilityLabel(title)
+    .accessibilityValue(accessibilityValueText)
+    .swipeActions(edge: .trailing) {
+      Button(role: .destructive, action: onStopKeeping) {
+        Label(
+          String(localized: .app(.stopKeepingSavedViewOffline)),
+          systemImage: "arrow.down.circle")
+      }
+    }
+    .contextMenu {
+      Button(role: .destructive, action: onStopKeeping) {
+        Label(
+          String(localized: .app(.stopKeepingSavedViewOffline)),
+          systemImage: "arrow.down.circle")
       }
     }
   }
@@ -615,6 +826,75 @@ private struct DocumentsUnavailableView: View {
 /// Above rows from a truncated cache whose fill failed: the documents shown are
 /// not the whole answer.
 ///
+/// Says the rows come from the documents stored on the device: while the
+/// server's answer is still loading, or because the server can't be reached.
+private struct LocalAnswerBanner: View {
+  var status: LocalAnswerStatus
+  var isRetrying: Bool
+  var retry: () -> Void
+
+  private var title: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdating)
+    case .offline: .app(.documentListLocalOffline)
+    }
+  }
+
+  private var detail: LocalizedStringResource {
+    switch status {
+    case .updating: .app(.documentListLocalUpdatingDetail)
+    case .offline: .app(.documentListLocalOfflineDetail)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ZStack {
+        switch status {
+        case .updating:
+          ProgressView()
+        case .offline:
+          Image(systemName: "wifi.slash")
+            .foregroundStyle(.secondary)
+        }
+      }
+      // One width for both, so the text doesn't move when the status changes.
+      .frame(width: 24)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.subheadline)
+          .fontWeight(.semibold)
+        Text(detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+      if status == .offline {
+        Button(action: retry) {
+          // Hidden rather than replaced, so the button keeps its size.
+          Text(.app(.documentListRetry))
+            .opacity(isRetrying ? 0 : 1)
+            .overlay {
+              if isRetrying { ProgressView().controlSize(.small) }
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .disabled(isRetrying)
+      }
+    }
+    .padding(12)
+    // Rows scroll under the inset.
+    .backport.glassEffect(
+      .regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+      orFill: .regularMaterial
+    )
+    .accessibilityElement(children: .contain)
+    .padding(.horizontal)
+    .padding(.vertical, 6)
+  }
+}
+
 /// Pinned over the list, so it keeps one height whatever the error says: only
 /// the error's headline shows, and tapping it opens the full text in the same
 /// alert an error toast's details open.

@@ -2611,6 +2611,60 @@
         }
       }
     },
+    "oidcErrorProviderRedirectFailed" : {
+      "comment" : "OIDC login error, shown when Paperless answers the request to start a provider login with an error instead of a redirect. The argument is the HTTP status code returned by Paperless.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless kunne ikke starte login med denne udbyder (HTTP %@)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless konnte die Anmeldung bei diesem Anbieter nicht starten (HTTP %@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless could not start the login with this provider (HTTP %@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless n'a pas pu lancer la connexion avec ce fournisseur (HTTP %@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless non è riuscito ad avviare l'accesso con questo provider (HTTP %@)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless kon het inloggen bij deze provider niet starten (HTTP %@)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless nie mógł rozpocząć logowania u tego dostawcy (HTTP %@)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless bu sağlayıcıyla oturum açmayı başlatamadı (HTTP %@)."
+          }
+        }
+      }
+    },
     "oidcErrorTokenExchangeFailed" : {
       "comment" : "OIDC login error. The argument is the OAuth2 error returned by the identity provider.",
       "extractionState" : "manual",

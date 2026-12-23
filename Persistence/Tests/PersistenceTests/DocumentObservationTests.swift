@@ -4,80 +4,60 @@ import Testing
 
 @testable import Persistence
 
-@Suite("DocumentObservation")
+@Suite("DocumentObservation", .timeLimit(.minutes(1)))
 struct DocumentObservationTests {
   // MARK: - Helpers
 
-  private struct TimeoutError: Error {}
+  private struct StreamEnded: Error {}
 
+  /// First emission of a stream. The suite's time limit fails a test whose
+  /// observation never fires.
   private func firstValue<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
+    var iterator = stream.makeAsyncIterator()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
-  /// The emission that lands *after* `action` runs (consumes the initial value
-  /// first, which also guarantees the observation is subscribed before the write).
+  /// The emission that lands *after* `action` runs. Consumes the initial value
+  /// first, which also guarantees the observation is subscribed before the
+  /// write.
   private func value<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>,
-    afterSubscribe action: @escaping @Sendable () async throws -> Void
+    afterSubscribe action: () async throws -> Void
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      _ = try await iterator.next()
-      try await action()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
+    var iterator = stream.makeAsyncIterator()
+    _ = try await iterator.next()
+    try await action()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
   /// Per-server narrowing probe: subscribe, run `foreignWrite` (a write for
   /// *another* server, which the observation's table region cannot exclude),
-  /// give the observation time to process it, then run `ownWrite` and return
-  /// the next emission.
+  /// then run `ownWrite` and return the next emission.
   ///
   /// If the foreign write leaked an emission, that stale value — not the one
   /// `ownWrite` produced — is what comes back, so the caller's expectation on
   /// the returned value is the assertion. Sequencing the own write behind the
   /// foreign one also proves the stream is still live, i.e. the silence was
   /// narrowing and not a dead subscription.
+  ///
+  /// The two writes are never coalesced into one notification: the seeded
+  /// database is a `DatabaseQueue`, whose observations fetch inside each
+  /// committing transaction and deliver the values in commit order.
   private func valueSkippingForeignWrite<T: Sendable>(
     from stream: AsyncThrowingStream<T, Error>,
-    foreignWrite: @escaping @Sendable () async throws -> Void,
-    ownWrite: @escaping @Sendable () async throws -> Void
+    foreignWrite: () async throws -> Void,
+    ownWrite: () async throws -> Void
   ) async throws -> T {
-    try await withTimeout {
-      var iterator = stream.makeAsyncIterator()
-      _ = try await iterator.next()
-      try await foreignWrite()
-      // Long enough for the observation to have fetched and (had it not been
-      // de-duplicated) emitted before the own write lands, so the two writes
-      // cannot be coalesced into one notification.
-      try await Task.sleep(for: .milliseconds(250))
-      try await ownWrite()
-      guard let value = try await iterator.next() else { throw TimeoutError() }
-      return value
-    }
-  }
-
-  private func withTimeout<T: Sendable>(
-    seconds: Double = 3,
-    _ operation: @escaping @Sendable () async throws -> T
-  ) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-      group.addTask { try await operation() }
-      group.addTask {
-        try await Task.sleep(for: .seconds(seconds))
-        throw TimeoutError()
-      }
-      let result = try await group.next()!
-      group.cancelAll()
-      return result
-    }
+    var iterator = stream.makeAsyncIterator()
+    _ = try await iterator.next()
+    try await foreignWrite()
+    try await ownWrite()
+    guard let value = try await iterator.next() else { throw StreamEnded() }
+    return value
   }
 
   /// Registers a second server so its rows satisfy the `server_id` foreign key.
@@ -243,6 +223,7 @@ struct DocumentObservationTests {
     let partial = try await firstValue(
       from: database.observeQueryStatus(queryKey: key, serverID: server))
     #expect(partial.isComplete == false)
+    #expect(partial.isComplete(since: .distantPast) == false)
 
     // The stamp only counts once the order reaches the server's total.
     try await database.appendQueryPage(
@@ -255,6 +236,9 @@ struct DocumentObservationTests {
       try await database.markQueryFillComplete(queryKey: key, serverID: server)
     }
     #expect(complete.isComplete == true)
+    let filledAt = try #require(complete.filledAt)
+    #expect(complete.isComplete(since: filledAt))
+    #expect(complete.isComplete(since: filledAt.addingTimeInterval(1)) == false)
 
     // A new fill's page 1 truncates the order again, so the key must read as
     // incomplete until that fill also reaches the end.
@@ -288,6 +272,31 @@ struct DocumentObservationTests {
         self.doc(1, "A-edited"), serverID: server)
     }
     #expect(edited?.title == "A-edited")
+  }
+
+  @Test("observeDocument re-emits when a custom field or tag row changes")
+  func singleDocumentJoinRows() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server)
+    let field = CustomField(id: 7, name: "Note", dataType: .string)
+    try await database.saveCustomField(field, previous: nil, serverID: server)
+    try await database.upsertDocument(
+      Document(
+        id: 1, title: "A", created: Date(timeIntervalSince1970: 0), tags: [4],
+        customFields: CustomFieldRawEntryList([.init(field: 7, value: .string("x"))])),
+      serverID: server)
+
+    let withoutField = try await value(from: database.observeDocument(serverID: server, id: 1)) {
+      try await database.deleteCustomField(id: 7, serverID: server)
+    }
+    #expect(withoutField?.customFields.values.isEmpty == true)
+
+    let withoutTag = try await value(from: database.observeDocument(serverID: server, id: 1)) {
+      try await database.writer.write { db in
+        try db.execute(sql: "DELETE FROM document_tag")
+      }
+    }
+    #expect(withoutTag?.tags.isEmpty == true)
   }
 
   // MARK: - observeDocumentCount

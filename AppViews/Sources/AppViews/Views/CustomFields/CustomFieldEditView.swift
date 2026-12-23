@@ -154,8 +154,17 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
 
   @State private var showAddSheet = false
 
-  public init(document: Binding<D>) {
+  private let singleField: UInt?
+
+  /// - Parameter singleField: Shows only this field of the document, without
+  ///   adding or removing fields.
+  public init(document: Binding<D>, singleField: UInt? = nil) {
     _document = document
+    self.singleField = singleField
+  }
+
+  private var visibleFields: [Binding<CustomFieldInstance>] {
+    $customFields.filter { singleField == nil || $0.wrappedValue.id == singleField }
   }
 
   private func fieldView(_ field: Binding<CustomFieldInstance>) -> some View {
@@ -191,10 +200,12 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
       }
     }
     .swipeActions {
-      Button(.customFields(.delete), role: .destructive) {
-        deleteField(id: field.wrappedValue.id)
+      if singleField == nil {
+        Button(.customFields(.delete), role: .destructive) {
+          deleteField(id: field.wrappedValue.id)
+        }
+        .disabled(!isEnabled)
       }
-      .disabled(!isEnabled)
     }
   }
 
@@ -232,8 +243,8 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
             systemImage: "plus.square.dashed",
             description: Text(.customFields(.noCustomFieldsInDocumentDescription)))
         } else {
-          ForEach($customFields) { $field in
-            fieldView($field)
+          ForEach(visibleFields, id: \.wrappedValue.id) { field in
+            fieldView(field)
           }
         }
       }
@@ -262,19 +273,24 @@ public struct CustomFieldsEditView<D: DocumentProtocol>: View {
     }
     .animation(.default, value: document.customFields)
 
-    .navigationTitle(.customFields(.title))
+    .navigationTitle(
+      singleField.flatMap { store.customFields[$0] }.map { Text(verbatim: $0.name) }
+        ?? Text(.customFields(.title))
+    )
     .navigationBarTitleDisplayMode(.inline)
 
     .toolbar {
-      ToolbarItem(placement: .navigationBarTrailing) {
-        Button {
-          showAddSheet = true
-        } label: {
-          Image(systemName: "plus")
-            .accessibilityLabel(.app(.add))
+      if singleField == nil {
+        ToolbarItem(placement: .navigationBarTrailing) {
+          Button {
+            showAddSheet = true
+          } label: {
+            Image(systemName: "plus")
+              .accessibilityLabel(.app(.add))
+          }
+          .disabled(!store.permissions.test(.view, for: .customField))
+          .accessibilityAddTraits(.isButton)
         }
-        .disabled(!store.permissions.test(.view, for: .customField))
-        .accessibilityAddTraits(.isButton)
       }
     }
 

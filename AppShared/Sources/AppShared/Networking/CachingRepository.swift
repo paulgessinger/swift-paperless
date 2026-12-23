@@ -37,6 +37,12 @@ enum DetailFillPolicy {
   static let concurrency = 8
 }
 
+enum DocumentSweepPolicy {
+  /// How long the document sweep waits after a completed attribute comparison
+  /// before it compares again. Passes in between list ids only.
+  static let attributeComparisonInterval: TimeInterval = 3600
+}
+
 enum ContentFillPolicy {
   /// How many documents' texts one request of the content fill asks for. A
   /// long document's text runs to megabytes.
@@ -75,14 +81,20 @@ enum LibraryCoverage {
 /// `CachingRepository`), same as ``LibraryCoverage`` above.
 enum QueryRetentionPolicy {
   /// How many *ad-hoc* query keys — a filter/sort combination that is neither
-  /// the default list nor a saved view — survive the sweep, most recently filled
-  /// first.
+  /// the default list nor a saved view — survive the sweep: the ones requested
+  /// last, then the most recently completed. Best effort, since the requests
+  /// are remembered only up to ``requestedCap`` and not across launches.
   ///
-  /// Twenty rather than a handful or a hundred: what the retention buys is "go
-  /// back to what I was just looking at and it's still there offline", which is
-  /// a session's worth of browsing, not a history. Each retained key costs one
-  /// `query_order` row per member document.
-  static let recentAdHocCap = 20
+  /// Few, because each pause while typing a search makes one, and each costs a
+  /// `query_order` row per matching document — most of the library for the
+  /// first letters. They only make going back to a recent search immediate;
+  /// without the server, the device evaluates most filters itself.
+  static let adHocCap = 6
+
+  /// How many requested keys of any kind a repository remembers. Larger than
+  /// ``adHocCap``, since a library fill requests every saved view and would
+  /// otherwise push out the ad-hoc list on screen.
+  static let requestedCap = 20
 }
 
 /// How a detail-fill or content-fill pass that ran to the end left things.
@@ -258,22 +270,49 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// modes — an ad-hoc filter leaves a key behind either way.
   func collectUnreachableQueries() async throws
 
-  /// Remote-delete reconcile (R2): fetch the server's authoritative live id set
-  /// and drop every cached document absent from it — `deleteDocuments` explicitly
-  /// prunes it from every cached `query_order` too (there is no FK from `document`
-  /// to `query_order`, dropped in migration V6 so a row can dangle as a skeleton).
-  /// No-op when nothing is cached. Paperless has no deletion feed, so this
-  /// periodic sweep is how deletes (and trashings) disappear locally.
-  func reconcileDocumentDeletions() async throws
+  /// Document sweep (R2): list every document of the server and make the
+  /// cached rows match the list. No-op when nothing is cached and the seed has
+  /// yet to run.
+  ///
+  /// Every cached document absent from the set, and not returned when asked
+  /// for by id, is dropped — `deleteDocuments`
+  /// explicitly prunes it from every cached `query_order` too (there is no FK
+  /// from `document` to `query_order`, dropped in migration V6 so a row can
+  /// dangle as a skeleton). Paperless has no deletion feed, so this periodic
+  /// sweep is how deletes (and trashings) disappear locally.
+  ///
+  /// Every listed document without a row is fetched, except a kept one, which
+  /// ``reconcileKeptOffline(progress:)`` fetches. These are the documents that became visible without a
+  /// newer `modified`, which the delta cannot see: restored from the trash, or
+  /// newly permitted to this user. Skipped until the one-time seed
+  /// (``seedLibrary(progress:)``) has finished, because until then a missing
+  /// row is one the seed has not reached.
+  ///
+  /// When a comparison is due (`Database.attributesComparedAt` is unset or
+  /// older than ``DocumentSweepPolicy/attributeComparisonInterval``) the pass
+  /// lists the documents' ``DocumentAttributes`` instead of their ids and
+  /// also fetches every cached document whose row differs from them
+  /// (`Database.documentIDsDiffering`). These are the changes that leave
+  /// `modified` alone: a tag, correspondent, document type, storage path or
+  /// custom field deleted on the server. The comparison is recorded once the
+  /// pass has fetched them all, so a pass that fails compares again. If the
+  /// attribute list fails, the pass works from the id list and then throws
+  /// that failure.
+  ///
+  /// - Returns: how many cached rows differed; `0` on a pass that did not
+  ///   compare.
+  @discardableResult
+  func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int
 
   /// Changed-metadata delta (R3δ): page forward from the per-server watermark
   /// and write every document that changed or is new, in both offline modes, so
   /// the cache holds the whole library's metadata without re-opening a list.
   ///
   /// Detection is by `modified`, so it only sees what the server timestamps.
-  /// Servers older than paperless-ngx#13170 don't bump `modified` on a version
-  /// add/delete/label change; on those the delta stays blind to version-only
-  /// edits, and the list fill or detail write-through corrects them instead.
+  /// Pre-releases of paperless-ngx 3.0.0 from before paperless-ngx#13170 don't
+  /// bump `modified` on a version add/delete/label change; on those the delta
+  /// stays blind to version-only edits, and the list fill or detail
+  /// write-through corrects them instead. 2.x has no versions.
   func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws
 
   /// Bring what is kept offline up to date: sync every kept saved view
@@ -284,7 +323,7 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// stepped over.
   ///
   /// Fetch only: whether a kept document still exists is
-  /// ``reconcileDocumentDeletions()``'s call, against the server's id set.
+  /// ``reconcileDocumentIDs(progress:)``'s call, against the server's id set.
   ///
   /// - Returns: how many members joined and rows were fetched, so the caller
   ///   can queue their files.
@@ -352,6 +391,11 @@ extension CachingBackend {
     try await fillContents(scope: scope, progress: nil, hasRoom: { true })
   }
 
+  @discardableResult
+  public func reconcileDocumentIDs() async throws -> Int {
+    try await reconcileDocumentIDs(progress: nil)
+  }
+
   public func reconcileDocumentChanges() async throws {
     try await reconcileDocumentChanges(progress: nil)
   }
@@ -392,9 +436,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   private let activeFills = KeyOwnership<QueryKey>()
 
   /// Keys `fillQuery` has been asked for during this repository's lifetime, most
-  /// recent last, capped at ``QueryRetentionPolicy/recentAdHocCap``.
+  /// recent last, capped at ``QueryRetentionPolicy/requestedCap``.
   ///
-  /// This is what pins *the list on screen*. The persistent LRU cannot: it ranks
+  /// This is what keeps *the list on screen*. The persistent LRU cannot: it ranks
   /// on `query_meta.filled_at`, which is only stamped when a fill pages a query
   /// to the *end*, so a list the user is looking at right now over a flaky
   /// connection — the case where losing its cached rows is most visible — has no
@@ -406,9 +450,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   private func noteRequested(_ key: QueryKey) {
     recentlyRequestedKeys.removeAll { $0 == key }
     recentlyRequestedKeys.append(key)
-    if recentlyRequestedKeys.count > QueryRetentionPolicy.recentAdHocCap {
+    if recentlyRequestedKeys.count > QueryRetentionPolicy.requestedCap {
       recentlyRequestedKeys.removeFirst(
-        recentlyRequestedKeys.count - QueryRetentionPolicy.recentAdHocCap)
+        recentlyRequestedKeys.count - QueryRetentionPolicy.requestedCap)
     }
   }
 
@@ -1096,7 +1140,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   /// server changed and the cache holding the old value, with nothing scheduled
   /// to reconcile the two. A delete is the worst case — the row stays cached,
   /// keeps appearing in lists and is served offline as though it still existed,
-  /// until the next `reconcileDocumentDeletions` happens to notice.
+  /// until the next `reconcileDocumentIDs` happens to notice.
   ///
   /// An unstructured `Task` inherits actor isolation but *not* cancellation, so
   /// the write runs to completion, and this returns only once it has.
@@ -1306,6 +1350,35 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     }
   }
 
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    let created = try await wrapped.create(customField: customField)
+    await commitCache("create(customField:)", heal: .elements) { [database, serverID] in
+      try await database.upsertElement(created, of: CustomFieldRecord.self, serverID: serverID)
+    }
+    return created
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    // Read before the request: by the time it returns, a sync may have brought in
+    // options this save didn't remove. Failing to read it only leaves the documents'
+    // values as they are.
+    let previous = try? await database.element(
+      CustomFieldRecord.self, serverID: serverID, id: customField.id)
+    let updated = try await wrapped.update(customField: customField)
+    await commitCache("update(customField:)", heal: .elements) { [database, serverID] in
+      try await database.saveCustomField(updated, previous: previous, serverID: serverID)
+    }
+    return updated
+  }
+
+  public func delete(customField: CustomField) async throws {
+    try await wrapped.delete(customField: customField)
+    await commitCache("delete(customField:)", heal: .elements) {
+      [database, serverID, id = customField.id] in
+      try await database.deleteCustomField(id: id, serverID: serverID)
+    }
+  }
+
   public func create(savedView: ProtoSavedView) async throws -> SavedView {
     let created = try await wrapped.create(savedView: savedView)
     await commitCache("create(savedView:)", heal: .elements) { [database, serverID] in
@@ -1397,7 +1470,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
         // A 404 on a single document is not proof it was deleted: an unhealthy
         // or misrouted backend 404s documents that still exist, and evicting the
         // row would take its list membership with it, making an opened document
-        // vanish. `reconcileDocumentDeletions` decides deletions against the
+        // vanish. `reconcileDocumentIDs` decides deletions against the
         // server's authoritative id set; here we serve the cached row.
         if let cached = try await database.document(serverID: serverID, id: id) {
           Logger.shared.info(
@@ -1424,8 +1497,11 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public func documents(ids: [UInt]) async throws -> [Document] {
+    // Before the request: a document deleted in the app while it is in flight
+    // is left out of the write rather than brought back by the response.
+    let deletions = database.documentDeletionMark()
     let fetched = try await wrapped.documents(ids: ids)
-    try await database.upsertDocuments(fetched, serverID: serverID)
+    try await database.upsertDocuments(fetched, serverID: serverID, deletions: deletions)
     return fetched
   }
 
@@ -1453,6 +1529,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try wrapped.documents(filter: filter)
   }
 
+  public func documents(modifiedAfter instant: Date) throws -> Wrapped.Documents {
+    try wrapped.documents(modifiedAfter: instant)
+  }
+
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await wrapped.documentIDs(filter: filter)
   }
@@ -1461,22 +1541,140 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.orderedDocumentIDs(filter: filter)
   }
 
-  public func reconcileDocumentDeletions() async throws {
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await wrapped.documentAttributes(filter: filter)
+  }
+
+  @discardableResult
+  public func reconcileDocumentIDs(progress: SyncProgressReporter?) async throws -> Int {
+    let rowIDs = try await database.allDocumentIDs(serverID: serverID)
     // The kept documents too: one may have no row yet, and a kept document
     // deleted on the server must leave the membership by the same rule.
-    let localIDs = try await database.allDocumentIDs(serverID: serverID)
-      .union(database.keptOfflineIDs(serverID: serverID))
-    // Nothing cached yet → nothing to reconcile (skip the id fetch entirely).
-    guard !localIDs.isEmpty else { return }
+    let localIDs = rowIDs.union(try await database.keptOfflineIDs(serverID: serverID))
+    // Until the seed has paged the default list to its end, a listed document
+    // without a row is one the seed has yet to fetch.
+    let seedKey = QueryKey(serverID: serverID, filter: .default)
+    let seeded =
+      try await database.queryFillCompletedAt(queryKey: seedKey, serverID: serverID) != nil
+    // Nothing cached and the seed still to run: nothing to reconcile. An empty
+    // cache after the seed is swept, since neither the seed nor the delta
+    // fetches a document listed from then on.
+    guard seeded || !localIDs.isEmpty else { return 0 }
 
-    // The unfiltered list is the complete live id set for the server.
-    let serverIDs = Set(try await wrapped.documentIDs(filter: .empty))
-    let removed = localIDs.subtracting(serverIDs)
-    guard !removed.isEmpty else { return }
+    // The unfiltered list is every live document of the server. A pass that
+    // compares takes the ids from the attributes it lists.
+    let comparedAt = Date()
+    let lastCompared = try await database.attributesComparedAt(serverID: serverID)
+    // A stamp from the future (the clock was set back) counts as due.
+    let compares =
+      lastCompared.map {
+        !(0..<DocumentSweepPolicy.attributeComparisonInterval).contains(
+          comparedAt.timeIntervalSince($0))
+      } ?? true
+    var listed: [DocumentAttributes]?
+    // A server that cannot answer the comparison's list still gets the id
+    // sweep. The failure is thrown once that is done.
+    var comparisonFailure: (any Error)?
+    if compares {
+      do {
+        listed = try await wrapped.documentAttributes(filter: .empty)
+      } catch let error where !error.isCancellationError {
+        comparisonFailure = error
+      }
+    }
+    let serverIDs =
+      if let listed { Set(listed.map(\.id)) } else {
+        Set(try await wrapped.documentIDs(filter: .empty))
+      }
+    let removed = try await confirmRemoved(localIDs.subtracting(serverIDs))
+    if !removed.isEmpty {
+      Logger.sync.info(
+        "Reconcile: dropping \(removed.count, privacy: .public) remotely-deleted documents")
+      try await database.deleteDocuments(serverID: serverID, removedIDs: Array(removed))
+    }
 
-    Logger.sync.info(
-      "Reconcile: dropping \(removed.count, privacy: .public) remotely-deleted documents")
-    try await database.deleteDocuments(serverID: serverID, removedIDs: Array(removed))
+    var differing: [UInt] = []
+    if let listed {
+      // A row written since the list was fetched may show as different, and
+      // is then fetched again.
+      differing = Set(try await database.documentIDsDiffering(from: listed, serverID: serverID))
+        .sorted()
+      // Zero included: a count that stays above zero on an idle server means
+      // the comparison reports a difference a fetch cannot remove.
+      Logger.sync.info(
+        "Reconcile: \(differing.count, privacy: .public) of \(rowIDs.count, privacy: .public) cached documents differ from the server's attributes"
+      )
+    }
+
+    var unknown: [UInt] = []
+    let missing = serverIDs.subtracting(rowIDs)
+    if seeded, !missing.isEmpty {
+      // A kept document without a row is left to `reconcileKeptOffline`, which
+      // reports the fetch so the reconcile queues its files.
+      let keptWithoutRow = try await database.keptOfflineIDsMissingRows(serverID: serverID)
+      unknown = missing.subtracting(keptWithoutRow).sorted()
+    }
+    if !unknown.isEmpty {
+      Logger.sync.info(
+        "Reconcile: fetching \(unknown.count, privacy: .public) listed documents without a row")
+    }
+
+    if !unknown.isEmpty || !differing.isEmpty {
+      // The delta baselines from the newest cached `modified`. Baselined after
+      // this fetch, a row fetched here could put the baseline above an edit to
+      // an older cached row, which the delta would then never apply.
+      if try await deltaWatermark() == nil {
+        _ = try await establishDeltaBaseline()
+      }
+      // Separately, the unknown ones first: a differing row that fails to
+      // write must not keep them out.
+      _ = try await fetchRows(ids: unknown, progress: progress)
+      _ = try await fetchRows(ids: differing, progress: progress)
+    }
+    if let comparisonFailure { throw comparisonFailure }
+    if compares {
+      try await database.setAttributesComparedAt(comparedAt, serverID: serverID)
+    }
+    return differing.count
+  }
+
+  /// Fetch `ids` in requests of 100, writing the rows through. A document
+  /// deleted since `ids` was read is absent from the answer, not an error.
+  ///
+  /// - Returns: how many documents the server returned.
+  private func fetchRows(ids: [UInt], progress: SyncProgressReporter? = nil) async throws -> Int {
+    defer { progress?(nil) }
+    var fetched = 0
+    var start = ids.startIndex
+    while start < ids.endIndex {
+      try Task.checkCancellation()
+      progress?(SyncActivity(stage: .reconcile, completed: start, total: ids.count))
+      let end = min(start + 100, ids.endIndex)
+      fetched += try await documents(ids: Array(ids[start..<end])).count
+      start = end
+    }
+    return fetched
+  }
+
+  /// The `candidates` the server does not return when asked for them by id.
+  ///
+  /// The id list is paged by offset, so a document deleted on the server
+  /// between two pages shifts the later ones by one and leaves a live document
+  /// out of the list. Deleting on the list alone would take that document's
+  /// row and its keep-offline record. The answers are not written to the rows.
+  private func confirmRemoved(_ candidates: Set<UInt>) async throws -> Set<UInt> {
+    var removed = candidates
+    let ids = Array(candidates)
+    var start = ids.startIndex
+    while start < ids.endIndex {
+      try Task.checkCancellation()
+      let end = min(start + 100, ids.endIndex)
+      removed.subtract(try await wrapped.documents(ids: Array(ids[start..<end])).map(\.id))
+      start = end
+    }
+    // The last request may have answered after the task was cancelled.
+    try Task.checkCancellation()
+    return removed
   }
 
   public func reconcileDocumentChanges(progress: SyncProgressReporter?) async throws {
@@ -1504,13 +1702,9 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     // `.entireLibrary` a run of documents sharing one `modified` (one bulk
     // server-side UPDATE) could exhaust it without moving the cursor at all.
     //
-    // The server bound is date-granular and exclusive, and `FilterState` widens
-    // an inclusive start by a day, so a pass re-fetches from the watermark's day.
-    var filter = FilterState.empty
-    filter.sortField = .modified
-    filter.sortOrder = .ascending
-    filter.date.modified = .between(start: watermark, end: nil)
-    let source = try wrapped.documents(filter: filter)
+    // The source may start before the watermark; the cursor check below drops
+    // those rows.
+    let source = try wrapped.documents(modifiedAfter: watermark)
     // Before the first request (the source pages lazily): a document deleted
     // while the delta pages is left out rather than written back.
     let deletions = database.documentDeletionMark()
@@ -1613,7 +1807,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     return try await syncKeptOfflineView(view) + (try await fetchKeptRows())
   }
 
-  /// The members and the cached list of one kept view, from one id request.
+  /// The members, rows, and cached list of one kept view, from one id request.
   private func syncKeptOfflineView(_ view: SavedView) async throws -> Int {
     let filter = FilterState(savedView: view)
     let key = QueryKey(serverID: serverID, filter: filter)
@@ -1622,12 +1816,36 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let ids = try await wrapped.orderedDocumentIDs(filter: filter)
     let joined = try await database.replaceKeptOfflineViewMembers(
       serverID: serverID, savedViewID: view.id, documentIDs: ids)
-    // The list is what browsing the view offline reads; the members alone keep
-    // its documents. A fill writing the list now writes it in full.
-    if !isFilling(key) {
-      _ = try await replaceQueryOrderOwningKey(key, orderedIDs: ids, basis: basis)
+    // If the user released the view while `orderedDocumentIDs` was in flight,
+    // `replaceKeptOfflineViewMembers` wrote nothing — don't fetch rows or stamp
+    // the list complete.
+    guard try await database.isKeptOfflineView(serverID: serverID, savedViewID: view.id) else {
+      return 0
     }
-    return joined
+    // Fetch missing rows *before* stamping the cached order complete: if the
+    // fetch fails partway through, the list stays unstamped so offline browsing
+    // does not trust an order full of skeletons.
+    let missing = try await database.documentIDsWithoutRows(serverID: serverID, among: ids)
+    var fetched = 0
+    if !missing.isEmpty {
+      Logger.sync.info(
+        "Reconcile: fetching \(missing.count, privacy: .public) kept view document(s) without a row"
+      )
+      fetched = try await fetchRows(ids: missing)
+    }
+    // Re-check after the row fetches in case the view was released meanwhile.
+    guard try await database.isKeptOfflineView(serverID: serverID, savedViewID: view.id) else {
+      return joined + fetched
+    }
+    // The list is what browsing the view offline reads; the members alone keep
+    // its documents. A fill writing the list now writes it in full. Stamp it
+    // complete now that every row has been fetched so a kept view never opened
+    // online still reads as whole offline.
+    if !isFilling(key) {
+      _ = try await replaceQueryOrderOwningKey(
+        key, orderedIDs: ids, basis: basis, markComplete: true)
+    }
+    return joined + fetched
   }
 
   /// Fetch every kept document, for any reason, that has no cached row.
@@ -1636,17 +1854,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     guard !missing.isEmpty else { return 0 }
     Logger.sync.info(
       "Reconcile: fetching \(missing.count, privacy: .public) kept documents without a row")
-    // `documents(ids:)` writes the rows through; in pages so a long list after
-    // a wipe is not one request.
-    var fetched = 0
-    var start = missing.startIndex
-    while start < missing.endIndex {
-      try Task.checkCancellation()
-      let end = min(start + 100, missing.endIndex)
-      fetched += try await documents(ids: Array(missing[start..<end])).count
-      start = end
-    }
-    return fetched
+    return try await fetchRows(ids: missing)
   }
 
   public func reconcileSavedViewMembership(progress: SyncProgressReporter?) async throws {
@@ -1766,7 +1974,7 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   ///   first, so the caller skips the view rather than clearing its recorded
   ///   sync error.
   private func replaceQueryOrderOwningKey(
-    _ key: QueryKey, orderedIDs: [UInt], basis: QueryWriteBasis
+    _ key: QueryKey, orderedIDs: [UInt], basis: QueryWriteBasis, markComplete: Bool = false
   ) async throws -> Bool {
     let database = database
     let serverID = serverID
@@ -1780,7 +1988,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     return try await activeFills.withOwnership(of: [key]) {
       guard
         try await database.replaceQueryOrder(
-          queryKey: key, serverID: serverID, orderedIDs: orderedIDs, basis: basis)
+          queryKey: key, serverID: serverID, orderedIDs: orderedIDs, basis: basis,
+          markComplete: markComplete)
       else { throw CancellationError() }
     }
   }
@@ -1802,16 +2011,15 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
       reachable.insert(QueryKey(serverID: serverID, filter: FilterState(savedView: view)))
     }
     reachable.formUnion(activeFills.ownedKeys)
-    reachable.formUnion(recentlyRequestedKeys)
-    // The LRU ranks *last*, over what is not already pinned. Ranking the whole
+    // Ranked *last*, over what is not already reachable. Ranking the whole
     // cached set would let the default list and the saved views — reachable for
     // their own reasons, whatever their fill stamps say — spend the slots the
-    // cap exists to reserve for ad-hoc filters: twenty recently filled saved
-    // views would otherwise leave ad-hoc retention at zero.
+    // cap exists to reserve for ad-hoc filters.
     let adHocCandidates = cached.filter { !reachable.contains($0.key) }
     reachable.formUnion(
-      QueryRetention.mostRecentlyFilled(
-        adHocCandidates, limit: QueryRetentionPolicy.recentAdHocCap))
+      QueryRetention.retained(
+        adHocCandidates, requested: recentlyRequestedKeys,
+        limit: QueryRetentionPolicy.adHocCap))
 
     let collected = Set(cached.map(\.key).filter { !reachable.contains($0) })
     guard !collected.isEmpty else { return }

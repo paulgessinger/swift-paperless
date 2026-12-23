@@ -730,8 +730,17 @@ extension ApiRepository: Repository {
     return ApiPagedSource<ApiDocument, Document>(cursor: cursor, map: { $0.domain })
   }
 
-  /// Cheap id-only projection (`fields=id`) in a few very large pages — the
-  /// authoritative id set for the remote-delete reconcile.
+  public func documents(modifiedAfter instant: Date) throws
+    -> ApiPagedSource<ApiDocument, Document>
+  {
+    Logger.networking.notice("Getting document sequence modified after an instant")
+    let cursor = try PageCursor<ApiDocument>(
+      repository: self, initialURL: url(.documents(page: 1, modifiedAfter: instant)))
+    return ApiPagedSource<ApiDocument, Document>(cursor: cursor, map: { $0.domain })
+  }
+
+  /// Cheap id-only projection (`fields=id`) in a few very large pages: the
+  /// authoritative id set of a query.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     Logger.networking.notice("Getting document id set for filter")
     // Page over a *unique* ordering: the result is consumed as a set, and paging
@@ -752,6 +761,16 @@ extension ApiRepository: Repository {
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     Logger.networking.notice("Getting ordered document id list for filter")
     return try await pageDocumentIDs(filter: filter, stableOrdering: true)
+  }
+
+  /// The attribute projection in a few very large pages, like the id
+  /// projection it extends.
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    Logger.networking.notice("Getting document attributes for filter")
+    let cursor = try PageCursor<ApiDocumentAttributes>(
+      repository: self,
+      initialURL: url(.documentAttributes(filter: filter, searchApi: searchApi)))
+    return try await cursor.collectAll().map(\.domain)
   }
 
   private func pageDocumentIDs(
@@ -1056,9 +1075,9 @@ extension ApiRepository: Repository {
         try contentStore.storeText(text, for: key)
         storedAt = Date()
       }
-      try await fileIndex.recordStore(
-        key, documentID: documentID, size: contentStore.size(of: key) ?? 0, modified: modified,
-        checksum: checksum, storedAt: storedAt, accessed: accessed)
+      try await fileIndex.recordText(
+        text, at: key, documentID: documentID, size: contentStore.size(of: key) ?? 0,
+        modified: modified, checksum: checksum, storedAt: storedAt, accessed: accessed)
     } catch {
       Logger.networking.error("Storing a document's text failed: \(error)")
     }
@@ -1479,6 +1498,36 @@ extension ApiRepository: Repository {
       repository: self,
       initialURL: url(.customFields()))
     return try await cursor.collectAll().map(\.domain)
+  }
+
+  /// Backstop: callers hide editing on these backends.
+  private func requireCustomFieldEditing() throws {
+    guard supports(feature: .customFieldEditing) else {
+      throw RequestError.unsupportedVersion(sentVersion: effectiveApiVersion)
+    }
+  }
+
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    try requireCustomFieldEditing()
+    let api: ApiCustomField = try await create(
+      element: ApiCustomFieldCreate(from: customField),
+      endpoint: .createCustomField(),
+      returns: ApiCustomField.self)
+    return api.domain
+  }
+
+  public func update(customField: CustomField) async throws -> CustomField {
+    try requireCustomFieldEditing()
+    let api: ApiCustomField = try await update(
+      element: ApiCustomFieldUpdate(from: customField),
+      endpoint: .customField(id: customField.id),
+      returns: ApiCustomField.self)
+    return api.domain
+  }
+
+  public func delete(customField: CustomField) async throws {
+    try requireCustomFieldEditing()
+    try await delete(CustomField.self, endpoint: .customField(id: customField.id))
   }
 
   // MARK: Server configuration

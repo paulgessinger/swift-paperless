@@ -23,6 +23,14 @@ public enum BackendFeature {
   // Dedicated tasks acknowledge endpoint / 2.14.0
   case taskAcknowledgeEndpoint
 
+  // Creating, changing and deleting custom fields / API v7, 2.15.0
+  // Select options are objects with stable ids there. Older backends take a list
+  // of labels instead.
+  case customFieldEditing
+
+  // https://github.com/paperless-ngx/paperless-ngx/pull/10846 / 2.19.0
+  case customFieldLongText
+
   // https://github.com/paperless-ngx/paperless-ngx/pull/10859 / 2.19.0
   case customFieldsOnCreate
 
@@ -53,10 +61,20 @@ public enum BackendFeature {
   // document as if filtered.
   case hasDuplicatesFilter
 
+  // https://github.com/paperless-ngx/paperless-ngx/pull/14549 / 3.4.0
+  // Relative date expressions ("30 days ago") as custom field query values.
+  // Older backends reject them as invalid dates.
+  case customFieldRelativeDates
+
   // https://github.com/paperless-ngx/paperless-ngx/pull/14709 / 3.5.0
   // Reading `/api/config/` requires `view_applicationconfiguration`; before,
   // any authenticated user could.
   case appConfigViewPermission
+
+  // https://github.com/paperless-ngx/paperless-ngx/pull/14626 / 3.5.0
+  // Notes carry a format; the web interface renders "markdown" ones. Older
+  // backends ignore the field and store every note as plain text.
+  case markdownNotes
 
   func isSupported(on backendVersion: Version, api apiVersion: UInt) -> Bool {
     switch self {
@@ -66,7 +84,9 @@ public enum BackendFeature {
       backendVersion >= Version(2, 5, 0)
     case .taskAcknowledgeEndpoint:
       backendVersion >= Version(2, 14, 0)
-    case .customFieldsOnCreate:
+    case .customFieldEditing:
+      apiVersion >= 7 && backendVersion >= Version(2, 15, 0)
+    case .customFieldsOnCreate, .customFieldLongText:
       backendVersion >= Version(2, 19, 0)
     case .dateFilterModified, .dateFilterPreviousIntervals:
       backendVersion >= Version(2, 20, 0)
@@ -74,7 +94,9 @@ public enum BackendFeature {
       apiVersion >= 10 || backendVersion >= Version(3, 0, 0)
     case .hasDuplicatesFilter:
       backendVersion >= Version(3, 2, 0)
-    case .appConfigViewPermission:
+    case .customFieldRelativeDates:
+      backendVersion >= Version(3, 4, 0)
+    case .appConfigViewPermission, .markdownNotes:
       backendVersion >= Version(3, 5, 0)
     }
   }

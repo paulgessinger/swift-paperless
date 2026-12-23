@@ -16,14 +16,19 @@ let macroTests = ProcessInfo.processInfo.environment["SWP_MACRO_TESTS"] == "1"
 let package = Package(
   name: "Common",
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
     .library(
       name: "Common",
       targets: ["Common"]
-    )
+    ),
+    // Helpers for the packages' test targets; nothing in the app links it.
+    .library(
+      name: "CommonTestSupport",
+      targets: ["CommonTestSupport"]
+    ),
   ],
   dependencies: [
     .package(url: "https://github.com/swiftlang/swift-syntax", exact: "604.0.0")
@@ -50,9 +55,16 @@ let package = Package(
         .enableExperimentalFeature("StrictConcurrency"),
       ]
     ),
+    .target(
+      name: "CommonTestSupport",
+      swiftSettings: [
+        .swiftLanguageMode(.v6),
+        .enableExperimentalFeature("StrictConcurrency"),
+      ]
+    ),
     .testTarget(
       name: "CommonTests",
-      dependencies: ["Common"]
+      dependencies: ["Common", "CommonTestSupport"]
     ),
   ]
     + (macroTests

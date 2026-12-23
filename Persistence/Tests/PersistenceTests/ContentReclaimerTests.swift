@@ -1,4 +1,5 @@
 import Common
+import CommonTestSupport
 import DataModel
 import Foundation
 import Testing
@@ -204,21 +205,22 @@ struct ContentReclaimerTests {
     #expect(!store.exists(key(server, 1)))
   }
 
-  @Test("Storing a pinned file reports no evictable total")
-  func pinnedStoreReportsNoTotal() async throws {
+  @Test("Storing a file reports the evictable bytes it added, and none for a pinned one")
+  func storeReportsAddedEvictableBytes() async throws {
     let server = UUID()
     let database = try Database.seeded(serverID: server, documents: [doc(1)])
-    func record(_ kind: ContentStore.Kind) async throws -> Int64? {
+    func record(_ kind: ContentStore.Kind, size: Int64 = 10) async throws -> Int64? {
       try await database.recordFile(
-        key(server, 1, kind), documentID: 1, size: 10, modified: nil, checksum: nil,
+        key(server, 1, kind), documentID: 1, size: size, modified: nil, checksum: nil,
         storedAt: date(1), lastAccessedAt: nil)
     }
     #expect(try await record(.original) == 10)
-    #expect(try await record(.content) == 20)
+    #expect(try await record(.content) == 10)
+    #expect(try await record(.content, size: 4) == -6)
 
     try FileFixtures.addServer(server, to: database, offlineBrowsingMode: "entireLibrary")
     #expect(try await record(.content) == nil)
-    #expect(try await record(.original) == 10)
+    #expect(try await record(.original) == 0)
   }
 
   @Test("A file accessed inside the protection window is not evicted")
@@ -346,12 +348,45 @@ struct ContentReclaimerTests {
       storedAt: Date(), accessed: true)
 
     // The pass runs on its own task; join it.
-    for _ in 0..<100 where store.exists(key(server, 1)) {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(!store.exists(key(server, 1)))
+    try await waitUntil { !store.exists(key(server, 1)) }
     #expect(store.exists(key(server, 2)))
     #expect(store.exists(key(server, 1, .thumbnail)))
+  }
+
+  @Test(
+    "Files that became evictable without a store count against the budget once the total is summed again"
+  )
+  func releasedFilesCountAfterTheTotalAges() async throws {
+    let server = UUID()
+    let database = try Database.seeded(serverID: server, documents: (1...5).map { doc($0) })
+    try addServer(server, to: database)
+    let store = try makeStore()
+    let clock = Clock(date(9000))
+    let reclaimer = ContentReclaimer(
+      database: database, store: store, budget: 150, now: { clock.now })
+    func storeFile(_ version: UInt) async throws {
+      try write(store, key(server, version), bytes: 10)
+      try await reclaimer.recordStore(
+        key(server, version), documentID: version, size: 10, modified: nil, checksum: nil,
+        storedAt: Date(), accessed: false)
+    }
+    for document: UInt in [1, 2] {
+      try await cache(
+        store, database, key(server, document), bytes: 100, accessed: date(Double(document)))
+      try await database.setKeptOffline(serverID: server, documentID: document, kept: true)
+    }
+
+    try await storeFile(3)
+    for document: UInt in [1, 2] {
+      try await database.setKeptOffline(serverID: server, documentID: document, kept: false)
+    }
+    try await storeFile(4)
+    clock.now += StoragePolicy.evictableTotalMaxAge
+    try await storeFile(5)
+
+    // The pass runs on its own task; join it.
+    try await waitUntil { !store.exists(key(server, 1)) }
+    #expect(store.exists(key(server, 2)))
   }
 
   @Test("A synced file is no access, and refreshing one keeps the access it had")

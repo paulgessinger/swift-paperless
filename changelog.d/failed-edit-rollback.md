@@ -1,0 +1,1 @@
+- If saving a document's custom fields, ASN, date or permissions fails, the unsaved change is no longer shown as if it had been saved, and you can try again

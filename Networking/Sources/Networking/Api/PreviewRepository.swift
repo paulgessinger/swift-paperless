@@ -389,7 +389,7 @@ public class PreviewRepository: Repository {
 
     let values = notesByDocument.flatMap { $0.value.map(\.id) }
     let nextId = values.max() ?? 0 + 1
-    let newNote = Document.Note(id: nextId, note: note.note, created: .now)
+    let newNote = Document.Note(id: nextId, note: note.note, created: .now, format: note.format)
     notesByDocument[documentId, default: []].append(newNote)
     documents[documentId] = document
     return notesByDocument[documentId, default: []]
@@ -417,6 +417,12 @@ public class PreviewRepository: Repository {
       failAfter: failDocumentsAfter)
   }
 
+  /// Every document, in id order: the fixture applies neither the bound nor
+  /// the ordering.
+  public func documents(modifiedAfter _: Date) -> PreviewDocumentSource {
+    documents(filter: .empty)
+  }
+
   // In-memory fixture: paging the full list is the cheap path here.
   public func documentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedDocumentIDs(filter: filter)
@@ -424,6 +430,10 @@ public class PreviewRepository: Repository {
 
   public func orderedDocumentIDs(filter: FilterState) async throws -> [UInt] {
     try await pagedOrderedDocumentIDs(filter: filter)
+  }
+
+  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+    try await pagedDocumentAttributes(filter: filter)
   }
 
   public func trash() async -> [Document] {
@@ -509,6 +519,11 @@ public class PreviewRepository: Repository {
   public func acknowledge(tasks _: [UInt]) async throws {}
 
   public func customFields() async -> [CustomField] { [] }
+  public func create(customField _: ProtoCustomField) async throws -> CustomField {
+    throw NotImplemented()
+  }
+  public func update(customField: CustomField) async throws -> CustomField { customField }
+  public func delete(customField _: CustomField) async throws { throw NotImplemented() }
 
   public func serverConfiguration() async throws -> ServerConfiguration {
     ServerConfiguration(id: 1, barcodeAsnPrefix: "ASN")

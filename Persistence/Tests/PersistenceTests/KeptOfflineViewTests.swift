@@ -34,6 +34,8 @@ struct KeptOfflineViewTests {
     try await database.keepOfflineView(serverID: server, savedViewID: 1, at: date(3))
     #expect(
       try await database.keptOfflineViews(serverID: server).map(\.savedViewID) == [1, 2])
+    #expect(try await database.isKeptOfflineView(serverID: server, savedViewID: 1))
+    #expect(try await !database.isKeptOfflineView(serverID: server, savedViewID: 99))
     try await database.replaceKeptOfflineViewMembers(
       serverID: server, savedViewID: 1, documentIDs: [5])
 
@@ -41,6 +43,7 @@ struct KeptOfflineViewTests {
     try await database.releaseOfflineView(serverID: server, savedViewID: 1)
 
     #expect(try await database.keptOfflineViews(serverID: server).map(\.savedViewID) == [2])
+    #expect(try await !database.isKeptOfflineView(serverID: server, savedViewID: 1))
     #expect(try await !database.isKept(serverID: server, documentID: 5))
   }
 
@@ -157,5 +160,22 @@ struct KeptOfflineViewTests {
     try await database.keepOfflineView(serverID: server, savedViewID: 4)
 
     #expect(try await database.keptOfflineViewProgress(serverID: server) == [4: .zero])
+  }
+
+  @Test("observeKeptOfflineViewsByDocument maps each member to its keeping saved views")
+  func observeViewsByDocument() async throws {
+    let database = try Database.seeded(serverID: server, documents: [doc(1), doc(2)])
+    var iterator = database.observeKeptOfflineViewsByDocument(serverID: server).makeAsyncIterator()
+    #expect(try await iterator.next() == [:])
+
+    try await database.setKeptOffline(serverID: server, documentID: 1, kept: true)
+    try await keepView(database, members: [1, 2], id: 10)
+    #expect(try await iterator.next() == [1: [10], 2: [10]])
+
+    try await keepView(database, members: [1], id: 20)
+    #expect(try await iterator.next() == [1: [10, 20], 2: [10]])
+
+    try await database.releaseOfflineView(serverID: server, savedViewID: 10)
+    #expect(try await iterator.next() == [1: [20]])
   }
 }

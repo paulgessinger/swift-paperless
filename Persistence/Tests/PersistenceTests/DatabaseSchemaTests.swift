@@ -46,6 +46,17 @@ struct DatabaseSchemaTests {
     }
   }
 
+  @Test("v23 keys field_selection by server and surface")
+  func v23CreatesFieldSelection() throws {
+    let database = try Database.inMemory()
+    try database.writer.read { db in
+      let columns = Set(try db.columns(in: "field_selection").map(\.name))
+      #expect(columns == ["server_id", "surface", "fields"])
+      let primaryKey = try db.primaryKey("field_selection")
+      #expect(primaryKey.columns == ["server_id", "surface"])
+    }
+  }
+
   @Test("v6 drops the document projection columns and the query_order document FK")
   func v6DropsProjection() throws {
     let database = try Database.inMemory()
@@ -55,11 +66,12 @@ struct DatabaseSchemaTests {
       #expect(!docColumns.contains("projection_level"))
       #expect(!docColumns.contains("detail_fetched_at"))
       // `notes_count` / `current_version_id` are V9's promotions out of `data`,
-      // `modified` is V12's.
+      // `modified` is V12's, the filter columns are V25's.
       #expect(
         docColumns == [
           "server_id", "id", "title", "asn", "data", "notes_count", "current_version_id",
-          "modified",
+          "modified", "correspondent_id", "document_type_id", "storage_path_id", "owner_id",
+          "created", "added", "page_count",
         ])
 
       // query_order no longer FK-references `document` (so it can hold skeletons);
@@ -164,7 +176,7 @@ struct DatabaseSchemaTests {
   @Test("v20 keeps the documents kept before it, on their own")
   func v20CarriesKeptDocuments() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v19_create_kept_offline")
     try queue.write { db in
@@ -227,7 +239,7 @@ struct DatabaseSchemaTests {
   @Test("v11 keeps stale orders stale and places existing rows under their cached date")
   func v11CarriesStaleFlag() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v10_add_query_viewed_at")
     try queue.write { db in
@@ -274,7 +286,7 @@ struct DatabaseSchemaTests {
   @Test("v12 promotes document.modified to a column, backfilled from the blob")
   func v12PromotesDocumentModified() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v11_track_query_order_staleness")
     try queue.write { db in
@@ -307,7 +319,7 @@ struct DatabaseSchemaTests {
   @Test("v13 dates existing file metadata by its current document's modified")
   func v13BackfillsFileMetadataDocumentModified() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v12_promote_document_modified")
     try queue.write { db in
@@ -346,7 +358,7 @@ struct DatabaseSchemaTests {
   @Test("v14 adds the freshness stamps as empty, keeping the existing sync state")
   func v14AddsSyncFreshnessColumns() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v13_track_file_metadata_document_modified")
     try queue.write { db in
@@ -391,7 +403,7 @@ struct DatabaseSchemaTests {
   )
   func v15SingleFreshnessStamp() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v14_persist_sync_freshness")
     try queue.write { db in
@@ -431,7 +443,7 @@ struct DatabaseSchemaTests {
   @Test("v18 adds nullable server versions and leaves existing rows unseeded")
   func v18AddServerVersions() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v16_create_sync_run")
     try queue.write { db in
@@ -455,7 +467,7 @@ struct DatabaseSchemaTests {
   @Test("v22 adds a nullable auth method and leaves existing rows without one")
   func v22AddServerAuthMethod() throws {
     let server = UUID()
-    let queue = try DatabaseQueue()
+    let queue = try DatabaseQueue(configuration: .migrating)
     var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v21_create_default_upload_tag")
     try queue.write { db in
@@ -539,5 +551,15 @@ struct DatabaseSchemaTests {
       }
       #expect(indexed)
     }
+  }
+}
+
+extension Configuration {
+  /// A bare connection for running the migrations on: only what the schema
+  /// needs registered, as `Database` registers it.
+  fileprivate static var migrating: Configuration {
+    var config = Configuration()
+    config.prepareDatabase { db in db.add(tokenizer: SimpleSearchTokenizer.self) }
+    return config
   }
 }

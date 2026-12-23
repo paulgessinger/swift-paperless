@@ -136,12 +136,44 @@ public final class DocumentStore: Sendable {
     return OfflineStatus(database: backend.database, serverID: backend.serverID)
   }
 
+  /// Live per-view download progress and sync errors for the *Kept offline*
+  /// list, without starting the full ``OfflineStatus`` observations.
+  public func makeKeptOfflineViewProgress() -> KeptOfflineViewProgress? {
+    guard let backend = session?.backend else { return nil }
+    return KeptOfflineViewProgress(database: backend.database, serverID: backend.serverID)
+  }
+
   /// The active server's upload defaults; `nil` without a server, or if they
   /// can't be read.
   public func loadUploadDefaults() async -> UploadDefaults? {
     guard let backend = session?.backend else { return nil }
     return await UploadDefaults.load(database: backend.database, serverID: backend.serverID)
   }
+
+  /// The field keys picked for `surface` on the active server, in display order;
+  /// `nil` for the default.
+  public func fieldSelection(for surface: FieldSurface) -> [String]? {
+    projection?.fieldSelections[surface.rawValue]
+  }
+
+  /// Stores the field keys shown on `surface` for the active server; `nil` goes
+  /// back to the default. Writes land in the order of the calls. A failed one is
+  /// logged.
+  public func setFieldSelection(_ fields: [String]?, for surface: FieldSurface) {
+    guard let backend = session?.backend else { return }
+    fieldSelectionSave = Task { [fieldSelectionSave] in
+      await fieldSelectionSave?.value
+      do {
+        try await backend.database.setFieldSelection(
+          fields, surface: surface.rawValue, serverID: backend.serverID)
+      } catch {
+        Logger.shared.error("Could not save the field selection: \(error)")
+      }
+    }
+  }
+
+  /// The latest ``setFieldSelection(_:for:)``. Each one waits for the one before it.
+  @ObservationIgnored private(set) var fieldSelectionSave: Task<Void, Never>?
 
   /// The active server's documents downloading on the background session.
   public var libraryFilesInFlight: Int {
@@ -194,11 +226,78 @@ public final class DocumentStore: Sendable {
     keptOfflineViewIDs.contains(savedViewID)
   }
 
+  /// The active server's saved views kept offline, sorted by localized name
+  /// with id breaking ties.
+  public var keptOfflineSavedViews: [(id: UInt, savedView: SavedView?)] {
+    keptOfflineViewIDs
+      .map { (id: $0, savedView: savedViews[$0]) }
+      .sorted { lhs, rhs in
+        let leftName = lhs.savedView?.name ?? ""
+        let rightName = rhs.savedView?.name ?? ""
+        let order = leftName.localizedStandardCompare(rightName)
+        if order != .orderedSame { return order == .orderedAscending }
+        return lhs.id < rhs.id
+      }
+  }
+
+  /// The kept saved views that keep `documentID` on the device, sorted by
+  /// localized name with id breaking ties.
+  public func keptOfflineViews(for documentID: UInt) -> [SavedView] {
+    guard let ids = projection?.keptOfflineViewsByDocument[documentID], !ids.isEmpty else {
+      return []
+    }
+    return ids.compactMap { savedViews[$0] }.sorted { lhs, rhs in
+      let order = lhs.name.localizedStandardCompare(rhs.name)
+      if order != .orderedSame { return order == .orderedAscending }
+      return lhs.id < rhs.id
+    }
+  }
+
+  /// Whether a document is kept through any kept saved view (including one
+  /// whose metadata is not cached yet).
+  public func isKeptOfflineBySavedView(_ documentID: UInt) -> Bool {
+    projection?.keptOfflineViewsByDocument[documentID] != nil
+  }
+
+  /// Human-readable note naming the kept saved view(s) keeping `documentID`,
+  /// or `nil` if no kept saved view includes it.
+  public func keptOfflineBySavedViewsDescription(for documentID: UInt) -> String? {
+    guard let ids = projection?.keptOfflineViewsByDocument[documentID], !ids.isEmpty else {
+      return nil
+    }
+    let resolved: [(id: UInt, name: String?)] =
+      ids
+      .map { (id: $0, name: savedViews[$0]?.name) }
+      .sorted { lhs, rhs in
+        switch (lhs.name, rhs.name) {
+        case (let l?, let r?):
+          let order = l.localizedStandardCompare(r)
+          if order != .orderedSame { return order == .orderedAscending }
+          return lhs.id < rhs.id
+        case (.some, nil): return true
+        case (nil, .some): return false
+        case (nil, nil): return lhs.id < rhs.id
+        }
+      }
+    if resolved.count == 1 {
+      if let name = resolved[0].name {
+        return String(localized: .app(.keptOfflineBySavedView(name)))
+      }
+      return String(localized: .app(.keptOfflineByUnknownSavedView))
+    }
+    let fallback = String(localized: .settings(.offlineSyncKeptOfflineUnknownView))
+    let formattedNames =
+      resolved
+      .map { $0.name ?? fallback }
+      .formatted(.list(type: .and))
+    return String(localized: .app(.keptOfflineBySavedViews(formattedNames)))
+  }
+
   /// Whether a document stays on the device, kept on its own or by a kept
   /// saved view: what the list's badge shows. Keeping and releasing a
   /// document only change the first.
   public func isOnDevice(_ documentID: UInt) -> Bool {
-    isKeptOffline(documentID) || projection?.keptOfflineViewMemberIDs.contains(documentID) == true
+    isKeptOffline(documentID) || isKeptOfflineBySavedView(documentID)
   }
 
   /// Where a document's file is, for the list's badge.
@@ -698,6 +797,12 @@ public final class DocumentStore: Sendable {
     }
   }
 
+  /// Refreshes the elements and nothing else, and throws if that fails, unlike an
+  /// automatic ``sync(userInitiated:)``.
+  public func syncElements() async throws {
+    try await session?.syncElements()
+  }
+
   public func document(id: UInt) async throws -> Document? {
     try checkPermission(.view, for: .document)
     return try await repository.document(id: id)
@@ -908,6 +1013,31 @@ public final class DocumentStore: Sendable {
       method: repository.delete(storagePath:))
   }
 
+  /// Custom fields have no owner or object permissions, so there are no defaults
+  /// to apply.
+  public func create(customField: ProtoCustomField) async throws -> CustomField {
+    Logger.api.info("Creating custom field with name \(customField.name)")
+    return try await performing(.add, on: .customField) {
+      try await repository.create(customField: customField)
+    }
+  }
+
+  public func update(customField: CustomField) async throws {
+    Logger.api.info("Updating custom field with ID \(customField.id)")
+    try await update(
+      customField,
+      resource: .customField,
+      method: repository.update(customField:))
+  }
+
+  public func delete(customField: CustomField) async throws {
+    Logger.api.info("Deleting custom field with ID \(customField.id)")
+    try await delete(
+      customField,
+      resource: .customField,
+      method: repository.delete(customField:))
+  }
+
   /// Runs `body` behind its permission check and gives whatever comes back the
   /// operation context the user needs. The local permission matrix and the
   /// server can disagree (object-level permissions aren't in the matrix, and it
@@ -982,6 +1112,22 @@ extension DocumentStore {
     return try await backend.fillQuery(filter: filter, category: .list, onPage: nil)
   }
 
+  /// The first `limit` documents matching a list's filter, evaluated over
+  /// the cached rows without a request, and again as those rows change.
+  /// Reports the filter as unsupported without a caching backend.
+  public func observeLocalDocuments(
+    matching filter: FilterState, limit: Int
+  ) -> AsyncThrowingStream<LocalQueryResult, Error> {
+    guard let backend = session?.backend else {
+      return AsyncThrowingStream {
+        $0.yield(.unsupported([]))
+        $0.finish()
+      }
+    }
+    return backend.database.observeLocalDocuments(
+      matching: filter, searchApi: repository.searchApi, serverID: backend.serverID, limit: limit)
+  }
+
   /// Re-sync a stale list's cached membership from the server's id list,
   /// hydrating what its first `window` rows are missing.
   ///
@@ -1041,9 +1187,10 @@ extension DocumentStore {
     await backend.waitForQueryWriters(queryKey)
   }
 
-  /// Throttled remote-delete reconcile on the active server, run by its session:
-  /// drop cached documents that no longer exist on the server (so they disappear
-  /// from every offline list), fold in the changed-metadata delta, rebuild
+  /// Throttled document reconcile on the active server, run by its session:
+  /// fold in the changed-metadata delta, drop cached documents that no longer
+  /// exist on the server (so they disappear from every offline list), refetch
+  /// those whose attributes differ from the server's, rebuild
   /// saved-view membership, then collect query keys nothing can reach any more.
   /// Soft-fail (background); kicked from `sync()`.
   /// `userInitiated` bypasses the throttle.
@@ -1117,6 +1264,12 @@ extension DocumentStore {
   public func observeDocument(id: UInt) -> AsyncThrowingStream<Document?, Error> {
     guard let backend = session?.backend else { return Self.emptyStream() }
     return backend.database.observeDocument(serverID: backend.serverID, id: id)
+  }
+
+  /// Live titles of the documents among `ids` that are cached. Makes no requests.
+  public func observeDocumentTitles(ids: [UInt]) -> AsyncThrowingStream<[UInt: String], Error> {
+    guard let backend = session?.backend else { return Self.emptyStream() }
+    return backend.database.observeDocumentTitles(serverID: backend.serverID, ids: ids)
   }
 
   private static func emptyStream<T: Sendable>() -> AsyncThrowingStream<T, Error> {
@@ -1218,6 +1371,20 @@ extension DocumentStore {
   public func databaseStatistics() async throws -> DatabaseStatistics? {
     guard let database = session?.backend?.database else { return nil }
     return try await database.statistics()
+  }
+
+  /// Debug: what the full-text index finds for `query` on the active server,
+  /// and how large it is. `nil` before login, like ``databaseStatistics()``.
+  public func probeTextIndex(_ query: String) async throws -> TextIndexProbe? {
+    guard let session, let database = session.backend?.database else { return nil }
+    let clock = ContinuousClock()
+    var matches: [TextIndexMatch] = []
+    let duration = try await clock.measure {
+      matches = try await database.documents(matchingText: query, serverID: session.serverID)
+    }
+    return TextIndexProbe(
+      matches: matches, duration: duration, bytes: try await database.textIndexBytes(),
+      awaiting: try await database.countTextsAwaitingIndex())
   }
 
   /// Debug: the newest recorded sync steps, every server and the background
@@ -1328,4 +1495,14 @@ public enum OfflineAvailability: Sendable, Equatable {
   /// Kept on the device, on its own or by a kept saved view, whether or not
   /// its file has arrived yet.
   case kept
+}
+
+/// Debug: one query against the full-text index.
+public struct TextIndexProbe: Sendable {
+  public let matches: [TextIndexMatch]
+  public let duration: Duration
+  /// What the index takes, every server's.
+  public let bytes: Int64
+  /// Stored texts not indexed yet, every server's.
+  public let awaiting: Int
 }

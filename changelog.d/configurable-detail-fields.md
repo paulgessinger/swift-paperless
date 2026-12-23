@@ -1,0 +1,1 @@
+- You can now choose which fields the document detail view shows and in which order, separately for each server. Individual custom fields can be shown there with their values, and fields you don't use, including tags, can be hidden. Date added, page count and notes can be added too. Tap the sliders above a document's fields, or find it in Preferences.

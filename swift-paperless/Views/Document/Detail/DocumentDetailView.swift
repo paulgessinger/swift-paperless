@@ -20,6 +20,15 @@ protocol DocumentDetailViewProtocol: View {
     navPath: Binding<[NavigationState]>?)
 }
 
+extension EnvironmentValues {
+  /// The document detail is the detail column of the iPad split view, which
+  /// shows the document selected in the list.
+  @Entry var isSplitViewDetail = false
+  /// The document detail was pushed from another one that has no navigation
+  /// path, so it goes back by dismissing.
+  @Entry var isPushedWithoutPath = false
+}
+
 struct DocumentDetailView: View {
   private var store: DocumentStore
   @Environment(ConnectionManager.self) private var connectionManager

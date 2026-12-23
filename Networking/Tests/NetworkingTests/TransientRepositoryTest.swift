@@ -346,21 +346,21 @@ import Testing
     filter.searchText = "Invoice"
 
     let invoiceResults = try repository.documents(filter: filter)
-    let invoiceDocs = try await invoiceResults.fetch(limit: 10)
+    let invoiceDocs = await invoiceResults.fetch(limit: 10)
     #expect(invoiceDocs.count == 2)
     #expect(invoiceDocs.map(\.title).sorted() == ["Invoice #123", "Invoice #456"].sorted())
 
     // Test searching for "Tax"
     filter.searchText = "Tax"
     let taxResults = try repository.documents(filter: filter)
-    let taxDocs = try await taxResults.fetch(limit: 10)
+    let taxDocs = await taxResults.fetch(limit: 10)
     #expect(taxDocs.count == 1)
     #expect(taxDocs.first?.title == "Tax document 2024")
 
     // Test searching for non-existent term
     filter.searchText = "Nonexistent"
     let emptyResults = try repository.documents(filter: filter)
-    let emptyDocs = try await emptyResults.fetch(limit: 10)
+    let emptyDocs = await emptyResults.fetch(limit: 10)
     #expect(emptyDocs.isEmpty)
   }
 

@@ -95,6 +95,23 @@ struct SettingsView: View {
         Label(String(localized: .app(.storagePaths)), systemImage: "archivebox.fill")
       }
 
+      if store.repository.supports(feature: .customFieldEditing) {
+        NavigationLink {
+          // A select field's options are saved as a whole, so an edit must not
+          // start from outdated ones.
+          LoadFirstView(failureTitle: .customFields(.fieldsUnavailable)) {
+            try await store.syncElements()
+          } content: {
+            ManageView<CustomFieldManager>()
+          }
+          .navigationTitle(Text(.app(.customFields)))
+        } label: {
+          Label(
+            String(localized: .app(.customFields)),
+            systemImage: "list.bullet.rectangle.portrait.fill")
+        }
+      }
+
       NavigationLink {
         TrashView()
       } label: {

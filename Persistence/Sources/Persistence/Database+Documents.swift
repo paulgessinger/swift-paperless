@@ -21,9 +21,22 @@ extension Database {
   /// Upsert a batch of documents. Every stored row is the complete object (the
   /// list carries `full_perms`), so this is a straight replace — there is no
   /// projection level to preserve.
-  public func upsertDocuments(_ domains: [Document], serverID: UUID) async throws {
+  ///
+  /// With `deletions`, captured before the documents were requested, those
+  /// deleted since are skipped, as in
+  /// ``applyChangedDocuments(_:serverID:deletions:)``.
+  public func upsertDocuments(
+    _ domains: [Document], serverID: UUID, deletions: DocumentDeletionMark? = nil
+  ) async throws {
     try await wrappingAsync("upsertDocuments") {
-      try await writer.write { _ = try Self.writeDocumentRows($0, domains, serverID: serverID) }
+      try await writer.write { [deletionLog] db in
+        var domains = domains
+        if let deletions {
+          let deleted = deletionLog.deleted(since: deletions, serverID: serverID)
+          domains.removeAll { deleted.ids.contains($0.id) }
+        }
+        _ = try Self.writeDocumentRows(db, domains, serverID: serverID)
+      }
     }
   }
 
@@ -42,6 +55,8 @@ extension Database {
     guard !domains.isEmpty else { return 0 }
     for domain in domains {
       try DocumentRecord(serverId: serverID, domain: domain).upsert(db)
+      try writeTags(db, domain.tags, documentID: domain.id, serverID: serverID)
+      try writeCustomFields(db, domain.customFields, documentID: domain.id, serverID: serverID)
     }
     if try canViewNotes(db, serverID: serverID) {
       for domain in domains {
@@ -50,6 +65,92 @@ extension Database {
       }
     }
     return try markMovedPlacements(db, ids: domains.map(\.id), serverID: serverID)
+  }
+
+  /// Replace a document's `document_tag` rows with `tags`, in their order.
+  private static func writeTags(
+    _ db: GRDB.Database, _ tags: [UInt], documentID: UInt, serverID: UUID
+  ) throws {
+    try db.execute(
+      sql: "DELETE FROM document_tag WHERE server_id = ? AND document_id = ?",
+      arguments: [serverID, documentID])
+    let insert = try db.cachedStatement(
+      sql: """
+        INSERT OR IGNORE INTO document_tag (server_id, document_id, tag_id, position)
+        VALUES (?, ?, ?, ?)
+        """)
+    for (position, tag) in tags.enumerated() {
+      try insert.execute(arguments: [serverID, documentID, tag, position])
+    }
+  }
+
+  /// Replace a document's `document_custom_field` rows with `entries`, in
+  /// their order.
+  private static func writeCustomFields(
+    _ db: GRDB.Database, _ entries: CustomFieldRawEntryList, documentID: UInt, serverID: UUID
+  ) throws {
+    try db.execute(
+      sql: "DELETE FROM document_custom_field WHERE server_id = ? AND document_id = ?",
+      arguments: [serverID, documentID])
+    let insert = try db.cachedStatement(
+      sql: """
+        INSERT INTO document_custom_field (server_id, document_id, position, field_id, value)
+        VALUES (?, ?, ?, ?, ?)
+        """)
+    for (position, entry) in entries.enumerated() {
+      // An unknown value can't be encoded, so it can't be sent back to the
+      // server either. `{}` reads back as unknown, so the document reads back
+      // as the server sent it.
+      let value =
+        entry.value == .unknown
+        ? "{}" : String(decoding: try ElementStorage.encoder.encode(entry.value), as: UTF8.self)
+      try insert.execute(arguments: [serverID, documentID, position, entry.field, value])
+    }
+  }
+
+  /// The documents `records` stand for, each with its tags and custom field
+  /// values, which two more queries read from their tables.
+  static func documents(_ db: GRDB.Database, from records: [DocumentRecord]) throws -> [Document] {
+    var tags: [UUID: [UInt: [UInt]]] = [:]
+    var fields: [UUID: [UInt: [CustomFieldRawEntry]]] = [:]
+    for (serverID, group) in Dictionary(grouping: records, by: \.serverId) {
+      let ids = "[" + group.map { String($0.id) }.joined(separator: ",") + "]"
+      let tagRows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT document_id, tag_id FROM document_tag
+          WHERE server_id = ? AND document_id IN (SELECT value FROM json_each(?))
+          ORDER BY document_id, position
+          """,
+        arguments: [serverID, ids])
+      for row in tagRows {
+        tags[serverID, default: [:]][row["document_id"], default: []].append(row["tag_id"])
+      }
+      let fieldRows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT document_id, field_id, value FROM document_custom_field
+          WHERE server_id = ? AND document_id IN (SELECT value FROM json_each(?))
+          ORDER BY document_id, position
+          """,
+        arguments: [serverID, ids])
+      for row in fieldRows {
+        let value = try ElementStorage.decoder.decode(
+          CustomFieldRawValue.self, from: Data((row["value"] as String).utf8))
+        fields[serverID, default: [:]][row["document_id"], default: []].append(
+          CustomFieldRawEntry(field: row["field_id"], value: value))
+      }
+    }
+    return records.map {
+      $0.domain(
+        tags: tags[$0.serverId]?[$0.id] ?? [],
+        customFields: CustomFieldRawEntryList(fields[$0.serverId]?[$0.id] ?? []))
+    }
+  }
+
+  /// The document `record` stands for, with its tags and custom field values.
+  static func document(_ db: GRDB.Database, from record: DocumentRecord?) throws -> Document? {
+    try record.flatMap { try documents(db, from: [$0]).first }
   }
 
   /// Whether the cached permissions let the user view notes; `true` while none
@@ -228,11 +329,17 @@ extension Database {
   /// total count only the rest: nothing would ever prune a skeleton row for
   /// one. If the bounded log has evicted deletions since `basis`, the order is
   /// marked stale for a resync.
+  /// - Parameters:
+  ///   - markComplete: pass `true` when the caller knows the rewrite is the
+  ///     query's whole answer (e.g. a kept saved view's sync, which also fetches
+  ///     its rows) so the list reads as complete offline even if it was never
+  ///     paged by a fill.
   /// - Returns: `false`, writing nothing, if a rewrite with a newer basis has
   ///   already landed.
   @discardableResult
   public func replaceQueryOrder(
-    queryKey: QueryKey, serverID: UUID, orderedIDs: [UInt], basis: QueryWriteBasis
+    queryKey: QueryKey, serverID: UUID, orderedIDs: [UInt], basis: QueryWriteBasis,
+    markComplete: Bool = false
   ) async throws -> Bool {
     try await wrappingAsync("replaceQueryOrder") {
       try await writer.write { db in
@@ -256,7 +363,7 @@ extension Database {
         }
         try Self.setQueryMeta(
           db, serverID: serverID, queryKey: queryKey, totalCount: UInt(orderedIDs.count),
-          basis: basis.generation, stamp: .unchanged)
+          basis: basis.generation, stamp: markComplete ? .completed : .unchanged)
         if !deleted.isComplete {
           try Self.markOrderStale(db, queryKey: queryKey, serverID: serverID)
         }
@@ -430,10 +537,12 @@ extension Database {
   private static func fetchDocument(
     _ db: GRDB.Database, serverID: UUID, id: UInt
   ) throws -> Document? {
-    try DocumentRecord
-      .filter(Column("server_id") == serverID && Column("id") == id)
-      .fetchOne(db)?
-      .domain
+    try document(
+      db,
+      from:
+        DocumentRecord
+        .filter(Column("server_id") == serverID && Column("id") == id)
+        .fetchOne(db))
   }
 
   /// A single cached document by archive serial number (resolves the ASN
@@ -447,10 +556,12 @@ extension Database {
   private static func fetchDocument(
     _ db: GRDB.Database, serverID: UUID, asn: UInt
   ) throws -> Document? {
-    try DocumentRecord
-      .filter(Column("server_id") == serverID && Column("asn") == asn)
-      .fetchOne(db)?
-      .domain
+    try document(
+      db,
+      from:
+        DocumentRecord
+        .filter(Column("server_id") == serverID && Column("asn") == asn)
+        .fetchOne(db))
   }
 
   /// A window of a cached query's ordered answer: the `query_order ⟕ document`
@@ -560,8 +671,9 @@ extension Database {
       basis: nil, stamp: .completed)
   }
 
-  /// When this query's order was last filled to completion, or `nil` if it never
-  /// was (or was truncated since by a page-1 replace).
+  /// When this query's order was last completed (by a fill or a kept saved
+  /// view's sync), or `nil` if it never was (or was truncated since by a
+  /// page-1 replace).
   public func queryFillCompletedAt(queryKey: QueryKey, serverID: UUID) async throws -> Date? {
     try await wrappingAsync("queryFillCompletedAt") {
       try await writer.read { try Self.fetchFilledAt($0, queryKey: queryKey, serverID: serverID) }
@@ -630,12 +742,12 @@ extension Database {
       queryKey == QueryKey.keptOffline.rawValue
       ? try Row.fetchAll(db, sql: keptOfflineWindowSQL, arguments: [serverID, limit, offset])
       : try Row.fetchAll(db, sql: queryWindowSQL, arguments: [serverID, queryKey, limit, offset])
-    return try rows.map { row in
-      if (row["id"] as UInt?) != nil {
-        return .loaded(try DocumentRecord(row: row).domain)
-      } else {
-        return .skeleton(id: row["remote_id"])
-      }
+    let records = try rows.map { row in
+      (row["id"] as UInt?) != nil ? try DocumentRecord(row: row) : nil
+    }
+    var loaded = try documents(db, from: records.compactMap { $0 }).makeIterator()
+    return zip(rows, records).map { row, record in
+      record == nil ? .skeleton(id: row["remote_id"]) : .loaded(loaded.next()!)
     }
   }
 
@@ -671,6 +783,7 @@ extension Database {
       orderStale: meta?.orderStale ?? false,
       isComplete: isOrderComplete(
         filledAt: meta?.filledAt, lastPosition: lastPosition, totalCount: meta?.totalCount),
+      filledAt: meta?.filledAt,
       orderGeneration: QueryOrderGeneration(meta?.orderGeneration ?? 0))
   }
 
@@ -733,15 +846,18 @@ extension Database {
 
   /// What a `query_meta` write does to the `filled_at` stamp.
   ///
-  /// The stamp means *"the fill that owns this key paged it to the end"*, so a
-  /// fill interrupted on page 2 doesn't read as complete.
+  /// The stamp means *"the cached order holds this query's full membership"*
+  /// (either a fill paged it to the end, or a kept saved view's sync wrote the
+  /// full order after fetching its rows), so an interrupted fill doesn't read
+  /// as complete.
   enum FillStamp {
     /// Page 1 of a fill has just deleted the key's whole order, so it is
     /// known-incomplete until the fill says otherwise.
     case cleared
     /// A later page, or a membership rewrite — leave whatever is recorded.
     case unchanged
-    /// The fill's paging loop reached the end of the query.
+    /// The fill paged to the end, or a kept view's sync wrote the full order
+    /// after fetching its rows.
     case completed
   }
 

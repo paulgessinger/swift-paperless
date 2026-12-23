@@ -13,10 +13,13 @@ import Foundation
 /// the server's response. Keying on a saved-view id instead would collide all of
 /// those.
 ///
-/// Two notes on correctness:
+/// Notes on correctness:
 /// - The hash is **CryptoKit `SHA256`**, not Swift's `Hasher` — `Hasher` is
 ///   seeded per process, so a `Hasher`-derived key would change every launch and
 ///   never match yesterday's cached rows.
+/// - The key is the hash's first 64 bits, as 16 hex digits. It is stored in
+///   every `query_order` row and two of its indexes, and a device holds at most
+///   a few hundred keys, so a collision is not a practical concern.
 /// - The canonical input is `FilterRule.queryItems(for:)` (which already sorts
 ///   multi-value rule values) re-sorted as `name=value` lines, so it is
 ///   independent of dictionary iteration order. The sort is hashed as the
@@ -46,7 +49,7 @@ public struct QueryKey: Hashable, Sendable {
     hasher.update(data: Data(serverID.uuidString.utf8))
     hasher.update(data: Data([0]))  // domain separator
     hasher.update(data: Data(canonical.utf8))
-    rawValue = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    rawValue = hasher.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
   }
 
   /// A well-known, non-hashed key for a virtual/local view.

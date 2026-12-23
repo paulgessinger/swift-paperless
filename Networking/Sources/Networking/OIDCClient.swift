@@ -53,9 +53,9 @@ public final class OIDCClient {
     if let session {
       self.session = session
     } else {
-      let config = URLSessionConfiguration.default
-      config.httpCookieStorage = .shared
-      config.httpShouldSetCookies = true
+      // Own cookie storage: a Django session left in the app's shared storage
+      // can make the provider redirect fail (400 when the server cannot save it).
+      let config = URLSessionConfiguration.ephemeral
       // Answers client-certificate challenges, e.g. from an mTLS reverse proxy.
       self.session = URLSession(
         configuration: config,
@@ -236,7 +236,7 @@ public final class OIDCClient {
     logger.info("Fetching CSRF cookie")
     _ = try await session.data(
       for: makeRequest(url: baseURL.appendingPathComponent("accounts/login")))
-    let cookies = HTTPCookieStorage.shared.cookies(for: baseURL) ?? []
+    let cookies = session.configuration.httpCookieStorage?.cookies(for: baseURL) ?? []
     guard let csrf = cookies.first(where: { $0.name == "csrftoken" })?.value else {
       logger.error("Response to login request did not contain a CSRF token")
       throw OIDCError.missingCSRF
@@ -292,7 +292,7 @@ public final class OIDCClient {
       "csrfmiddlewaretoken": csrf,
     ])
 
-    let (_, response) = try await session.data(for: request, delegate: NoRedirectDelegate())
+    let (data, response) = try await session.data(for: request, delegate: NoRedirectDelegate())
 
     guard let http = response as? HTTPURLResponse else {
       logger.error("Redirect response is not HTTPURLRespone")
@@ -301,8 +301,11 @@ public final class OIDCClient {
 
     guard let location = http.value(forHTTPHeaderField: "Location")
     else {
-      logger.error("Redirect response does not contain Location header")
-      throw OIDCError.missingScope
+      let body = String(decoding: data.prefix(1000), as: UTF8.self)
+      logger.error(
+        "Provider redirect returned \(http.statusCode, privacy: .public) without Location header: \(body, privacy: .private)"
+      )
+      throw OIDCError.providerRedirectFailed(statusCode: http.statusCode)
     }
 
     guard
@@ -620,6 +623,9 @@ private
 public enum OIDCError: Error, Equatable {
   case missingCSRF
   case missingScope
+  /// Paperless answered the provider redirect request with this HTTP status
+  /// instead of a redirect to the identity provider.
+  case providerRedirectFailed(statusCode: Int)
   case missingCode
   case missingConfigurationURL
   case invalidState

@@ -63,12 +63,17 @@ public final class ServerProjection {
   /// The saved views kept offline, for the view's toggle and badge.
   public private(set) var keptOfflineViewIDs: Set<UInt> = []
 
-  /// The documents a kept saved view keeps, for the list's badge.
-  public private(set) var keptOfflineViewMemberIDs: Set<UInt> = []
+  /// The kept saved-view ids keeping each document, for the list's badge and
+  /// the document menus.
+  public private(set) var keptOfflineViewsByDocument: [UInt: Set<UInt>] = [:]
 
   /// The documents whose current archive is on the device, for the list's
   /// badge.
   public private(set) var downloadedDocumentIDs: Set<UInt> = []
+
+  /// The field keys picked for each surface, by ``FieldSurface`` raw value. A
+  /// surface without an entry shows its default.
+  public private(set) var fieldSelections: [String: [String]] = [:]
 
   // MARK: Members
 
@@ -121,11 +126,13 @@ public final class ServerProjection {
       observeValue(
         database.observeKeptOfflineViewIDs(serverID: serverID), into: \.keptOfflineViewIDs),
       observeValue(
-        database.observeKeptOfflineViewMemberIDs(serverID: serverID),
-        into: \.keptOfflineViewMemberIDs),
+        database.observeKeptOfflineViewsByDocument(serverID: serverID),
+        into: \.keptOfflineViewsByDocument),
       observeValue(
         database.observeDownloadedDocumentIDs(serverID: serverID),
         into: \.downloadedDocumentIDs),
+      observeValue(
+        database.observeFieldSelections(serverID: serverID), into: \.fieldSelections),
     ])
   }
 

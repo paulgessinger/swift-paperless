@@ -1,0 +1,82 @@
+{
+  "count": 5,
+  "next": null,
+  "previous": null,
+  "all": [1, 2, 3, 4, 7],
+  "results": [
+    {
+      "id": 1,
+      "correspondent": 1,
+      "document_type": 1,
+      "storage_path": 1,
+      "tags": [2, 5, 6, 4, 7, 1],
+      "modified": "2026-12-12T13:23:45.685163+01:00",
+      "owner": 3,
+      "custom_fields": [
+        {"value": "Nca19GW7zGQnlNSV", "field": 9},
+        {"value": "hello", "field": 1},
+        {"value": "line one\nline two", "field": 10},
+        {"value": "https://example.com/a?b=c", "field": 2},
+        {"value": "2024-05-06", "field": 3},
+        {"value": true, "field": 4},
+        {"value": 42, "field": 5},
+        {"value": 3.0, "field": 6},
+        {"value": "EUR12.50", "field": 7},
+        {"value": [2], "field": 8}
+      ]
+    },
+    {
+      "id": 2,
+      "correspondent": null,
+      "document_type": null,
+      "storage_path": null,
+      "tags": [],
+      "modified": "2026-12-12T13:23:45.552736+01:00",
+      "owner": null,
+      "custom_fields": [{"value": [1], "field": 8}]
+    },
+    {
+      "id": 3,
+      "correspondent": 2,
+      "document_type": null,
+      "storage_path": null,
+      "tags": [5, 4],
+      "modified": "2026-12-12T13:23:45.698427+01:00",
+      "owner": 3,
+      "custom_fields": [
+        {"value": 2.5, "field": 6},
+        {"value": -7, "field": 5},
+        {"value": false, "field": 4},
+        {"value": "12.5", "field": 7},
+        {"value": null, "field": 1},
+        {"value": null, "field": 9},
+        {"value": null, "field": 3}
+      ]
+    },
+    {
+      "id": 4,
+      "correspondent": null,
+      "document_type": null,
+      "storage_path": null,
+      "tags": [3, 1],
+      "modified": "2026-12-12T13:23:45.859090+01:00",
+      "owner": 4,
+      "custom_fields": [
+        {"value": 1e-07, "field": 6},
+        {"value": "USD100.00", "field": 7},
+        {"value": [], "field": 8},
+        {"value": 0, "field": 5}
+      ]
+    },
+    {
+      "id": 7,
+      "correspondent": null,
+      "document_type": null,
+      "storage_path": null,
+      "tags": [],
+      "modified": "2026-12-12T13:23:44.152691+01:00",
+      "owner": 3,
+      "custom_fields": []
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "Networking",
   platforms: [
-    .iOS(.v17),
+    .iOS("17.2"),
     .macOS(.v14),
   ],
   products: [
@@ -42,6 +42,7 @@ let package = Package(
       dependencies: [
         "Networking",
         .product(name: "Common", package: "Common"),
+        .product(name: "CommonTestSupport", package: "Common"),
         .product(name: "DataModel", package: "DataModel"),
       ],
       resources: [

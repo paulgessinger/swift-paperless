@@ -1,0 +1,1 @@
+- When the server cannot start a login with an identity provider, the error now shows the server's status code instead of a message about the OIDC scope
