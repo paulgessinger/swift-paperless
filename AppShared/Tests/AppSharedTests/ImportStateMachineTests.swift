@@ -1,3 +1,4 @@
+import Common
 import Foundation
 import Persistence
 import Testing
@@ -8,14 +9,13 @@ import Testing
 struct ImportStateMachineTests {
   typealias State = PendingImportRecord.State
 
-  private static let failure = ImportFailure(
-    kind: .http, message: "Bad Request", status: 400, serverReached: true)
+  private static let failure = ImportFailure.http(.badRequest, message: "Bad Request")
   private static let now = Date(timeIntervalSinceReferenceDate: 5000)
 
   private static let transitions: [ImportTransition] = [
     .enqueue, .beginUpload(filename: "a.pdf"), .accept(taskUUID: UUID()),
-    .postpone(ImportFailure(kind: .connectivity, serverReached: false)), .fail(failure),
-    .consume(documentID: 4, duplicateOf: nil), .reject(failure, duplicateOf: nil), .retry, .edit,
+    .postpone(.connectivity()), .fail(failure),
+    .consume(documentID: 4, duplicateOf: nil), .reject(failure), .retry, .edit,
   ]
 
   private func record(_ state: State) -> PendingImportRecord {
@@ -84,21 +84,20 @@ struct ImportStateMachineTests {
     #expect(sources(.postpone(Self.failure)) == [.uploading])
     #expect(sources(.fail(Self.failure)) == [.queued, .uploading])
     #expect(sources(.consume(documentID: 1, duplicateOf: nil)) == [.queued, .accepted])
-    #expect(sources(.reject(Self.failure, duplicateOf: nil)) == [.accepted])
+    #expect(sources(.reject(Self.failure)) == [.accepted])
     #expect(sources(.retry) == [.failed, .rejected])
     #expect(sources(.edit) == [.queued, .failed, .rejected])
     // Nothing leaves `consumed`.
     #expect(Self.transitions.allSatisfy { !sources($0).contains(.consumed) })
   }
 
-  @Test("A failure records its kind, message, status and whether the server was reached")
+  @Test("A failure records its kind, message and status")
   func failureIsRecorded() throws {
     let failed = try applying(.fail(Self.failure), to: .uploading)
     #expect(failed.state == .failed)
     #expect(failed.errorKind == .http)
     #expect(failed.errorMessage == "Bad Request")
     #expect(failed.errorStatus == 400)
-    #expect(failed.serverReached == true)
   }
 
   @Test("A postponed upload is queued again in its old place")
@@ -108,7 +107,7 @@ struct ImportStateMachineTests {
     try ImportStateMachine.apply(
       .beginUpload(filename: "a.pdf"), to: &record, now: Self.now.addingTimeInterval(10))
     try ImportStateMachine.apply(
-      .postpone(ImportFailure(kind: .unauthorized, serverReached: true)), to: &record,
+      .postpone(.unauthorized()), to: &record,
       now: Self.now.addingTimeInterval(20))
 
     #expect(record.state == .queued)
@@ -122,7 +121,7 @@ struct ImportStateMachineTests {
     let later = Self.now.addingTimeInterval(60)
     for transition: ImportTransition in [
       .beginUpload(filename: "a.pdf"),
-      .fail(ImportFailure(kind: .unknownOutcome, serverReached: true)),
+      .fail(.unknownOutcome()),
     ] {
       try ImportStateMachine.apply(transition, to: &record, now: Self.now)
     }
@@ -134,18 +133,17 @@ struct ImportStateMachineTests {
 
     // Fails to ask the server about the first attempt.
     try ImportStateMachine.apply(
-      .fail(ImportFailure(kind: .preparation, message: "no file", serverReached: false)),
+      .fail(.http(.internalServerError, message: "no answer")),
       to: &record, now: later)
     #expect(record.errorKind == .unknownOutcome)
-    #expect(record.errorMessage == "no file")
-    #expect(record.serverReached == true)
+    #expect(record.errorMessage == "no answer")
+    #expect(record.errorStatus == nil)
     #expect(record.uploadFilename == "a.pdf")
     #expect(record.uploadStartedAt == Self.now)
 
     try ImportStateMachine.apply(.retry, to: &record, now: later)
     try ImportStateMachine.apply(.beginUpload(filename: "b.pdf"), to: &record, now: later)
     #expect(record.errorKind == nil)
-    #expect(record.serverReached == nil)
     #expect(record.attemptCount == 2)
     #expect(record.uploadFilename == "b.pdf")
     #expect(record.uploadStartedAt == later)
@@ -156,7 +154,7 @@ struct ImportStateMachineTests {
     var record = record(.accepted)
     record.taskUuid = UUID()
     try ImportStateMachine.apply(
-      .reject(ImportFailure(kind: .duplicate, serverReached: true), duplicateOf: 31),
+      .reject(.duplicate(of: 31)),
       to: &record, now: Self.now)
     #expect(record.state == .rejected)
     #expect(record.duplicateOf == 31)

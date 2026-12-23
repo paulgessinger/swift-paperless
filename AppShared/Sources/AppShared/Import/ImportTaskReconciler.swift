@@ -148,10 +148,13 @@ public actor ImportTaskReconciler {
       return await apply(
         .consume(documentID: documentID, duplicateOf: task.duplicateDocumentId), to: pending.id)
     case .FAILURE, .REVOKED:
-      let failure = ImportFailure(
-        kind: task.duplicateDocumentId == nil ? .processing : .duplicate,
-        message: task.result, serverReached: true)
-      return await apply(.reject(failure, duplicateOf: task.duplicateDocumentId), to: pending.id)
+      let failure: ImportFailure =
+        if let documentID = task.duplicateDocumentId {
+          .duplicate(of: documentID, message: task.result)
+        } else {
+          .processing(message: task.result)
+        }
+      return await apply(.reject(failure), to: pending.id)
     case .PENDING, .STARTED, .RETRY, .UNKNOWN:
       return false
     }

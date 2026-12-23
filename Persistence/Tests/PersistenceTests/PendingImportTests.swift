@@ -83,7 +83,6 @@ struct PendingImportTests {
     item.record.taskUuid = UUID()
     item.record.errorKind = .http
     item.record.errorStatus = 400
-    item.record.serverReached = true
     item.files.reverse()
     try await database.replacePendingImports(inserting: [item])
 

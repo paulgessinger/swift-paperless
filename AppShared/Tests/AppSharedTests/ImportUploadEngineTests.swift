@@ -173,7 +173,6 @@ struct ImportUploadEngineTests {
     let first = try await harness.record(ids[0])
     #expect(first.state == .queued)
     #expect(first.errorKind == .connectivity)
-    #expect(first.serverReached == false)
     #expect(first.attemptCount == 1)
     // The second waits behind it instead of overtaking.
     #expect(harness.transport.uploads.map(\.filename) == ["a.pdf"])
@@ -225,7 +224,6 @@ struct ImportUploadEngineTests {
     #expect(failed.errorKind == .http)
     #expect(failed.errorStatus == 400)
     #expect(failed.errorMessage == "File type not supported")
-    #expect(failed.serverReached == true)
     #expect(harness.transport.uploads.map(\.filename) == ["a.docx", "b.pdf"])
     #expect(try await harness.record(ids[1]).state == .accepted)
 
@@ -249,7 +247,6 @@ struct ImportUploadEngineTests {
     let record = try await harness.record(id)
     #expect(record.state == .failed)
     #expect(record.errorKind == .preparation)
-    #expect(record.serverReached == false)
     #expect(harness.transport.uploads.isEmpty)
   }
 
@@ -265,7 +262,6 @@ struct ImportUploadEngineTests {
     let record = try await harness.record(id)
     #expect(record.state == .failed)
     #expect(record.errorKind == .unknownOutcome)
-    #expect(record.serverReached == true)
     #expect(harness.transport.uploads.count == 1)
   }
 
@@ -670,10 +666,10 @@ struct ImportUploadOutcomeTests {
   func connectivity() {
     #expect(
       classify(StubImportTransport.offline)
-        == .postpone(ImportFailure(kind: .connectivity, message: "offline", serverReached: false)))
+        == .postpone(.connectivity(message: "offline")))
     #expect(
       classify(StubImportTransport.lost, sent: 10)
-        == .fail(ImportFailure(kind: .unknownOutcome, message: "lost", serverReached: true)))
+        == .fail(.unknownOutcome(message: "lost")))
   }
 
   @Test("A 401 is postponed; other statuses fail with their code")
@@ -681,36 +677,36 @@ struct ImportUploadOutcomeTests {
     #expect(
       classify(RequestError.unauthorized(detail: "no"))
         == .postpone(
-          ImportFailure(kind: .unauthorized, message: "no", status: 401, serverReached: true)))
+          .unauthorized(message: "no")))
     #expect(
       classify(RequestError.forbidden(detail: "no"))
-        == .fail(ImportFailure(kind: .http, message: "no", status: 403, serverReached: true)))
+        == .fail(.http(.forbidden, message: "no")))
     #expect(
       classify(RequestError.unexpectedStatusCode(code: .internalServerError, detail: nil))
-        == .fail(ImportFailure(kind: .http, status: 500, serverReached: true)))
+        == .fail(.http(.internalServerError)))
     #expect(
       classify(DocumentCreateError.tooLarge)
-        == .fail(ImportFailure(kind: .http, status: 413, serverReached: true)))
+        == .fail(.http(.contentTooLarge)))
   }
 
   @Test("A failure a retry cannot fix waits for the user even though nothing was sent")
   func waitsForUser() {
     #expect(
       classify(RequestError.certificate(detail: "untrusted"))
-        == .fail(ImportFailure(kind: .connectivity, message: "untrusted", serverReached: false)))
+        == .fail(.connectivity(message: "untrusted")))
     #expect(
       classify(RequestError.localNetworkDenied)
-        == .fail(ImportFailure(kind: .connectivity, serverReached: false)))
+        == .fail(.connectivity()))
   }
 
   @Test("A cancelled upload is postponed if nothing was sent, unknown otherwise")
   func cancellation() {
     #expect(
       classify(CancellationError())
-        == .postpone(ImportFailure(kind: .connectivity, serverReached: false)))
+        == .postpone(.connectivity()))
     #expect(
       classify(CancellationError(), sent: 1)
-        == .fail(ImportFailure(kind: .unknownOutcome, serverReached: true)))
+        == .fail(.unknownOutcome()))
   }
 
   @Test("The upload filename follows the title unless the original name is asked for")

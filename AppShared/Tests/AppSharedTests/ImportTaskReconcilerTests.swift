@@ -133,7 +133,6 @@ struct ImportTaskReconcilerTests {
     #expect(record.state == .rejected)
     #expect(record.errorKind == .processing)
     #expect(record.errorMessage == "Unsupported mime type application/zip")
-    #expect(record.serverReached == true)
     #expect(record.duplicateOf == nil)
 
     try await harness.engine.store.retry(id)
