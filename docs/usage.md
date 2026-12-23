@@ -1,12 +1,10 @@
 # Anonymous usage statistics
 
 
-> [!IMPORTANT]
-> **tl;dr**
->
-> Swift Paperless can **optionally** collect anonymous usage data. This functionality is off by default, and unless you opt in specifically, no usage data is ever sent anywhere.
->
-> If you previously opted in, you can disable usage sharing at any time in: **Settings → Anonymous usage**.
+!!! info "tl;dr"
+    Swift Paperless can **optionally** collect anonymous usage data. This functionality is off by default, and unless you opt in specifically, no usage data is ever sent anywhere.
+
+    If you previously opted in, you can disable usage sharing at any time in: **Settings → Anonymous usage**.
 
 ## Why
 
