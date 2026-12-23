@@ -10,7 +10,7 @@ extension Database {
     _ fields: [String]?, surface: String, serverID: UUID
   ) async throws {
     try await wrappingAsync("setFieldSelection") {
-      try await writeConfigurationAsync { db in
+      try await configuration.write { db in
         if let fields {
           try FieldSelectionRecord(serverId: serverID, surface: surface, fields: fields).save(db)
         } else {
@@ -37,6 +37,6 @@ extension Database {
       .map { records in
         Dictionary(records.map { ($0.surface, $0.fields) }, uniquingKeysWith: { first, _ in first })
       }
-    return stream(observation)
+    return stream(observation, in: configuration)
   }
 }

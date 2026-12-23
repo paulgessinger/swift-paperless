@@ -138,7 +138,7 @@ public final class Database: Sendable {
     if keepsCacheInMemory {
       try Self.removeCachedData(from: pool)
       let memory = try Self.openInMemory(legacyConnectionsUserDefaults: nil)
-      try Self.copyConfiguration(from: pool, to: memory)
+      try Self.copyConnections(from: pool, to: memory)
       writer = memory
       configurationStore = pool
     } else {
@@ -220,7 +220,7 @@ public final class Database: Sendable {
 
   /// The SQLite file this database persists to, or `nil` for one with none.
   public var fileURL: URL? {
-    ((configurationStore ?? writer) as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
+    (configuration as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
   }
 
   /// Space the database takes on disk — the main file *and* its `-wal` /

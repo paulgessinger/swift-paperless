@@ -25,14 +25,14 @@ import os
 /// `ConnectionManager`'s whole synchronous API and into the views, buying
 /// nothing measurable.
 ///
-/// When the cache is kept in memory, the blocking reads go to the file, so they
-/// don't queue behind a cache write; the observation is on the in-memory rows.
+/// When the cache is kept in memory, reads and the observation use the file, not
+/// the mirrored rows: another process can have written it since they were copied.
 extension Database {
   /// Fetch every connection row currently in the table.
   public func allConnections() throws(DatabaseError) -> [ConnectionRecord] {
     try wrapping("allConnections") {
       try wrapping("allConnections") {
-        try (configurationStore ?? writer).read { db in
+        try configuration.read { db in
           try ConnectionRecord.fetchAll(db)
         }
       }
@@ -42,7 +42,7 @@ extension Database {
   /// Fetch a single connection row by id, or `nil` if absent.
   public func connection(id: UUID) throws(DatabaseError) -> ConnectionRecord? {
     try wrapping("connection") {
-      try (configurationStore ?? writer).read { db in
+      try configuration.read { db in
         try ConnectionRecord.fetchOne(db, key: id)
       }
     }
@@ -52,7 +52,7 @@ extension Database {
   public func upsertConnection(_ record: ConnectionRecord) throws(DatabaseError) {
     try wrapping("upsertConnection") {
       try wrapping("upsertConnection") {
-        try writeConfiguration { db in
+        try writeConnections { db in
           try record.upsert(db)
         }
       }
@@ -65,7 +65,7 @@ extension Database {
   public func deleteConnection(id: UUID) throws(DatabaseError) -> Bool {
     let deleted = try wrapping("deleteConnection") {
       try wrapping("deleteConnection") {
-        try writeConfiguration { db in
+        try writeConnections { db in
           try ConnectionRecord.deleteOne(db, key: id)
         }
       }
@@ -82,7 +82,7 @@ extension Database {
   public func setNeedsAuth(_ flag: Bool, forConnection id: UUID) throws(DatabaseError) {
     try wrapping("setNeedsAuth") {
       try wrapping("setNeedsAuth") {
-        try writeConfiguration { db in
+        try writeConnections { db in
           try db.execute(
             sql: "UPDATE server SET needs_auth = ? WHERE id = ?",
             arguments: [flag, id])
@@ -98,7 +98,7 @@ extension Database {
     apiVersion: Int, backendVersion: String, forConnection id: UUID
   ) throws(DatabaseError) {
     try wrapping("setServerVersions") {
-      try writeConfiguration { db in
+      try writeConnections { db in
         _ = try ConnectionRecord.filter(key: id).updateAll(
           db,
           ConnectionRecord.Columns.apiVersion.set(to: apiVersion),
@@ -117,11 +117,11 @@ extension Database {
   /// foreground re-hydrate covers that.
   public func observeConnections() -> AsyncThrowingStream<[ConnectionRecord], Error> {
     let observation = ValueObservation.tracking(ConnectionRecord.fetchAll)
-    let writer = writer
+    let database = configuration
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          for try await records in observation.values(in: writer) {
+          for try await records in observation.values(in: database) {
             continuation.yield(records)
           }
           continuation.finish()

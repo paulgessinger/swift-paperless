@@ -72,7 +72,7 @@ struct DatabaseInMemoryCacheTests {
         let database = try Persistence.Database(
           path: path, keepsCacheInMemory: keepsCacheInMemory)
         #expect(try database.allConnections() == [expected])
-        // What the observations and the foreign keys see.
+        // What the cache's foreign keys and queries see.
         let live = try await database.writer.read { try ConnectionRecord.fetchAll($0) }
         #expect(live == [expected])
         #expect(try await database.defaultUploadTags(serverID: server) == [3, 7])
@@ -141,32 +141,16 @@ struct DatabaseInMemoryCacheTests {
           WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
             AND name <> 'grdb_migrations' AND name NOT LIKE 'text_fts%'
           """)
-      var removed = Set(
-        Persistence.Database.cacheTables + Persistence.Database.dependentTables)
-      // Rows that cascade from a removed table go with it.
-      var foundMore = true
-      while foundMore {
-        foundMore = false
-        for table in tables where !removed.contains(table) {
-          let parents = try String.fetchAll(
-            db,
-            sql: """
-              SELECT "table" FROM pragma_foreign_key_list(?) WHERE on_delete = 'CASCADE'
-              """,
-            arguments: [table])
-          if !removed.isDisjoint(with: parents) {
-            removed.insert(table)
-            foundMore = true
-          }
-        }
-      }
       return Set(tables)
-        .subtracting(removed)
+        .subtracting(Persistence.Database.cacheTables)
+        .subtracting(Persistence.Database.dependentTables)
+        // Every row cascades from one in `document` or `file`.
+        .subtracting(["document_tag", "document_custom_field", "text_index"])
         .subtracting(["server", "default_upload_tag", "field_selection"])
     }
     #expect(
       unclassified.isEmpty,
-      "Add these to cacheTables or dependentTables, or write them with writeConfiguration")
+      "Add these to cacheTables or dependentTables, or use them through `configuration`")
   }
 
   @Test("Deleting a connection removes it from the file and its cached rows from memory")
@@ -185,23 +169,66 @@ struct DatabaseInMemoryCacheTests {
     }
   }
 
-  @Test("A configuration write that fails in memory is rolled back in the file")
+  @Test("Opening removes the terms of texts that were already deleted")
+  func openingRemovesDeletedTerms() async throws {
+    try await withPath { path in
+      let server = UUID()
+      let term = "canary\(UUID().uuidString.prefix(8).lowercased())"
+      do {
+        let database = try Persistence.Database(path: path)
+        try database.upsertConnection(connection(server))
+        try await database.upsertDocuments([FileFixtures.doc(1)], serverID: server)
+        try await database.recordFile(
+          FileFixtures.key(server, 1, .content), documentID: 1, size: 10,
+          modified: FileFixtures.date(1), checksum: ContentStore.checksum(of: term),
+          storedAt: FileFixtures.date(1), lastAccessedAt: nil, text: term)
+        #expect(try database.deleteConnection(id: server))
+      }
+      #expect(try filesContain(term, at: path))
+
+      _ = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      #expect(try !filesContain(term, at: path))
+    }
+  }
+
+  @Test("A new observation sees what another process wrote to the file")
+  func observationReadsTheFile() async throws {
+    try await withPath { path in
+      let server = UUID()
+      let app = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      try app.upsertConnection(connection(server))
+      let shareExtension = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      try shareExtension.setNeedsAuth(true, forConnection: server)
+
+      var first: [ConnectionRecord]?
+      for try await records in app.observeConnections() {
+        first = records
+        break
+      }
+      #expect(first?.map(\.needsAuth) == [true])
+    }
+  }
+
+  @Test("A connection write that fails in memory is rolled back in the file")
   func failedWriteRollsBack() async throws {
     try await withPath { path in
       let server = UUID()
       let database = try Persistence.Database(path: path, keepsCacheInMemory: true)
       try database.upsertConnection(connection(server))
-      // Missing in memory only, so the tag's foreign key fails there.
       try await database.writer.write { db in
-        try db.execute(sql: "DELETE FROM server")
+        try db.execute(
+          sql: """
+            CREATE TRIGGER reject BEFORE UPDATE ON server
+            BEGIN SELECT RAISE(ABORT, 'rejected'); END
+            """)
       }
 
-      await #expect(throws: (any Error).self) {
-        try await database.setDefaultUploadTags([3], serverID: server)
+      #expect(throws: (any Error).self) {
+        try database.setNeedsAuth(true, forConnection: server)
       }
 
       let reopened = try Persistence.Database(path: path)
-      #expect(try await reopened.defaultUploadTags(serverID: server).isEmpty)
+      #expect(try reopened.allConnections() == [connection(server)])
     }
   }
 
