@@ -92,7 +92,8 @@ struct LogoChangeView: View {
             .overlay {
               RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(
-                  icon == selectedIcon ? Color.accentColor : Color.gray, lineWidth: icon == selectedIcon ? 2 : 0.33
+                  icon == selectedIcon ? Color.accentColor : Color.gray,
+                  lineWidth: icon == selectedIcon ? 2 : 0.33
                 )
             }
           }

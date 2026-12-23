@@ -383,6 +383,7 @@ struct TypeAsnView: View {
 
   @State private var text = ""
   @Environment(DocumentStore.self) private var store
+  @Environment(\.onTint) private var onTint
   @FocusState private var focused: Bool
   @State private var status = Status.none
 
@@ -446,7 +447,7 @@ struct TypeAsnView: View {
             action(document)
           }
           .padding(10)
-          .foregroundColor(.white)
+          .foregroundColor(onTint)
           .background(
             RoundedRectangle(cornerRadius: 15)
               .fill(Color.accentColor)

@@ -113,6 +113,7 @@ public enum TipJarStoreError: Error {
 }
 
 public struct TipJarView: View {
+  @Environment(\.onTint) private var onTint
   public init() {}
 
   @State private var store = TipJarStore()
@@ -204,7 +205,7 @@ public struct TipJarView: View {
           }
         }
         .fontWeight(.semibold)
-        .foregroundStyle(.white)
+        .foregroundStyle(onTint)
         .padding(.horizontal)
         .padding(.vertical, 5)
         .background(Capsule())
