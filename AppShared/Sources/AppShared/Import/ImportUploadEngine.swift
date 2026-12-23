@@ -297,9 +297,7 @@ public actor ImportUploadEngine {
       payload = try store.files.preparePayload(for: pending)
     } catch {
       Logger.shared.error("Could not prepare import \(id) for upload: \(error)")
-      let failure = ImportFailure(
-        kind: .preparation, message: error.localizedDescription, serverReached: false)
-      await apply(.fail(failure), to: id)
+      await apply(.fail(.preparation(message: error.localizedDescription)), to: id)
       return true
     }
 
@@ -525,7 +523,7 @@ public actor ImportUploadEngine {
   /// Queues an interrupted upload again. It may have arrived, which is asked
   /// before it is sent.
   private func requeueInterrupted(_ id: UUID) async {
-    await apply(.postpone(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
+    await apply(.postpone(.unknownOutcome()), to: id)
   }
 
   private enum Resolution {
@@ -553,7 +551,7 @@ public actor ImportUploadEngine {
         if ownsQueue { recheck(after: taskCheckInterval) }
         return .resolved
       case .task:
-        await apply(.fail(ImportFailure(kind: .unknownOutcome, serverReached: true)), to: id)
+        await apply(.fail(.unknownOutcome()), to: id)
         return .resolved
       case nil:
         return .notFound

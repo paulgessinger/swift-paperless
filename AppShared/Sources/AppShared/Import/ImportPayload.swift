@@ -112,60 +112,49 @@ enum ImportUploadOutcome: Equatable {
   /// Classifies the error of an upload of which `bytesSent` body bytes left
   /// the device.
   ///
-  /// The server counts as not reached only when the failure is of the
-  /// connectivity class and no body byte was sent. Once bytes were sent and no
-  /// answer came, the outcome is unknown: the document may exist.
+  /// A connectivity failure counts as one only when no body byte was sent. Once
+  /// bytes were sent and no answer came, the outcome is unknown: the document
+  /// may exist.
   static func classify(_ error: any Error, bytesSent: Int64) -> ImportUploadOutcome {
     let sentNothing = bytesSent == 0
     if error.isCancellationError {
       return sentNothing
-        ? .postpone(ImportFailure(kind: .connectivity, serverReached: false))
-        : .fail(ImportFailure(kind: .unknownOutcome, serverReached: true))
+        ? .postpone(.connectivity())
+        : .fail(.unknownOutcome())
     }
     if error is DocumentCreateError {
-      return .fail(
-        ImportFailure(
-          kind: .http, status: HTTPStatusCode.contentTooLarge.rawValue, serverReached: true))
+      return .fail(.http(.contentTooLarge))
     }
     guard let request = error as? RequestError else {
       return .fail(
-        ImportFailure(
-          kind: sentNothing ? .preparation : .unknownOutcome,
-          message: error.localizedDescription, serverReached: !sentNothing))
+        sentNothing
+          ? .preparation(message: error.localizedDescription)
+          : .unknownOutcome(message: error.localizedDescription))
     }
     switch request {
     case .unauthorized(let detail):
-      return .postpone(
-        ImportFailure(
-          kind: .unauthorized, message: detail, status: HTTPStatusCode.unauthorized.rawValue,
-          serverReached: true))
+      return .postpone(.unauthorized(message: detail))
     case .connectivity(_, _, let detail):
       return sentNothing
-        ? .postpone(ImportFailure(kind: .connectivity, message: detail, serverReached: false))
-        : .fail(ImportFailure(kind: .unknownOutcome, message: detail, serverReached: true))
+        ? .postpone(.connectivity(message: detail))
+        : .fail(.unknownOutcome(message: detail))
     case .forbidden(let detail):
-      return .fail(
-        ImportFailure(
-          kind: .http, message: detail, status: HTTPStatusCode.forbidden.rawValue,
-          serverReached: true))
+      return .fail(.http(.forbidden, message: detail))
     case .unexpectedStatusCode(let code, let detail):
-      return .fail(
-        ImportFailure(kind: .http, message: detail, status: code.rawValue, serverReached: true))
+      return .fail(.http(code, message: detail))
     case .unsupportedVersion:
-      return .fail(
-        ImportFailure(
-          kind: .http, status: HTTPStatusCode.notAcceptable.rawValue, serverReached: true))
+      return .fail(.http(.notAcceptable))
     case .certificate(let detail):
       // Trying again fails the same way until the user changes something.
-      return .fail(ImportFailure(kind: .connectivity, message: detail, serverReached: false))
+      return .fail(.connectivity(message: detail))
     case .localNetworkDenied:
-      return .fail(ImportFailure(kind: .connectivity, serverReached: false))
+      return .fail(.connectivity())
     case .invalidRequest:
-      return .fail(ImportFailure(kind: .preparation, serverReached: false))
+      return .fail(.preparation())
     case .invalidResponse:
-      return .fail(ImportFailure(kind: .unknownOutcome, serverReached: true))
+      return .fail(.unknownOutcome())
     case .other(let detail):
-      return .fail(ImportFailure(kind: .unknownOutcome, message: detail, serverReached: true))
+      return .fail(.unknownOutcome(message: detail))
     }
   }
 }

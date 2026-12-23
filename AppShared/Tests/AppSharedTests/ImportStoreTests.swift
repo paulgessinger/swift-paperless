@@ -139,7 +139,7 @@ struct ImportStoreTests {
   func retryAndEdit() async throws {
     let harness = try ImportHarness()
     let draft = try await harness.drafts("a.pdf")[0]
-    let failure = ImportFailure(kind: .http, status: 500, serverReached: true)
+    let failure = ImportFailure.http(.internalServerError)
     try await harness.store.enqueue([draft.id], of: harness.server)
     try await harness.store.apply(.beginUpload(filename: "a.pdf"), to: draft.id)
     try await harness.store.apply(.fail(failure), to: draft.id)
