@@ -150,7 +150,12 @@ struct DatabaseInMemoryCacheTests {
     }
     #expect(
       unclassified.isEmpty,
-      "Add these to cacheTables or dependentTables, or use them through `configuration`")
+      """
+      User data that exists only on this device: read, observe and write it through \
+      `configuration`, and list the table here. Rows that can be fetched again or \
+      discarded: add the table to cacheTables or dependentTables, which are emptied in \
+      the file on every open.
+      """)
   }
 
   @Test("Deleting a connection removes it from the file and its cached rows from memory")

@@ -87,9 +87,11 @@ public final class Database: Sendable {
     // `Database+Suspension`.
     config.observesSuspensionNotifications = observesSuspensionNotifications
     config.prepareDatabase { db in
+      // First, so that the statements below wait for a lock too: another
+      // connection holds one while it closes the file.
+      try db.execute(sql: "PRAGMA busy_timeout = 5000;")
       try db.execute(sql: "PRAGMA journal_mode = WAL;")
       try db.execute(sql: "PRAGMA synchronous = NORMAL;")
-      try db.execute(sql: "PRAGMA busy_timeout = 5000;")
       try db.execute(sql: "PRAGMA foreign_keys = ON;")
       if keepsCacheInMemory {
         // Deleted rows are overwritten, not just unlinked from their page.

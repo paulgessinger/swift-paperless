@@ -11,6 +11,11 @@ import os
 /// written through ``Database/configuration``. `server` is also mirrored into
 /// memory, for the cache's foreign keys and queries, so its writes go through
 /// ``Database/writeConnections(_:)``.
+///
+/// A table with user data that exists only on this device belongs with the
+/// configuration tables. Opening empties ``Database/cacheTables`` and
+/// ``Database/dependentTables`` in the file, so those are only for rows that can
+/// be fetched again or discarded.
 extension Database {
   // MARK: - Opening
 
