@@ -248,8 +248,12 @@ struct DocumentStoreTests {
     // Release two views: only view 99 (uncached) remains → unknown-view description.
     try await harness.store.stopKeepingOffline(savedViewID: 1)
     try await harness.store.stopKeepingOffline(savedViewID: 2)
+    // The view ids and each document's views are separate observations.
     try await waitUntil(
-      { harness.store.keptOfflineViewIDs == [99] }, "released views stayed in projection")
+      {
+        harness.store.keptOfflineViewIDs == [99]
+          && harness.store.projection?.keptOfflineViewsByDocument[1] == [99]
+      }, "released views stayed in projection")
     #expect(harness.store.isKeptOffline(1))
     #expect(harness.store.isKeptOfflineBySavedView(1))
     #expect(
