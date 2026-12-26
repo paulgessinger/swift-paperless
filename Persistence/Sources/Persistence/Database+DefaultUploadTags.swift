@@ -7,7 +7,7 @@ extension Database {
   /// A server's default upload tags, by tag id.
   public func defaultUploadTags(serverID: UUID) async throws -> [UInt] {
     try await wrappingAsync("defaultUploadTags") {
-      try await writer.read { db in
+      try await configuration.read { db in
         try DefaultUploadTagRecord
           .filter(Column("server_id") == serverID)
           .order(Column("tag_id"))
@@ -20,7 +20,7 @@ extension Database {
   /// Replaces a server's default upload tags.
   public func setDefaultUploadTags(_ tags: [UInt], serverID: UUID) async throws {
     try await wrappingAsync("setDefaultUploadTags") {
-      try await writer.write { db in
+      try await configuration.write { db in
         _ =
           try DefaultUploadTagRecord
           .filter(Column("server_id") == serverID)

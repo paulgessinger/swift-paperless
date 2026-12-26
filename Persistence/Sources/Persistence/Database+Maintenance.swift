@@ -16,22 +16,27 @@ extension Database {
   ///
   /// Async only, like every cache table — see the rule in `Database+Connections`.
   public func clearCache() async throws {
-    let tables =
-      V3_CreateElementCache.multiRowTables
+    try await wrappingAsync("clearCache") {
+      try await writer.write { try Self.deleteCachedRows($0) }
+    }
+  }
+
+  /// Every table of rows cached from a server.
+  static var cacheTables: [String] {
+    V3_CreateElementCache.multiRowTables
       + V3_CreateElementCache.singletonTables
       + V4_CreateDocumentCache.tables
       + V5_CreateDocumentDetailCache.tables
       + V6_DropProjectionAndQueryOrderFK.tables
       + V7_CreateQuerySyncError.tables
       + V17_CreateFile.tables
-    try await wrappingAsync("clearCache") {
-      try await writer.write { db in
-        // Its entries go with `file`; this also frees what they took.
-        try db.execute(sql: "INSERT INTO text_fts (text_fts) VALUES ('delete-all')")
-        for table in tables {
-          try db.execute(sql: "DELETE FROM \(table)")
-        }
-      }
+  }
+
+  static func deleteCachedRows(_ db: GRDB.Database) throws {
+    // Its entries go with `file`; this also frees what they took.
+    try db.execute(sql: "INSERT INTO text_fts (text_fts) VALUES ('delete-all')")
+    for table in cacheTables {
+      try db.execute(sql: "DELETE FROM \(table)")
     }
   }
 
