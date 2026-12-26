@@ -269,6 +269,17 @@ extension TransientRepository: Repository {
     }
   }
 
+  /// Creates the document at once; no task consumes it.
+  public func upload(
+    document: ProtoDocument, file: URL, filename: String,
+    progress _: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? {
+    try await create(document: document, file: file, filename: filename)
+    return nil
+  }
+
+  public func documentID(checksum _: String) async throws -> UInt? { nil }
+
   public func create(document: ProtoDocument, file _: URL, filename _: String) async throws {
     let id = generateId()
     let newDoc = Document(
@@ -476,6 +487,10 @@ extension TransientRepository: Repository {
 
   public func task(id: UInt) async throws -> PaperlessTask? {
     storedTasks.first { $0.id == id }
+  }
+
+  public func task(uuid: UUID) async throws -> PaperlessTask? {
+    storedTasks.first { $0.taskId == uuid }
   }
 
   public func acknowledge(tasks ids: [UInt]) async throws {
