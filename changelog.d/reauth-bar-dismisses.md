@@ -1,1 +1,0 @@
-- After signing in again from the bar at the bottom of the document list, the bar now goes away

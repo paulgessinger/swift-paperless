@@ -1,1 +1,0 @@
-- A document deleted in the app no longer reappears when a background sync was fetching it at that moment

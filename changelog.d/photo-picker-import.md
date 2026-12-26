@@ -1,1 +1,0 @@
-- Importing photos from the photo library no longer fails with "Error when receiving picked photos" for some photos

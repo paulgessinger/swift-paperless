@@ -1,1 +1,0 @@
-- New saved views now get a suggested title based on the current filters

@@ -1,1 +1,0 @@
-- Documents restored from the trash or newly shared with you no longer stay missing until the app's data is reloaded
