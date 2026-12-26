@@ -214,6 +214,50 @@ struct DatabaseInMemoryCacheTests {
     }
   }
 
+  @Test("A connection write picks up servers another process added or removed")
+  func writeReconcilesServers() async throws {
+    try await withPath { path in
+      let (kept, removed, added) = (UUID(), UUID(), UUID())
+      let app = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      for server in [kept, removed] {
+        try app.upsertConnection(connection(server))
+        try await app.upsertElement(tag(1, "Tax"), of: TagRecord.self, serverID: server)
+      }
+      let shareExtension = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      try shareExtension.upsertConnection(connection(added))
+      try shareExtension.deleteConnection(id: removed)
+
+      try app.setNeedsAuth(true, forConnection: kept)
+
+      try await app.upsertDocuments([FileFixtures.doc(1)], serverID: added)
+      #expect(try await app.elements(TagRecord.self, serverID: kept).count == 1)
+      #expect(try await app.elements(TagRecord.self, serverID: removed).isEmpty)
+    }
+  }
+
+  @Test("Opening does not wait out the busy timeout to compact the file")
+  func compactingDoesNotBlockOpening() async throws {
+    try await withPath { path in
+      let first = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      try first.upsertConnection(connection(UUID()))
+      let pool = try #require(first.configurationStore as? DatabasePool)
+      // Reads an old state of the file, so the log cannot be truncated.
+      let snapshot = try pool.makeSnapshot()
+
+      var second: Persistence.Database?
+      let elapsed = try ContinuousClock().measure {
+        second = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      }
+      #expect(elapsed < .seconds(4))
+
+      let timeout = try await second?.configurationStore?.write {
+        try Int.fetchOne($0, sql: "PRAGMA busy_timeout")
+      }
+      #expect(timeout == 5000)
+      try snapshot.close()
+    }
+  }
+
   @Test("A connection write that fails in memory is rolled back in the file")
   func failedWriteRollsBack() async throws {
     try await withPath { path in

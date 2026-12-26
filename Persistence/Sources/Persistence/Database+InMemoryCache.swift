@@ -45,9 +45,14 @@ extension Database {
     }
 
     do {
-      try pool.vacuum()
-      // The write-ahead log keeps the old pages until it is truncated.
       try pool.writeWithoutTransaction { db in
+        // Opening may run on the main thread, so don't wait long for another
+        // process.
+        let timeout = try Int.fetchOne(db, sql: "PRAGMA busy_timeout") ?? 0
+        try db.execute(sql: "PRAGMA busy_timeout = 100")
+        defer { try? db.execute(sql: "PRAGMA busy_timeout = \(timeout)") }
+        try db.execute(sql: "VACUUM")
+        // The write-ahead log keeps the old pages until it is truncated.
         _ = try db.checkpoint(.truncate)
       }
     } catch {
@@ -59,13 +64,24 @@ extension Database {
     from source: DatabasePool, to destination: DatabaseQueue
   ) throws(DatabaseError) {
     do {
-      let connections = try source.read { try ConnectionRecord.fetchAll($0) }
-      try destination.write { db in
-        for connection in connections { try connection.insert(db) }
-      }
+      try source.read { try mirrorConnections(from: $0, to: destination) }
     } catch {
       Logger.persistence.error("Copying the connections into memory failed: \(error)")
       throw DatabaseError.operationFailed(operation: "copyConnections", underlying: error)
+    }
+  }
+
+  /// Make the `server` rows in `mirror` match those in `db`. Updates rows in
+  /// place, so a server that stays keeps its cached rows.
+  private static func mirrorConnections(
+    from db: GRDB.Database, to mirror: any DatabaseWriter
+  ) throws {
+    let connections = try ConnectionRecord.fetchAll(db)
+    try mirror.write { db in
+      try ConnectionRecord
+        .filter(!connections.map(\.id).contains(Column("id")))
+        .deleteAll(db)
+      for connection in connections { try connection.upsert(db) }
     }
   }
 
@@ -75,19 +91,20 @@ extension Database {
   /// is kept in memory, otherwise the only database.
   var configuration: any DatabaseWriter { configurationStore ?? writer }
 
-  /// Write the `server` table: to the file and, when the cache is kept in
-  /// memory, to the mirrored rows as well. `updates` then runs once on each, so
-  /// it must only touch the database it is given.
+  /// Write the `server` table and, when the cache is kept in memory, bring the
+  /// mirrored rows in line with the file. That includes servers another process
+  /// added or removed: until this process writes the table, the cache rejects
+  /// rows for a server it doesn't know.
   ///
   /// The in-memory write is nested in the file's transaction. The file's writer
   /// lock thereby gives both the same order of writes, and a failure of either
-  /// update rolls the file back. If only the file's commit fails, this throws
-  /// with the mirrored rows ahead until the next launch.
+  /// rolls the file back. If only the file's commit fails, this throws with the
+  /// mirrored rows ahead until the next write or launch.
   func writeConnections<T>(_ updates: (GRDB.Database) throws -> T) throws -> T {
     guard let configurationStore else { return try writer.write(updates) }
     return try configurationStore.write { db in
       let result = try updates(db)
-      _ = try writer.write(updates)
+      try Self.mirrorConnections(from: db, to: writer)
       return result
     }
   }

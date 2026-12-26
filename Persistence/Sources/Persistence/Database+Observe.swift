@@ -182,9 +182,8 @@ extension Database {
     return stream(observation)
   }
 
-  /// Shared adapter: drive a `ValueObservation` into an `AsyncThrowingStream`,
-  /// mirroring ``observeConnections()``. Cancelling the consuming task tears
-  /// down the underlying observation. Observes ``writer`` unless given another
+  /// Shared adapter: drive a `ValueObservation` into an `AsyncThrowingStream`.
+  /// Cancelling the consuming task tears down the underlying observation. Observes ``writer`` unless given another
   /// database.
   ///
   /// Generic over the reducer rather than over `ValueReducers.Fetch` so the

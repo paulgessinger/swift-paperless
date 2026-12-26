@@ -112,27 +112,11 @@ extension Database {
   /// `ValueObservation`; consumers don't see GRDB types.
   ///
   /// The first value is the current state (so callers can use this as both
-  /// "initial hydrate" and "subsequent updates" in one loop). Cross-process
-  /// changes (e.g. from the Share Extension) are not delivered live —
-  /// foreground re-hydrate covers that.
+  /// "initial hydrate" and "subsequent updates" in one loop). Changes by another
+  /// process (e.g. the Share Extension) are not delivered live: they show up in
+  /// the next snapshot, after this process writes the table.
   public func observeConnections() -> AsyncThrowingStream<[ConnectionRecord], Error> {
-    let observation = ValueObservation.tracking(ConnectionRecord.fetchAll)
-    let database = configuration
-    return AsyncThrowingStream { continuation in
-      let task = Task {
-        do {
-          for try await records in observation.values(in: database) {
-            continuation.yield(records)
-          }
-          continuation.finish()
-        } catch is CancellationError {
-          continuation.finish()
-        } catch {
-          continuation.finish(throwing: error)
-        }
-      }
-      continuation.onTermination = { _ in task.cancel() }
-    }
+    stream(ValueObservation.tracking(ConnectionRecord.fetchAll), in: configuration)
   }
 }
 

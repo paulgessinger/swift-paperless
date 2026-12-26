@@ -71,7 +71,9 @@ public final class Database: Sendable {
   ///   the suites running alongside it.
   /// - Parameter keepsCacheInMemory: keep only the servers and their settings
   ///   in the file, and everything cached from a server in memory. Opening
-  ///   removes what the file had cached, and throws if it cannot.
+  ///   deletes the rows the file had cached, and throws if it cannot. Clearing
+  ///   the bytes they leave in the file is best effort: if another process is
+  ///   using the file, they can remain until a later open.
   public init(
     path: URL,
     legacyConnectionsUserDefaults: UserDefaults? = nil,
