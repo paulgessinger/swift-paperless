@@ -236,12 +236,13 @@ struct DocumentView: View {
       return
     }
 
-    func clear() async {
+    /// Closes the scanner and the topmost document, or all open documents.
+    func clear(allDocuments: Bool = false) async {
       if showDocumentScanner {
         showDocumentScanner = false
       }
       if !navPath.isEmpty {
-        navPath.removeLast()
+        navPath.removeLast(allDocuments ? navPath.count : 1)
         guard (try? await Task.sleep(for: .seconds(0.5))) != nil else {
           return
         }
@@ -261,7 +262,7 @@ struct DocumentView: View {
         }
         resolvingEdits {
           Task {
-            await clear()
+            await clear(allDocuments: true)
             showDocumentScanner = true
           }
         }

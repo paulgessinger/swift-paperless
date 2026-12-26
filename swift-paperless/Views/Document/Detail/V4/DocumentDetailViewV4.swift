@@ -97,8 +97,8 @@ private enum FieldEdit: Identifiable, Hashable {
   }
 }
 
-/// Auxiliary presentations that always render as sheets regardless of size
-/// class — they're large list/detail views that don't make sense as popovers.
+/// Large list and detail views that never show as popovers. Metadata, notes and
+/// content cover the full screen on compact width; the rest are sheets.
 private enum AuxiliarySheet: Identifiable, Hashable {
   case metadata
   case notes
@@ -227,11 +227,13 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         Haptics.shared.impact(style: .rigid)
         try await Task.sleep(for: .seconds(0.2))
         if let navPath {
-          if sharedEditSession?.hasUnsavedChanges == true {
-            // The document this one was opened from has edits: go back to it.
-            navPath.wrappedValue.removeAll {
-              if case .detail(let document) = $0 { document.id == id } else { false }
+          if let unsaved = sharedEditSession?.unsavedDocument {
+            // A document opened before or after this one has edits, which can
+            // only be saved while a document of the session is open.
+            let remaining = navPath.wrappedValue.filter {
+              if case .detail(let document) = $0 { document.id != id } else { true }
             }
+            navPath.wrappedValue = remaining.isEmpty ? [.detail(document: unsaved)] : remaining
           } else {
             navPath.wrappedValue = []
           }
