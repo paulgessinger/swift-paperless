@@ -62,7 +62,12 @@ public final class AppStack {
     self.suspension = suspension
     let connectionManager = ConnectionManager(database: database)
     self.connectionManager = connectionManager
-    let contentReclaimer = ContentReclaimer(database: database, store: contentStore)
+    let contentReclaimer =
+      database.keepsCacheInMemory
+      ? ContentReclaimer(
+        database: database, store: contentStore, budget: StoragePolicy.inMemoryDocumentBudgetBytes,
+        thumbnailBudget: StoragePolicy.inMemoryThumbnailBudgetBytes)
+      : ContentReclaimer(database: database, store: contentStore)
     self.contentReclaimer = contentReclaimer
     textIndexer = TextIndexer(database: database, store: contentStore)
     // The downloader needs the registry, for a server's repository, and the
@@ -153,6 +158,20 @@ public final class AppStack {
     }
   }
 
+  /// Remove the files this process keeps while the cache is in memory. The app
+  /// calls it when it goes to the background, where it may be killed without
+  /// notice. A file that is still open or staged for sharing stays readable.
+  func removeSessionFiles() async {
+    guard database.keepsCacheInMemory, let root = contentReclaimer.store?.root else { return }
+    do {
+      try await contentReclaimer.removeAllFiles(serverID: nil)
+    } catch {
+      Logger.shared.error("Removing the files of the in-memory cache failed: \(error)")
+    }
+    // After the files: a preview can no longer link to one.
+    InMemoryMode.remove([InMemoryMode.previews(in: root)])
+  }
+
   /// The once-per-launch content sweep and keychain upkeep. The app calls it;
   /// the Share Extension, which builds a stack of its own, does not walk the
   /// store on every share.
@@ -185,10 +204,11 @@ private final class RegistryBox {
 /// which run in the app's process.
 @MainActor
 public enum AppStackHolder {
-  /// Whether ``shared()`` builds the library file downloader. The app's
-  /// `AppDelegate` sets it before anything asks for the stack; extensions
-  /// leave it off, so only the app process owns the background session.
-  public static var buildsFileDownloader = false
+  /// Whether this is the app's process rather than an extension's. The app's
+  /// `AppDelegate` sets it before anything asks for the stack. Only the app
+  /// builds the library file downloader, so only it owns the background session,
+  /// and only the app applies a change of ``InMemoryMode``.
+  public static var isApp = false
 
   /// Only holds a stack over the on-disk database; the in-memory fallback is not
   /// cached so a transient failure does not outlive its cause.
@@ -201,15 +221,59 @@ public enum AppStackHolder {
 
   /// The process's stack, opening the app-group database on first call. Throws
   /// what ``Persistence/Database`` throws.
+  ///
+  /// An extension's process can outlive a relaunch of the app. If the app came
+  /// back in the other ``InMemoryMode``, the extension gets a new stack.
   public static func shared() throws -> AppStack {
-    if let cached {
-      return cached
+    if isApp, let cached { return cached }
+    let keepsCacheInMemory = InMemoryMode.resolve(settings: .shared, isApp: isApp)
+    if let cached, cached.database.keepsCacheInMemory == keepsCacheInMemory { return cached }
+
+    // The temporary directory is each process's own; the container is the app's
+    // to clean.
+    let leftovers = InMemoryMode.leftovers(
+      keepsCacheInMemory: keepsCacheInMemory, container: isApp ? AppGroup.container() : nil)
+    let stack: AppStack
+    if keepsCacheInMemory {
+      let database = try Database(keepsCacheInMemory: true)
+      InMemoryMode.keepResponsesInMemory()
+      if isApp {
+        LibraryFileDownloader.cancelOutstandingDownloads()
+        // Nothing is kept offline any more, so don't open on that list.
+        FilterModel.forgetLocalView()
+      }
+      stack = AppStack(
+        database: database, suspension: suspension,
+        contentStore: isApp ? try? InMemoryMode.makeContentStore() : nil)
+    } else {
+      stack = AppStack(
+        database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
+        buildsFileDownloader: isApp)
     }
-    let stack = AppStack(
-      database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
-      buildsFileDownloader: buildsFileDownloader)
     cached = stack
+    if !leftovers.isEmpty {
+      Task.detached(priority: .utility) { InMemoryMode.remove(leftovers) }
+    }
     return stack
+  }
+
+  /// The app is going to the background. Call it before
+  /// ``Persistence/DatabaseSuspensionController/didEnterBackground()``, so the
+  /// removal counts as work iOS grants time for. A download that finishes
+  /// later fails, until ``reopenSessionFiles()``.
+  public static func removeSessionFiles() {
+    guard let cached, cached.database.keepsCacheInMemory else { return }
+    cached.contentReclaimer.store?.close()
+    suspension.beginBackgroundWork()
+    Task {
+      await cached.removeSessionFiles()
+      suspension.endBackgroundWork()
+    }
+  }
+
+  /// The app is coming back to the foreground.
+  public static func reopenSessionFiles() {
+    cached?.contentReclaimer.store?.reopen()
   }
 
   /// The process's stack, falling back to an in-memory database instead of

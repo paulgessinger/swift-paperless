@@ -199,6 +199,19 @@ public final class DocumentStore: Sendable {
     keptOfflineDocumentIDs.contains(documentID)
   }
 
+  /// Whether documents and saved views can be kept offline, which needs a cache
+  /// that outlives the app.
+  public var canKeepOffline: Bool { registry?.keepsCacheInMemory != true }
+
+  /// Where the named links for previews go. With the cache in memory they are
+  /// removed with the files they link to.
+  public var previewDirectory: URL {
+    guard let store = registry?.contentReclaimer?.store, store.isTemporary else {
+      return FileManager.default.temporaryDirectory
+    }
+    return InMemoryMode.previews(in: store.root)
+  }
+
   /// Keep a document on the device, or stop keeping it. Keeping queues its
   /// files and fetches its text at once, on any link; stopping leaves the
   /// file to the budget.
@@ -429,7 +442,8 @@ public final class DocumentStore: Sendable {
     self.session = session
     if let reclaimer = registry?.contentReclaimer, let store = reclaimer.store {
       thumbnailCache = ContentStoreDataCache(
-        store: store, index: reclaimer, variants: ThumbnailVariantCache.make(under: store.root))
+        store: store, index: reclaimer,
+        variants: store.isTemporary ? nil : ThumbnailVariantCache.make(under: store.root))
     } else {
       thumbnailCache = nil
     }

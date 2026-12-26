@@ -197,6 +197,13 @@ public final class LibraryFileDownloader {
     return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
   }
 
+  /// Call off what an earlier launch left downloading, for a process that builds
+  /// no downloader: iOS would go on and relaunch the app for it.
+  static func cancelOutstandingDownloads() {
+    URLSession(configuration: .background(withIdentifier: sessionIdentifier))
+      .invalidateAndCancel()
+  }
+
   /// Free space for data the user asked for, on the volume `url` is on.
   public nonisolated static func volumeCapacity(of url: URL) -> Int64? {
     try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
