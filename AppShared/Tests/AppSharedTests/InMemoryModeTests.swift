@@ -142,6 +142,9 @@ final class InMemoryModeTests {
     manager.setActiveConnection(id: serverID, animated: false)
 
     #expect(manager.activeOfflineBrowsingMode == .recentlyBrowsed)
+    let repository = CachingRepository(
+      wrapping: TransientRepository(), database: stack.database, serverID: serverID)
+    #expect(repository.offlineBrowsingMode == .recentlyBrowsed)
     #expect(!BackgroundSync.hasLibraryServer(in: stack))
     #expect(!BackgroundSync.isUseful(in: stack))
 

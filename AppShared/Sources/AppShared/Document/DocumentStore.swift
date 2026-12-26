@@ -448,8 +448,7 @@ public final class DocumentStore: Sendable {
       thumbnailCache = nil
     }
     imagePipeline = Self.makeImagePipeline(
-      delegate: session?.repository?.imageSessionDelegate, dataCache: thumbnailCache,
-      cachesOnDisk: registry?.keepsCacheInMemory != true)
+      delegate: session?.repository?.imageSessionDelegate, dataCache: thumbnailCache)
     rebuildProjection()
   }
 
@@ -574,8 +573,7 @@ public final class DocumentStore: Sendable {
     // the Offline & Sync screen shows.
     self.session = session
     imagePipeline = Self.makeImagePipeline(
-      delegate: session.repository?.imageSessionDelegate, dataCache: thumbnailCache,
-      cachesOnDisk: registry?.keepsCacheInMemory != true)
+      delegate: session.repository?.imageSessionDelegate, dataCache: thumbnailCache)
     rebuildProjection()
     if reload {
       events.emit(.repositoryChanged)
@@ -584,7 +582,7 @@ public final class DocumentStore: Sendable {
   }
 
   private static func makeImagePipeline(
-    delegate: (any URLSessionDelegate)?, dataCache: (any DataCaching)?, cachesOnDisk: Bool
+    delegate: (any URLSessionDelegate)?, dataCache: (any DataCaching)?
   ) -> ImagePipeline {
     // Nuke's default `URLSessionConfiguration` installs `sharedUrlCache`, a
     // 150 MB on-disk `URLCache` in *this process's* caches directory. With the
@@ -592,10 +590,9 @@ public final class DocumentStore: Sendable {
     // both — and the pipeline reads the data cache before it makes a request,
     // so the `URLCache` copy is only ever reached for an image the store has
     // lost. Keep the one cache the file index accounts for. Without a store
-    // (previews, host tests) the `URLCache` stays as the only one, unless
-    // nothing may be cached on disk.
+    // (previews, host tests) the `URLCache` stays as the only one.
     let configuration = DataLoader.defaultConfiguration
-    if dataCache != nil || !cachesOnDisk {
+    if dataCache != nil {
       configuration.urlCache = nil
     }
 
