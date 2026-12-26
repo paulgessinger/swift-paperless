@@ -578,9 +578,9 @@ public final class ConnectionManager {
   /// fixed for the life of the process; see ``InMemoryMode``.
   public var keepsCacheInMemory: Bool { database.keepsCacheInMemory }
 
-  /// The mode in effect for a server, which is not the stored one while the
-  /// cache is in memory.
-  public func offlineBrowsingMode(for stored: StoredConnection) -> OfflineBrowsingMode {
+  /// The mode to sync a server with: its stored one, or `.recentlyBrowsed` while
+  /// the cache is in memory. See ``Database/effectiveOfflineBrowsingMode(_:)``.
+  public func effectiveOfflineBrowsingMode(for stored: StoredConnection) -> OfflineBrowsingMode {
     database.effectiveOfflineBrowsingMode(stored.offlineBrowsingMode)
   }
 
@@ -590,7 +590,7 @@ public final class ConnectionManager {
     guard let activeConnectionId, let stored = connections[activeConnectionId] else {
       return .recentlyBrowsed
     }
-    return offlineBrowsingMode(for: stored)
+    return effectiveOfflineBrowsingMode(for: stored)
   }
 
   /// Whether the active server may run its proactive sweeps on a metered link.

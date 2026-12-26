@@ -57,7 +57,7 @@ public enum BackgroundSync {
   public static func hasLibraryServer(in stack: AppStack) -> Bool {
     let manager = stack.connectionManager
     return manager.connections.values.contains {
-      manager.offlineBrowsingMode(for: $0).keepsLibraryContents
+      manager.effectiveOfflineBrowsingMode(for: $0).keepsLibraryContents
     }
   }
 }
