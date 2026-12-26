@@ -106,9 +106,15 @@ public final class ImportStore: Sendable {
     _ transition: ImportTransition, to ids: [UUID]
   ) async throws -> [PendingImportRecord] {
     let now = now()
-    return try await database.updatePendingImports(ids: ids) { record in
+    let records = try await database.updatePendingImports(ids: ids) { record in
       try ImportStateMachine.apply(transition, to: &record, now: now)
     }
+    // The server has the document now. The rows stay as the record of what
+    // was sent; the copies are no longer the only ones.
+    for record in records where record.state == .consumed {
+      files.remove(importID: record.id)
+    }
+    return records
   }
 
   /// ``apply(_:to:)`` for one import.
@@ -146,6 +152,21 @@ public final class ImportStore: Sendable {
   }
 
   // MARK: - Maintenance
+
+  /// How long a consumed import stays as history.
+  public static let historyRetention: TimeInterval = 30 * 24 * 3600
+
+  /// Deletes the consumed imports that finished longer ago than
+  /// ``historyRetention``.
+  @discardableResult
+  public func pruneHistory() async throws -> [UUID] {
+    let pruned = try await database.deleteConsumedPendingImports(
+      finishedBefore: now().addingTimeInterval(-Self.historyRetention))
+    for id in pruned {
+      files.remove(importID: id)
+    }
+    return pruned
+  }
 
   /// Removes the directories no import accounts for: what a removed server's
   /// imports left behind, and what a process that died mid-creation did.
