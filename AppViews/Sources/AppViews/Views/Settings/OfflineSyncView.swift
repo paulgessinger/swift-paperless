@@ -41,6 +41,8 @@ public struct OfflineSyncView: View {
   /// Whether the steps are listed: during a pass and shortly after it.
   @State private var stepsVisible = false
 
+  @State private var showsInMemoryMode = false
+
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var libraryFileProgress: LibraryFileProgress { status?.libraryFileProgress ?? .zero }
@@ -142,6 +144,7 @@ public struct OfflineSyncView: View {
         if !Task.isCancelled { stepsVisible = false }
       }
     }
+    .navigationDestination(isPresented: $showsInMemoryMode) { InMemoryModeView() }
     .navigationTitle(Text(.settings(.offlineSyncTitle)))
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -155,31 +158,39 @@ public struct OfflineSyncView: View {
         }
         .disabled(connectionManager.keepsCacheInMemory)
         .opacity(connectionManager.keepsCacheInMemory ? 0.5 : 1)
-        if connectionManager.keepsCacheInMemory {
-          Divider()
-          CustomSectionRow {
-            HStack(spacing: 8) {
-              InMemoryModeLink()
-              Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-        }
       }
     } header: {
       Text(.settings(.offlineBrowsingModeLabel))
     } footer: {
-      Group {
-        if connectionManager.keepsCacheInMemory {
-          Text(.settings(.inMemoryModeOverridesOfflineBrowsing))
-        } else if recommendsEntireLibrary {
+      VStack(alignment: .leading, spacing: 8) {
+        if recommendsEntireLibrary {
           Text(.settings(.offlineBrowsingModeRecommendation))
         }
+        Text(inMemoryModeFooter)
+          .environment(
+            \.openURL,
+            OpenURLAction { _ in
+              showsInMemoryMode = true
+              return .handled
+            })
       }
     }
+  }
+
+  /// Leads to ``InMemoryModeView`` from the setting's title. The link only has
+  /// to be tappable: the footer's `openURL` action ignores its URL.
+  private var inMemoryModeFooter: AttributedString {
+    let title = String(localized: .settings(.inMemoryModeTitle))
+    var footer = AttributedString(
+      String(
+        localized: connectionManager.keepsCacheInMemory
+          ? .settings(.inMemoryModeOverridesOfflineBrowsing(title))
+          : .settings(.inMemoryModeHint(title))))
+    if let range = footer.range(of: title, options: .backwards) {
+      footer[range].link = URL(string: "settings:data-on-this-device")
+      footer[range].underlineStyle = .single
+    }
+    return footer
   }
 
   /// One mode to choose, with what it keeps on the device.

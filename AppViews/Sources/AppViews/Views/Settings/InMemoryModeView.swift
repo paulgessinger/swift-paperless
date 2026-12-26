@@ -8,9 +8,7 @@
 import AppShared
 import SwiftUI
 
-/// Opens ``InMemoryModeView``, with the choice as its value. Reached from the
-/// preferences and, where the setting overrides the server's own, from Offline
-/// & Sync.
+/// Opens ``InMemoryModeView``, with the choice as its value.
 public struct InMemoryModeLink: View {
   private let appSettings = AppSettings.shared
 
