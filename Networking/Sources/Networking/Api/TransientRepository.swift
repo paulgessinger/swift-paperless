@@ -168,14 +168,17 @@ extension TransientRepository: Repository {
     return document
   }
 
-  public func update(document: Document, changing attributes: Set<DocumentAttribute>) async throws
-    -> Document
-  {
+  public func update(
+    document: Document, changing attributes: Set<DocumentAttribute>, removingInboxTags: Bool
+  ) async throws -> Document {
     await onRequest?("updateDocument")
     guard var stored = documents[document.id] else {
       throw RequestError.unexpectedStatusCode(code: .notFound, body: Data())
     }
     stored.copy(attributes, from: document)
+    if removingInboxTags {
+      stored.tags.removeAll { tags[$0]?.isInboxTag == true }
+    }
     documents[document.id] = stored
     return stored
   }

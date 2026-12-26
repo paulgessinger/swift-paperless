@@ -108,6 +108,9 @@ struct ApiDocumentUpdate: Encodable, Sendable {
   /// Encoding throws if it holds a value the app could not read.
   var custom_fields: CustomFieldRawEntryList?
   var set_permissions: Permissions?
+  /// Needs ``BackendFeature/removeInboxTags``. The server keeps an inbox tag
+  /// that `tags` adds in the same request.
+  var remove_inbox_tags: Bool?
 }
 
 extension ApiDocumentUpdate {
@@ -127,10 +130,6 @@ extension ApiDocumentUpdate {
       }
     }
   }
-}
-
-struct ApiDocumentRemoveInboxTags: Encodable, Sendable {
-  let remove_inbox_tags = true
 }
 
 struct ApiDocumentTagsUpdate: Encodable, Sendable {

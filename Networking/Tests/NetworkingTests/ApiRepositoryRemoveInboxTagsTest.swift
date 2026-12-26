@@ -4,6 +4,7 @@
 //
 
 import Common
+import DataModel
 import Foundation
 import Testing
 
@@ -158,5 +159,62 @@ struct ApiRepositoryRemoveInboxTagsTest {
       try await Self.makeRepo(Version(2, 4, 3)).removeInboxTags(documentID: 10)
     }
     #expect(Mock.state.patches.isEmpty)
+  }
+
+  // MARK: - Together with an edit
+
+  private static func edited(tags: [UInt]) -> Document {
+    Document(id: 10, title: "edited", created: .now, tags: tags)
+  }
+
+  @Test("From 2.5.0, an edit carries the flag and no tags it didn't change")
+  func editWithFlag() async throws {
+    Mock.state.patch = (200, Self.document(tags: [2, 3]))
+
+    let updated = try await Self.makeRepo(Version(2, 5, 0)).update(
+      document: Self.edited(tags: [1, 2]), changing: [.title], removingInboxTags: true)
+
+    #expect(updated.tags == [2, 3])
+    #expect(Mock.state.requests == ["PATCH /api/documents/10"])
+    #expect(try Self.patch() == ["title": "edited", "remove_inbox_tags": true])
+  }
+
+  @Test("An edit leaves the inbox tags alone unless asked to remove them")
+  func editWithoutFlag() async throws {
+    Mock.state.patch = (200, Self.document(tags: [1, 2]))
+
+    _ = try await Self.makeRepo(Version(2, 5, 0)).update(
+      document: Self.edited(tags: [1, 2]), changing: [.title], removingInboxTags: false)
+
+    #expect(try Self.patch() == ["title": "edited"])
+  }
+
+  @Test("Before 2.5.0, an edit carries the server's remaining tags")
+  func editFallback() async throws {
+    Mock.state.get = (200, Self.document(tags: [3, 1, 2]))
+    Mock.state.patch = (200, Self.document(tags: [3, 2]))
+
+    _ = try await Self.makeRepo(Version(2, 4, 3)).update(
+      document: Self.edited(tags: [1, 2]), changing: [.title], removingInboxTags: true)
+
+    #expect(try Self.patch() == ["title": "edited", "tags": [3, 2]])
+  }
+
+  @Test("Before 2.5.0, edited tags are sent without the inbox tags")
+  func editFallbackChangedTags() async throws {
+    Mock.state.patch = (200, Self.document(tags: [2, 4]))
+
+    _ = try await Self.makeRepo(Version(2, 4, 3)).update(
+      document: Self.edited(tags: [1, 2, 4]), changing: [.tags], removingInboxTags: true)
+
+    #expect(Mock.state.requests == ["GET /api/tags", "PATCH /api/documents/10"])
+    #expect(try Self.patch() == ["tags": [2, 4]])
+  }
+
+  /// The only PATCH sent, as an object, since its key order varies.
+  private static func patch() throws -> NSDictionary {
+    try #require(Mock.state.patches.count == 1)
+    let object = try JSONSerialization.jsonObject(with: Data(Mock.state.patches[0].utf8))
+    return try #require(object as? NSDictionary)
   }
 }

@@ -651,15 +651,11 @@ public final class DocumentStore: Sendable {
       guard draft.hasChanges else { return draft.saved }
       events.emit(.changed(document: draft.edited))
 
-      var draft = draft
-      if settings.documentEditing.removeInboxTags {
-        Logger.shared.debug("Removing inbox tags from document as per setting")
-        draft.edited.tags.removeAll { tags[$0]?.isInboxTag == true }
-      }
-
       // The repository write-throughs the confirmed value to the DB; the list/detail
       // observations repaint it in place (no in-memory dict to update).
-      let updated = try await repository.update(document: draft.edited, changing: draft.changes)
+      let updated = try await repository.update(
+        document: draft.edited, changing: draft.changes,
+        removingInboxTags: settings.documentEditing.removeInboxTags)
       events.emit(.changeReceived(document: updated))
       return updated
     }

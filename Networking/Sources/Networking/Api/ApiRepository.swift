@@ -618,29 +618,45 @@ public class ApiRepository {
 }
 
 extension ApiRepository: Repository {
-  public func update(document: Document, changing attributes: Set<DocumentAttribute>) async throws
-    -> Document
-  {
+  public func update(
+    document: Document, changing attributes: Set<DocumentAttribute>, removingInboxTags: Bool
+  ) async throws -> Document {
     // Request full_perms so the PATCH response carries permissions/custom fields:
     // the cache writes the result at `.full`, which replaces the row outright, so
     // a permission-less response would otherwise drop them.
-    let api: ApiDocument = try await update(
-      element: ApiDocumentUpdate(from: document, changing: attributes),
-      endpoint: .document(id: document.id, fullPerms: true),
-      returns: ApiDocument.self)
-    return api.domain
+    let endpoint = Endpoint.document(id: document.id, fullPerms: true)
+    var element = ApiDocumentUpdate(from: document, changing: attributes)
+    if removingInboxTags {
+      if supports(feature: .removeInboxTags) {
+        element.remove_inbox_tags = true
+      } else {
+        let inboxTags = try await inboxTagIDs()
+        let current =
+          if let tags = element.tags { tags } else {
+            try await send(endpoint: endpoint, returns: ApiDocument.self).tags
+          }
+        let remaining = current.filter { !inboxTags.contains($0) }
+        if remaining != current { element.tags = remaining }
+      }
+    }
+    return try await update(element: element, endpoint: endpoint, returns: ApiDocument.self).domain
+  }
+
+  private func inboxTagIDs() async throws -> Set<UInt> {
+    Set(try await tags().filter(\.isInboxTag).map(\.id))
   }
 
   public func removeInboxTags(documentID: UInt) async throws -> Document {
-    // `full_perms` for the cache write, as in `update(document:changing:)`.
+    // `full_perms` for the cache write, as in `update(document:changing:removingInboxTags:)`.
     let endpoint = Endpoint.document(id: documentID, fullPerms: true)
     if supports(feature: .removeInboxTags) {
       return try await update(
-        element: ApiDocumentRemoveInboxTags(), endpoint: endpoint, returns: ApiDocument.self
+        element: ApiDocumentUpdate(remove_inbox_tags: true), endpoint: endpoint,
+        returns: ApiDocument.self
       ).domain
     }
 
-    let inboxTags = Set(try await tags().filter(\.isInboxTag).map(\.id))
+    let inboxTags = try await inboxTagIDs()
     let current = try await send(endpoint: endpoint, returns: ApiDocument.self)
     let remaining = current.tags.filter { !inboxTags.contains($0) }
     guard remaining != current.tags else { return current.domain }

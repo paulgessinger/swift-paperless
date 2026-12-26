@@ -111,10 +111,13 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
 
   // MARK: - Documents
 
-  public func update(document: Document, changing attributes: Set<DocumentAttribute>) async throws
-    -> Document
-  {
-    try await intercept { try await wrapped.update(document: document, changing: attributes) }
+  public func update(
+    document: Document, changing attributes: Set<DocumentAttribute>, removingInboxTags: Bool
+  ) async throws -> Document {
+    try await intercept {
+      try await wrapped.update(
+        document: document, changing: attributes, removingInboxTags: removingInboxTags)
+    }
   }
 
   public func removeInboxTags(documentID: UInt) async throws -> Document {

@@ -280,18 +280,21 @@ struct DocumentStoreTests {
     arguments: [true, false])
   func updateDocumentInboxTags(removeInboxTags: Bool) async throws {
     let harness = try await StoreHarness.make(
-      tags: [tag(1, inbox: true), tag(2)],
       settings: UISettingsSettings(
         documentEditing: UISettingsDocumentEditing(removeInboxTags: removeInboxTags)))
+    let inbox = try await harness.transient.create(
+      tag: ProtoTag(isInboxTag: true, name: "Inbox", color: tagColor)
+    ).id
 
-    try await harness.transient.update(document: document(10, tags: [1, 2]))
-    var draft = DocumentDraft(document(10, tags: [1, 2]))
+    // Someone else added tag 30 after the draft was made.
+    try await harness.transient.update(document: document(10, tags: [inbox, 20, 30]))
+    var draft = DocumentDraft(document(10, tags: [inbox, 20]))
     draft.edited.title = "edited"
 
     let updated = try await harness.store.updateDocument(draft)
 
     #expect(updated.title == "edited")
-    #expect(updated.tags == (removeInboxTags ? [2] : [1, 2]))
+    #expect(updated.tags == (removeInboxTags ? [20, 30] : [inbox, 20, 30]))
   }
 
   @Test("updateDocument leaves what the draft didn't change as the server has it")

@@ -322,7 +322,7 @@ struct ApiDocumentTest {
       CustomFieldRawEntry(field: 1, value: .string("kept")),
       CustomFieldRawEntry(field: 2, value: .integer(5)),
     ])
-    // The encoder `update(document:changing:)` sends with.
+    // The encoder `update(document:changing:removingInboxTags:)` sends with.
     let repository = ApiRepository(
       connection: Connection(
         url: URL(string: "https://example.com")!, token: "t", identityName: nil),
