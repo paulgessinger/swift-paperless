@@ -3357,6 +3357,60 @@
         }
       }
     },
+    "inMemoryModeHint" : {
+      "comment" : "Footer under the 'Offline browsing' options on the Offline & Sync screen. %@ is the title of the settings screen 'Data on this device', shown as a link to it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvis du hellere ikke vil beholde noget, kan du vælge det under %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du lieber nichts behalten möchtest, kannst du das unter %@ einstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you'd rather keep nothing, go to %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous préférez ne rien conserver, vous pouvez le choisir dans %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se preferisci non conservare nulla, vai a %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wil je liever niets bewaren, ga dan naar %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli wolisz niczego nie zachowywać, przejdź do sekcji %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey tutmamayı tercih ederseniz %@ bölümüne gidin."
+          }
+        }
+      }
+    },
     "inMemoryModeConfirmTitle" : {
       "comment" : "Title of the confirmation dialog for the 'Don't keep data on this device' toggle",
       "extractionState" : "manual",
@@ -3574,55 +3628,55 @@
       }
     },
     "inMemoryModeOverridesOfflineBrowsing" : {
-      "comment" : "Footer under the disabled 'Offline browsing' options on the Offline & Sync screen while 'Don't keep data on this device' is in effect. A row above it leads to that setting",
+      "comment" : "Footer under the disabled 'Offline browsing' options on the Offline & Sync screen while 'Don't keep data on this device' is in effect. %@ is the title of that setting's screen ('Data on this device'), shown as a link to it",
       "extractionState" : "manual",
       "localizations" : {
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appen beholder ikke data på denne enhed, så dette kan ikke ændres. Dit valg for denne server gælder igen, når data beholdes."
+            "value" : "Appen beholder ikke data på denne enhed, så dette kan ikke ændres. Dit valg for denne server gælder igen, når data beholdes. Du kan ændre det under %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die App behält keine Daten auf diesem Gerät, daher lässt sich dies nicht ändern. Deine Auswahl für diesen Server gilt wieder, sobald Daten behalten werden."
+            "value" : "Die App behält keine Daten auf diesem Gerät, daher lässt sich dies nicht ändern. Deine Auswahl für diesen Server gilt wieder, sobald Daten behalten werden. Du kannst das unter %@ ändern."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The app isn't keeping data on this device, so this can't be changed. The option you chose for this server applies again once data is kept."
+            "value" : "The app isn't keeping data on this device, so this can't be changed. The option you chose for this server applies again once data is kept. You can change that under %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'app ne conserve pas de données sur cet appareil, cette option n'est donc pas modifiable. Votre choix pour ce serveur s'appliquera de nouveau lorsque les données seront conservées."
+            "value" : "L'app ne conserve pas de données sur cet appareil, cette option n'est donc pas modifiable. Votre choix pour ce serveur s'appliquera de nouveau lorsque les données seront conservées. Vous pouvez modifier cela dans %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'app non conserva dati su questo dispositivo, quindi questa opzione non può essere modificata. La tua scelta per questo server tornerà valida quando i dati verranno conservati."
+            "value" : "L'app non conserva dati su questo dispositivo, quindi questa opzione non può essere modificata. La tua scelta per questo server tornerà valida quando i dati verranno conservati. Puoi cambiarlo in %@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De app bewaart geen gegevens op dit apparaat, dus dit kan niet worden gewijzigd. Je keuze voor deze server geldt weer zodra gegevens worden bewaard."
+            "value" : "De app bewaart geen gegevens op dit apparaat, dus dit kan niet worden gewijzigd. Je keuze voor deze server geldt weer zodra gegevens worden bewaard. Je kunt dit wijzigen bij %@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aplikacja nie zachowuje danych na tym urządzeniu, więc nie można tego zmienić. Twój wybór dla tego serwera zacznie ponownie obowiązywać, gdy dane będą zachowywane."
+            "value" : "Aplikacja nie zachowuje danych na tym urządzeniu, więc nie można tego zmienić. Twój wybór dla tego serwera zacznie ponownie obowiązywać, gdy dane będą zachowywane. Możesz to zmienić w sekcji %@."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uygulama bu cihazda veri tutmadığı için bu ayar değiştirilemez. Veriler yeniden tutulduğunda bu sunucu için seçiminiz tekrar geçerli olur."
+            "value" : "Uygulama bu cihazda veri tutmadığı için bu ayar değiştirilemez. Veriler yeniden tutulduğunda bu sunucu için seçiminiz tekrar geçerli olur. Bunu %@ bölümünden değiştirebilirsiniz."
           }
         }
       }
