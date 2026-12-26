@@ -3310,49 +3310,49 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dokumentlister, detaljer og tekst holdes kun i hukommelsen og er væk, når appen er lukket. Filer, du åbner, gemmes midlertidigt og fjernes, når du forlader appen. Dine servere og indstillinger bliver på denne enhed. Gælder for alle servere. Uden forbindelse kan appen ikke indlæse dine dokumenter."
+            "value" : "Dokumentlister, detaljer og tekst holdes kun i hukommelsen og er væk, når appen er lukket. Filer, du åbner, gemmes midlertidigt og fjernes, når du forlader appen. Kopier, du deler, kan blive liggende, til du åbner appen næste gang. Dine servere og indstillinger bliver på denne enhed. Gælder for alle servere. Uden forbindelse kan appen ikke indlæse dine dokumenter."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dokumentlisten, Details und Texte werden nur im Arbeitsspeicher gehalten und sind weg, sobald die App beendet ist. Dateien, die du öffnest, werden vorübergehend gespeichert und entfernt, wenn du die App verlässt. Deine Server und Einstellungen bleiben auf diesem Gerät. Gilt für alle Server. Ohne Verbindung kann die App deine Dokumente nicht laden."
+            "value" : "Dokumentlisten, Details und Texte werden nur im Arbeitsspeicher gehalten und sind weg, sobald die App beendet ist. Dateien, die du öffnest, werden vorübergehend gespeichert und entfernt, wenn du die App verlässt. Kopien, die du teilst, können bis zum nächsten Start der App erhalten bleiben. Deine Server und Einstellungen bleiben auf diesem Gerät. Gilt für alle Server. Ohne Verbindung kann die App deine Dokumente nicht laden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Document lists, details and text are only held in memory and are gone once the app is closed. Files you open are stored temporarily and removed when you leave the app. Your servers and settings stay on this device. Applies to all servers. Without a connection, the app can't load your documents."
+            "value" : "Document lists, details and text are only held in memory and are gone once the app is closed. Files you open are stored temporarily and removed when you leave the app. Copies you share can stay until you next open the app. Your servers and settings stay on this device. Applies to all servers. Without a connection, the app can't load your documents."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les listes, les détails et le texte des documents restent uniquement en mémoire et disparaissent à la fermeture de l'app. Les fichiers que vous ouvrez sont stockés temporairement et supprimés lorsque vous quittez l'app. Vos serveurs et vos réglages restent sur cet appareil. S'applique à tous les serveurs. Sans connexion, l'app ne peut pas charger vos documents."
+            "value" : "Les listes, les détails et le texte des documents restent uniquement en mémoire et disparaissent à la fermeture de l'app. Les fichiers que vous ouvrez sont stockés temporairement et supprimés lorsque vous quittez l'app. Les copies que vous partagez peuvent rester jusqu'à la prochaine ouverture de l'app. Vos serveurs et vos réglages restent sur cet appareil. S'applique à tous les serveurs. Sans connexion, l'app ne peut pas charger vos documents."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elenchi, dettagli e testo dei documenti restano solo in memoria e scompaiono quando l'app viene chiusa. I file che apri vengono salvati temporaneamente e rimossi quando esci dall'app. I tuoi server e le tue impostazioni restano su questo dispositivo. Vale per tutti i server. Senza connessione l'app non può caricare i tuoi documenti."
+            "value" : "Elenchi, dettagli e testo dei documenti restano solo in memoria e scompaiono quando l'app viene chiusa. I file che apri vengono salvati temporaneamente e rimossi quando esci dall'app. Le copie che condividi possono restare fino alla prossima apertura dell'app. I tuoi server e le tue impostazioni restano su questo dispositivo. Vale per tutti i server. Senza connessione l'app non può caricare i tuoi documenti."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Documentlijsten, details en tekst staan alleen in het werkgeheugen en zijn weg zodra de app is afgesloten. Bestanden die je opent, worden tijdelijk opgeslagen en verwijderd wanneer je de app verlaat. Je servers en instellingen blijven op dit apparaat. Geldt voor alle servers. Zonder verbinding kan de app je documenten niet laden."
+            "value" : "Documentlijsten, details en tekst staan alleen in het werkgeheugen en zijn weg zodra de app is afgesloten. Bestanden die je opent, worden tijdelijk opgeslagen en verwijderd wanneer je de app verlaat. Kopieën die je deelt, kunnen blijven staan tot je de app weer opent. Je servers en instellingen blijven op dit apparaat. Geldt voor alle servers. Zonder verbinding kan de app je documenten niet laden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listy dokumentów, szczegóły i tekst są przechowywane tylko w pamięci operacyjnej i znikają po zamknięciu aplikacji. Otwierane pliki są zapisywane tymczasowo i usuwane po wyjściu z aplikacji. Twoje serwery i ustawienia pozostają na tym urządzeniu. Dotyczy wszystkich serwerów. Bez połączenia aplikacja nie może wczytać Twoich dokumentów."
+            "value" : "Listy dokumentów, szczegóły i tekst są przechowywane tylko w pamięci operacyjnej i znikają po zamknięciu aplikacji. Otwierane pliki są zapisywane tymczasowo i usuwane po wyjściu z aplikacji. Udostępniane kopie mogą pozostać do następnego uruchomienia aplikacji. Twoje serwery i ustawienia pozostają na tym urządzeniu. Dotyczy wszystkich serwerów. Bez połączenia aplikacja nie może wczytać Twoich dokumentów."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doküman listeleri, ayrıntılar ve metinler yalnızca bellekte tutulur ve uygulama kapatıldığında silinir. Açtığınız dosyalar geçici olarak saklanır ve uygulamadan çıktığınızda kaldırılır. Sunucularınız ve ayarlarınız bu cihazda kalır. Tüm sunucular için geçerlidir. Bağlantı olmadan uygulama dokümanlarınızı yükleyemez."
+            "value" : "Doküman listeleri, ayrıntılar ve metinler yalnızca bellekte tutulur ve uygulama kapatıldığında silinir. Açtığınız dosyalar geçici olarak saklanır ve uygulamadan çıktığınızda kaldırılır. Paylaştığınız kopyalar, uygulamayı bir sonraki açışınıza kadar kalabilir. Sunucularınız ve ayarlarınız bu cihazda kalır. Tüm sunucular için geçerlidir. Bağlantı olmadan uygulama dokümanlarınızı yükleyemez."
           }
         }
       }
@@ -3484,7 +3484,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The next time the app starts, everything downloaded from your servers is removed from this device, and which documents and saved views you keep offline is forgotten. Nothing is deleted on the server."
+            "value" : "The next time the app starts, everything downloaded from your servers is removed from this device. Documents and saved views are no longer kept offline. Nothing is deleted on the server."
           }
         },
         "fr" : {

@@ -333,7 +333,7 @@ class DocumentDetailModel {
   /// PDFKit's document when it can open the file at `url`, otherwise a named
   /// link for QuickLook; `nil` when neither works.
   private static func loadContent(
-    url: URL, for document: Document, named name: String, inMemory: Bool
+    url: URL, for document: Document, named name: String, inMemory: Bool, linksIn directory: URL
   ) async -> DocumentContent? {
     let pdfDocument =
       inMemory
@@ -342,7 +342,7 @@ class DocumentDetailModel {
     if let pdfDocument { return .pdf(pdfDocument) }
     Logger.shared.info("Document \(document.id) is not a PDF, previewing with QuickLook")
     // The link keeps the bytes it was made from if the store replaces the file.
-    return NamedFileLink.stage(url, as: name).map {
+    return NamedFileLink.stage(url, as: name, in: directory).map {
       .file($0)
     }
   }
@@ -359,7 +359,8 @@ class DocumentDetailModel {
     guard
       let content = await Self.loadContent(
         url: url, for: document,
-        named: store.shareFilename(for: document, original: false), inMemory: true),
+        named: store.shareFilename(for: document, original: false), inMemory: true,
+        linksIn: store.previewDirectory),
       case .initial = download
     else { return }
     download = .loaded(url: url, content: content)
@@ -484,7 +485,8 @@ class DocumentDetailModel {
       guard
         let content = await Self.loadContent(
           url: url, for: document,
-          named: store.shareFilename(for: document, original: false), inMemory: false)
+          named: store.shareFilename(for: document, original: false), inMemory: false,
+          linksIn: store.previewDirectory)
       else {
         if case .loaded = download {} else { download = .error }
         return
@@ -544,6 +546,22 @@ class DocumentDetailModel {
     } catch {
       originalDownload = .error
       Logger.shared.error("Error downloading original document: \(error)")
+    }
+  }
+
+  /// Load what going to the background removed or interrupted while the cache is
+  /// in memory: a preview shown from its file, or a download.
+  func restoreAfterBackground() async {
+    guard !store.canKeepOffline else { return }
+    switch download {
+    case .loaded(_, .file(let link)) where !FileManager.default.fileExists(atPath: link.path):
+      download = .initial
+      await startLoad()
+    case .error:
+      await startLoad()
+    case .loaded:
+      if case .error = originalDownload { await downloadOriginal() }
+    default: break
     }
   }
 

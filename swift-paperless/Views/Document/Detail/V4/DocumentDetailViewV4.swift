@@ -1194,6 +1194,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       await viewModel.startLoad()
     }
 
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+    ) { _ in
+      Task { await viewModel.restoreAfterBackground() }
+    }
+
     // The load outlives the task that starts it (see `startLoad`), so dismissal
     // has to end it explicitly — otherwise it keeps running for a view nobody
     // is looking at, and can toast over the screen that replaced it.

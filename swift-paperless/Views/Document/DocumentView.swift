@@ -617,8 +617,10 @@ struct DocumentView: View {
             systemImage: "tray.full"
           )
         }
-        NavigationLink(value: SidebarSelection.keptOffline) {
-          Label(String(localized: .app(.keptOffline)), systemImage: "arrow.down.circle")
+        if store.canKeepOffline {
+          NavigationLink(value: SidebarSelection.keptOffline) {
+            Label(String(localized: .app(.keptOffline)), systemImage: "arrow.down.circle")
+          }
         }
       }
 
