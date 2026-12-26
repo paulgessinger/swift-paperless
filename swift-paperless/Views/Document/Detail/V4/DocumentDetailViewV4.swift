@@ -121,6 +121,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(\.isSplitViewDetail) private var isSplitViewDetail
   @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.onTint) private var onTint
   @Environment(ConnectionManager.self) private var connectionManager
   /// The session that collects edits where this view is shown, if there is one.
   @Environment(DocumentEditSession.self) private var sharedEditSession: DocumentEditSession?
@@ -758,12 +759,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           }
         }
         .lineLimit(1)
-        .foregroundStyle(.white)
+        .foregroundStyle(onTint)
         .opacity(session.isSaving ? 0 : 1)
         .overlay {
           if session.isSaving {
             ProgressView()
-              .tint(.white)
+              .tint(onTint)
               .transition(.opacity)
           }
         }
