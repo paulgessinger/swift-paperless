@@ -32,6 +32,10 @@ struct PreferencesView: View {
       }
 
       Section {
+        InMemoryModeLink()
+      }
+
+      Section {
         Picker(selection: $appSettings.defaultSortField) {
           ForEach(SortField.allCases, id: \.self) { field in
             Text(field.localizedName(customFields: store.customFields)).tag(field)

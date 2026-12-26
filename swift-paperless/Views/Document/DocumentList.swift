@@ -227,8 +227,10 @@ struct DocumentList: View {
           }
           .tint(.accentColor)
         }
-        keepOfflineSwipeButton
-          .tint(.indigo)
+        if store.canKeepOffline {
+          keepOfflineSwipeButton
+            .tint(.indigo)
+        }
       }
 
       .swipeActions(edge: .trailing) {
@@ -250,8 +252,10 @@ struct DocumentList: View {
           Label(String(localized: .app(.edit)), systemImage: "pencil")
         }
 
-        KeepOfflineMenuButton(store: store, documentID: document.id) {
-          toggleKeptOffline()
+        if store.canKeepOffline {
+          KeepOfflineMenuButton(store: store, documentID: document.id) {
+            toggleKeptOffline()
+          }
         }
 
         if canRemoveInboxTags {

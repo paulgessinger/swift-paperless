@@ -547,6 +547,22 @@ class DocumentDetailModel {
     }
   }
 
+  /// The loaded preview or original, downloaded again if it is no longer in the
+  /// store: with the cache in memory, files go when the app leaves the screen.
+  /// `nil` if it was never loaded.
+  func fileForSharing(original: Bool) async throws -> URL? {
+    let url: URL
+    if original {
+      guard case .loaded(let loaded) = originalDownload else { return nil }
+      url = loaded
+    } else {
+      guard case .loaded(let loaded, _) = download else { return nil }
+      url = loaded
+    }
+    if FileManager.default.fileExists(atPath: url.path) { return url }
+    return try await store.repository.download(document: document, original: original)
+  }
+
   func loadSuggestions() async throws {
     suggestions = try await store.repository.suggestions(documentId: document.id)
   }

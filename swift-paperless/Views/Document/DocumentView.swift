@@ -481,7 +481,7 @@ struct DocumentView: View {
       }
     }
 
-    if filterModel.localView != .keptOffline {
+    if store.canKeepOffline, filterModel.localView != .keptOffline {
       Button {
         withAnimation {
           filterModel.localView = .keptOffline
