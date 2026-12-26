@@ -584,12 +584,6 @@ public final class ConnectionManager {
     keepsCacheInMemory ? .recentlyBrowsed : stored.offlineBrowsingMode
   }
 
-  /// What a proactive pass runs. With the cache in memory only the cheap phases:
-  /// anything downloaded ahead of time would be gone by the next launch.
-  public func syncPhases(mode: OfflineBrowsingMode, condition: SyncCondition) -> SyncPhases {
-    keepsCacheInMemory ? .cheap : SyncPlan.phases(mode: mode, condition: condition)
-  }
-
   /// The active server's mode in effect. `.recentlyBrowsed` when there's no
   /// active connection.
   public var activeOfflineBrowsingMode: OfflineBrowsingMode {
