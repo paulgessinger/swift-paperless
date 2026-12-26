@@ -96,7 +96,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     center.addObserver(
       forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
     ) { _ in
-      MainActor.assumeIsolated { suspension.willEnterForeground() }
+      MainActor.assumeIsolated {
+        suspension.willEnterForeground()
+        AppStackHolder.reopenSessionFiles()
+      }
     }
     return true
   }

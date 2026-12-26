@@ -24,7 +24,7 @@ import os
 /// goes to the background, and removes what a killed process left at the next
 /// launch. The extension caches no files and removes what earlier shares left in
 /// its own temporary directory.
-enum InMemoryMode {
+public enum InMemoryMode {
   /// The mode to open the database in.
   ///
   /// - Parameter isApp: whether this process decides, by applying the user's
@@ -42,7 +42,18 @@ enum InMemoryMode {
 
   // MARK: - Files
 
+  /// The directory in the temporary directory where the upload shortcut puts
+  /// its file, which it removes itself. The file can be there before the
+  /// process's stack is, so ``leftovers(keepsCacheInMemory:container:temporary:)``
+  /// passes over it.
+  public static let shortcutUploadsDirectoryName = "PaperlessShortcutUploads"
+
   private static let directoryPrefix = "InMemoryMode-"
+
+  /// The named links to previewed files under a content store's root.
+  static func previews(in root: URL) -> URL {
+    root.appendingPathComponent("Previews", isDirectory: true)
+  }
 
   /// The store for this process's files, in a new directory.
   static func makeContentStore(
@@ -51,13 +62,13 @@ enum InMemoryMode {
     let root = temporary.appendingPathComponent(
       directoryPrefix + UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return try ContentStore(root: root)
+    return try ContentStore(root: root, isTemporary: true)
   }
 
   /// What earlier processes left on disk that the mode does not allow. Outside
   /// the mode, only the mode's own directories.
   ///
-  /// Call it before this process writes files of its own: everything in
+  /// Call it before this process writes files of its own: everything else in
   /// `temporary` counts as left over.
   ///
   /// - Parameter container: the app-group container, or `nil` to leave it alone.
@@ -66,8 +77,9 @@ enum InMemoryMode {
     temporary: URL = FileManager.default.temporaryDirectory
   ) -> [URL] {
     let files =
-      (try? FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: nil))
-      ?? []
+      ((try? FileManager.default.contentsOfDirectory(
+        at: temporary, includingPropertiesForKeys: nil)) ?? [])
+      .filter { $0.lastPathComponent != shortcutUploadsDirectoryName }
     guard keepsCacheInMemory else {
       return files.filter { $0.lastPathComponent.hasPrefix(directoryPrefix) }
     }
@@ -93,11 +105,12 @@ enum InMemoryMode {
     }
   }
 
-  /// Empty the response caches and keep the process's shared one in memory.
+  /// Empty the response caches and keep new responses in memory only.
   /// Sessions take the shared cache when they are made, so call it first.
   static func keepResponsesInMemory() {
     URLCache.shared.removeAllCachedResponses()
     DataLoader.sharedUrlCache.removeAllCachedResponses()
+    DataLoader.sharedUrlCache.diskCapacity = 0
     URLCache.shared = URLCache(memoryCapacity: 10_000_000, diskCapacity: 0)
   }
 }

@@ -10,7 +10,7 @@ import Testing
 
 @MainActor
 @Suite("Keeping no server data on the device")
-struct InMemoryModeTests {
+final class InMemoryModeTests {
   private let directory: URL
 
   init() throws {
@@ -18,6 +18,8 @@ struct InMemoryModeTests {
       .appendingPathComponent("InMemoryModeTests-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   }
+
+  deinit { try? FileManager.default.removeItem(at: directory) }
 
   private func write(_ path: String) throws -> URL {
     let url = directory.appendingPathComponent(path)
@@ -78,6 +80,8 @@ struct InMemoryModeTests {
     let kept = [
       try write("container/Library/Application Support/Database/swift-paperless.sqlite"),
       try write("container/Library/Application Support/PendingImports/a"),
+      // A shortcut can stage its upload before the cleanup looks.
+      try write("tmp/\(InMemoryMode.shortcutUploadsDirectoryName)/invoice.pdf"),
     ]
     let store = try InMemoryMode.makeContentStore(in: temporary)
 
@@ -118,15 +122,14 @@ struct InMemoryModeTests {
     try store.storeData(Data("PDF".utf8), for: key)
     try await stack.contentReclaimer.recordStore(
       key, documentID: 1, size: 3, modified: nil, checksum: nil, storedAt: Date(), accessed: true)
-    let variant = AppGroup.Layout.thumbnailVariants(in: store.root).appendingPathComponent("a")
-    try FileManager.default.createDirectory(
-      at: variant.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data("image".utf8).write(to: variant)
+    let preview = try #require(
+      NamedFileLink.stage(
+        store.url(for: key), as: "photo.jpg", in: InMemoryMode.previews(in: store.root)))
 
     await stack.removeSessionFiles()
 
     #expect(!store.exists(key))
-    #expect(!exists(variant))
+    #expect(!exists(preview))
     #expect(try await stack.database.allFileKeys().isEmpty)
     #expect(try await stack.database.documentCount(serverID: serverID) == 1)
   }

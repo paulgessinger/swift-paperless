@@ -142,7 +142,7 @@ struct PaperlessIntentUploadFile {
 
   private static func temporaryUploadURL(filename: String) throws -> URL {
     let directory = FileManager.default.temporaryDirectory.appending(
-      path: "PaperlessShortcutUploads",
+      path: InMemoryMode.shortcutUploadsDirectoryName,
       directoryHint: .isDirectory)
 
     try FileManager.default.createDirectory(

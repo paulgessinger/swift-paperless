@@ -15,12 +15,10 @@ import os
 enum ThumbnailVariantCache {
   /// The cache under `root`, next to the content store; `nil` when its
   /// directory cannot be made.
-  static func make(
-    under root: URL, sizeLimit: Int = StoragePolicy.thumbnailVariantCacheBytes
-  ) -> DataCache? {
+  static func make(under root: URL) -> DataCache? {
     do {
       let cache = try DataCache(path: AppGroup.Layout.thumbnailVariants(in: root))
-      cache.sizeLimit = sizeLimit
+      cache.sizeLimit = StoragePolicy.thumbnailVariantCacheBytes
       return cache
     } catch {
       Logger.shared.error("Opening the thumbnail variant cache failed: \(error)")

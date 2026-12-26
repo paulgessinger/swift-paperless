@@ -23,11 +23,10 @@ public enum StoragePolicy {
   /// least-recently-used cache next to the content store.
   public static let thumbnailVariantCacheBytes = 150 * 1024 * 1024
 
-  /// The three limits above while the cache is kept in memory. The files are
-  /// removed whenever the app leaves the screen, so they only serve one visit.
+  /// The document and thumbnail budgets while the cache is kept in memory. The
+  /// files are removed when the app goes to the background.
   public static let inMemoryDocumentBudgetBytes: Int64 = 50_000_000
   public static let inMemoryThumbnailBudgetBytes: Int64 = 20_000_000
-  public static let inMemoryThumbnailVariantCacheBytes = 20 * 1024 * 1024
 
   /// A file accessed inside this window is never evicted, so a pass does not
   /// unlink a file that is on screen.

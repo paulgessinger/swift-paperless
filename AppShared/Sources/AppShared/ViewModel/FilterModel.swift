@@ -54,9 +54,11 @@ public final class FilterModel {
     }
   }
 
-  /// The local view the list opened on last, if it was one.
+  /// The local view the list opened on last, if it was one. None with the cache
+  /// in memory, where nothing is kept offline.
   public nonisolated static func restoredLocalView() -> LocalView? {
-    UserDefaults(suiteName: AppGroup.identifier)?
+    guard !SettingsStore.shared[.keepsCacheInMemoryInEffect] else { return nil }
+    return UserDefaults(suiteName: AppGroup.identifier)?
       .string(forKey: "GlobalLocalView").flatMap(LocalView.init(rawValue:))
   }
 

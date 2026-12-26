@@ -805,6 +805,14 @@ extension ApiRepository: Repository {
 
   public func storedText(document: Document) async -> String? {
     guard let contentStore else { return nil }
+    if contentStore.isTemporary {
+      do {
+        return try await get(ApiDocument.self, endpoint: .document(id: document.id))?.content
+      } catch {
+        Logger.networking.error("Fetching a document's text failed: \(error)")
+        return nil
+      }
+    }
     let key = ContentStore.Key(
       serverID: connection.serverID, versionID: document.currentVersionID, kind: .content)
     return await Self.readText(key, in: contentStore)
@@ -1047,12 +1055,12 @@ extension ApiRepository: Repository {
 
   /// Keep a document's full text in the content store, filed under the
   /// version and `modified` it was fetched against. Never for truncated text,
-  /// so never from a list. Failures are logged, not thrown: the text rides
-  /// along with a fetch that has already succeeded.
+  /// so never from a list, and not in a temporary store. Failures are logged,
+  /// not thrown: the text rides along with a fetch that has already succeeded.
   func storeText(
     _ text: String, documentID: UInt, versionID: UInt, modified: Date?, accessed: Bool
   ) async {
-    guard let contentStore, let fileIndex, let modified else { return }
+    guard let contentStore, !contentStore.isTemporary, let fileIndex, let modified else { return }
     let key = ContentStore.Key(
       serverID: connection.serverID, versionID: versionID, kind: .content)
     await Self.storeText(

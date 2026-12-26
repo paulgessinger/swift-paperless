@@ -168,8 +168,8 @@ public final class AppStack {
     } catch {
       Logger.shared.error("Removing the files of the in-memory cache failed: \(error)")
     }
-    // The image pipeline makes the directory again when it next writes to it.
-    InMemoryMode.remove([AppGroup.Layout.thumbnailVariants(in: root)])
+    // After the files: a preview can no longer link to one.
+    InMemoryMode.remove([InMemoryMode.previews(in: root)])
   }
 
   /// The once-per-launch content sweep and keychain upkeep. The app calls it;
@@ -255,14 +255,21 @@ public enum AppStackHolder {
 
   /// The app is going to the background. Call it before
   /// ``Persistence/DatabaseSuspensionController/didEnterBackground()``, so the
-  /// removal counts as work iOS grants time for.
+  /// removal counts as work iOS grants time for. A download that finishes
+  /// later fails, until ``reopenSessionFiles()``.
   public static func removeSessionFiles() {
     guard let cached, cached.database.keepsCacheInMemory else { return }
+    cached.contentReclaimer.store?.close()
     suspension.beginBackgroundWork()
     Task {
       await cached.removeSessionFiles()
       suspension.endBackgroundWork()
     }
+  }
+
+  /// The app is coming back to the foreground.
+  public static func reopenSessionFiles() {
+    cached?.contentReclaimer.store?.reopen()
   }
 
   /// The process's stack, falling back to an in-memory database instead of

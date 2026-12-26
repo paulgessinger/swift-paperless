@@ -1567,8 +1567,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let comparedAt = Date()
     let lastCompared = try await database.attributesComparedAt(serverID: serverID)
     // A stamp from the future (the clock was set back) counts as due.
-    // A cache in memory is never old enough to need it, and the stamp goes with
-    // it, so every launch would list the whole library.
+    // Not with the cache in memory: the stamp goes with it, so every launch
+    // would list the whole library.
     let compares =
       !database.keepsCacheInMemory
       && (lastCompared.map {
