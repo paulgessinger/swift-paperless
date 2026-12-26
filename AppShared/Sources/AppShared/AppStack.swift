@@ -237,7 +237,11 @@ public enum AppStackHolder {
     if keepsCacheInMemory {
       let database = try Database(keepsCacheInMemory: true)
       InMemoryMode.keepResponsesInMemory()
-      if isApp { LibraryFileDownloader.cancelOutstandingDownloads() }
+      if isApp {
+        LibraryFileDownloader.cancelOutstandingDownloads()
+        // Nothing is kept offline any more, so don't open on that list.
+        FilterModel.forgetLocalView()
+      }
       stack = AppStack(
         database: database, suspension: suspension,
         contentStore: isApp ? try? InMemoryMode.makeContentStore() : nil)

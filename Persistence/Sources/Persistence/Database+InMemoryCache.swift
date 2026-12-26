@@ -98,6 +98,13 @@ extension Database {
   /// Whether the cache lives in memory, with only configuration in the file.
   public var keepsCacheInMemory: Bool { configurationStore != nil }
 
+  /// The offline mode in effect for a server whose stored mode is `stored`:
+  /// `recentlyBrowsed` while the cache is in memory. The stored one applies
+  /// again afterwards.
+  public func effectiveOfflineBrowsingMode(_ stored: OfflineBrowsingMode) -> OfflineBrowsingMode {
+    keepsCacheInMemory ? .recentlyBrowsed : stored
+  }
+
   /// The database that holds the configuration tables: the file when the cache
   /// is kept in memory, otherwise the only database.
   var configuration: any DatabaseWriter { configurationStore ?? writer }

@@ -464,11 +464,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public var offlineBrowsingMode: OfflineBrowsingMode {
-    guard !database.keepsCacheInMemory,
-      let raw = (try? database.connection(id: serverID))?.offlineBrowsingMode,
+    guard let raw = (try? database.connection(id: serverID))?.offlineBrowsingMode,
       let mode = OfflineBrowsingMode(rawValue: raw)
     else { return .recentlyBrowsed }
-    return mode
+    return database.effectiveOfflineBrowsingMode(mode)
   }
 
   /// Friendly-name + UUID for sync logs (see ``StoredConnection/logLabel``);
