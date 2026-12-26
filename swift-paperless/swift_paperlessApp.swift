@@ -178,7 +178,7 @@ struct MainView: View {
   /// The sweep resolves its servers' conditions itself, from its own live cost
   /// read — it needs nothing from here.
   private var activePhases: SyncPhases {
-    SyncPlan.phases(
+    manager.syncPhases(
       mode: manager.activeOfflineBrowsingMode,
       condition: SyncCondition(
         cost: networkMonitor.cost, syncOverCellular: manager.activeSyncOverCellular))

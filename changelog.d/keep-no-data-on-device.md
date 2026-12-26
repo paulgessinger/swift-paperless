@@ -1,0 +1,1 @@
+- You can choose to keep no data from your servers on your device: turn it on under Settings > Preferences > Data on this device. Document lists, details and text then stay in memory only, and opened files are removed when you leave the app

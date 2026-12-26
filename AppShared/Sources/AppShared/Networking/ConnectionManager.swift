@@ -574,13 +574,29 @@ public final class ConnectionManager {
     connections[stored.id] = stored
   }
 
-  /// The active server's offline browsing mode (per-server config). Defaults to
-  /// `.recentlyBrowsed` when there's no active connection.
+  /// Whether nothing cached from the servers is kept on the device. App-wide and
+  /// fixed for the life of the process; see ``InMemoryMode``.
+  public var keepsCacheInMemory: Bool { database.keepsCacheInMemory }
+
+  /// The mode in effect for a server: *Recently browsed* while the cache is in
+  /// memory, whatever is stored. The stored mode applies again afterwards.
+  public func offlineBrowsingMode(for stored: StoredConnection) -> OfflineBrowsingMode {
+    keepsCacheInMemory ? .recentlyBrowsed : stored.offlineBrowsingMode
+  }
+
+  /// What a proactive pass runs. With the cache in memory only the cheap phases:
+  /// anything downloaded ahead of time would be gone by the next launch.
+  public func syncPhases(mode: OfflineBrowsingMode, condition: SyncCondition) -> SyncPhases {
+    keepsCacheInMemory ? .cheap : SyncPlan.phases(mode: mode, condition: condition)
+  }
+
+  /// The active server's mode in effect. `.recentlyBrowsed` when there's no
+  /// active connection.
   public var activeOfflineBrowsingMode: OfflineBrowsingMode {
     guard let activeConnectionId, let stored = connections[activeConnectionId] else {
       return .recentlyBrowsed
     }
-    return stored.offlineBrowsingMode
+    return offlineBrowsingMode(for: stored)
   }
 
   /// Whether the active server may run its proactive sweeps on a metered link.
@@ -612,7 +628,9 @@ public final class ConnectionManager {
   /// left, for what lives outside the database: its downloads and files.
   public var onDowngrade: (@MainActor (UUID, OfflineBrowsingMode) async -> Void)?
 
+  /// Does nothing while the cache is in memory, so the stored mode survives.
   public func setOfflineBrowsingMode(_ mode: OfflineBrowsingMode) {
+    guard !keepsCacheInMemory else { return }
     guard let activeConnectionId, var stored = connections[activeConnectionId] else {
       Logger.api.warning("Tried to set offline browsing mode but have no active connection")
       return

@@ -463,7 +463,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public var offlineBrowsingMode: OfflineBrowsingMode {
-    guard let raw = (try? database.connection(id: serverID))?.offlineBrowsingMode,
+    guard !database.keepsCacheInMemory,
+      let raw = (try? database.connection(id: serverID))?.offlineBrowsingMode,
       let mode = OfflineBrowsingMode(rawValue: raw)
     else { return .recentlyBrowsed }
     return mode
@@ -1566,11 +1567,14 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     let comparedAt = Date()
     let lastCompared = try await database.attributesComparedAt(serverID: serverID)
     // A stamp from the future (the clock was set back) counts as due.
+    // A cache in memory is never old enough to need it, and the stamp goes with
+    // it, so every launch would list the whole library.
     let compares =
-      lastCompared.map {
+      !database.keepsCacheInMemory
+      && (lastCompared.map {
         !(0..<DocumentSweepPolicy.attributeComparisonInterval).contains(
           comparedAt.timeIntervalSince($0))
-      } ?? true
+      } ?? true)
     var listed: [DocumentAttributes]?
     // A server that cannot answer the comparison's list still gets the id
     // sweep. The failure is thrown once that is done.

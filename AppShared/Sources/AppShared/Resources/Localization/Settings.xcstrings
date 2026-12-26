@@ -3087,6 +3087,546 @@
         }
       }
     },
+    "inMemoryModeTitle" : {
+      "comment" : "Title of the settings screen, and the row leading to it, for whether the app keeps data cached from the servers on the device. The row's value is 'Kept' or 'Not kept'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data på denne enhed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daten auf diesem Gerät"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data on this device"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données sur cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dati su questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gegevens op dit apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dane na tym urządzeniu"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu cihazdaki veriler"
+          }
+        }
+      }
+    },
+    "inMemoryModeOff" : {
+      "comment" : "Value of the 'Data on this device' row in the normal case: data cached from the servers stays on the device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beholdes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werden behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservati"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worden bewaard"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zachowywane"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutuluyor"
+          }
+        }
+      }
+    },
+    "inMemoryModeOn" : {
+      "comment" : "Value of the 'Data on this device' row when the user chose not to keep data cached from the servers on the device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beholdes ikke"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werden nicht behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not kept"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservati"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worden niet bewaard"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niezachowywane"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutulmuyor"
+          }
+        }
+      }
+    },
+    "inMemoryModeToggle" : {
+      "comment" : "Toggle that stops the app from keeping documents and other data from the servers on the device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behold ikke data på denne enhed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Daten auf diesem Gerät behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't keep data on this device"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas conserver de données sur cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservare dati su questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen gegevens op dit apparaat bewaren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie zachowuj danych na tym urządzeniu"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verileri bu cihazda tutma"
+          }
+        }
+      }
+    },
+    "inMemoryModeDescription" : {
+      "comment" : "Footer explaining the 'Don't keep data on this device' toggle",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumentlister, detaljer og tekst holdes kun i hukommelsen og er væk, når appen er lukket. Filer, du åbner, gemmes midlertidigt og fjernes, når du forlader appen. Dine servere og indstillinger bliver på denne enhed. Gælder for alle servere. Uden forbindelse kan appen ikke indlæse dine dokumenter."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumentlisten, Details und Texte werden nur im Arbeitsspeicher gehalten und sind weg, sobald die App beendet ist. Dateien, die du öffnest, werden vorübergehend gespeichert und entfernt, wenn du die App verlässt. Deine Server und Einstellungen bleiben auf diesem Gerät. Gilt für alle Server. Ohne Verbindung kann die App deine Dokumente nicht laden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document lists, details and text are only held in memory and are gone once the app is closed. Files you open are stored temporarily and removed when you leave the app. Your servers and settings stay on this device. Applies to all servers. Without a connection, the app can't load your documents."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les listes, les détails et le texte des documents restent uniquement en mémoire et disparaissent à la fermeture de l'app. Les fichiers que vous ouvrez sont stockés temporairement et supprimés lorsque vous quittez l'app. Vos serveurs et vos réglages restent sur cet appareil. S'applique à tous les serveurs. Sans connexion, l'app ne peut pas charger vos documents."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elenchi, dettagli e testo dei documenti restano solo in memoria e scompaiono quando l'app viene chiusa. I file che apri vengono salvati temporaneamente e rimossi quando esci dall'app. I tuoi server e le tue impostazioni restano su questo dispositivo. Vale per tutti i server. Senza connessione l'app non può caricare i tuoi documenti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documentlijsten, details en tekst staan alleen in het werkgeheugen en zijn weg zodra de app is afgesloten. Bestanden die je opent, worden tijdelijk opgeslagen en verwijderd wanneer je de app verlaat. Je servers en instellingen blijven op dit apparaat. Geldt voor alle servers. Zonder verbinding kan de app je documenten niet laden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listy dokumentów, szczegóły i tekst są przechowywane tylko w pamięci operacyjnej i znikają po zamknięciu aplikacji. Otwierane pliki są zapisywane tymczasowo i usuwane po wyjściu z aplikacji. Twoje serwery i ustawienia pozostają na tym urządzeniu. Dotyczy wszystkich serwerów. Bez połączenia aplikacja nie może wczytać Twoich dokumentów."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doküman listeleri, ayrıntılar ve metinler yalnızca bellekte tutulur ve uygulama kapatıldığında silinir. Açtığınız dosyalar geçici olarak saklanır ve uygulamadan çıktığınızda kaldırılır. Sunucularınız ve ayarlarınız bu cihazda kalır. Tüm sunucular için geçerlidir. Bağlantı olmadan uygulama dokümanlarınızı yükleyemez."
+          }
+        }
+      }
+    },
+    "inMemoryModeConfirmTitle" : {
+      "comment" : "Title of the confirmation dialog for the 'Don't keep data on this device' toggle",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du ikke længere beholde data på denne enhed?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Daten mehr auf diesem Gerät behalten?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop keeping data on this device?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus conserver de données sur cet appareil ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservare più dati su questo dispositivo?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen gegevens meer op dit apparaat bewaren?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie zachowywać już danych na tym urządzeniu?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veriler artık bu cihazda tutulmasın mı?"
+          }
+        }
+      }
+    },
+    "inMemoryModeConfirm" : {
+      "comment" : "Destructive confirm button that turns on 'Don't keep data on this device'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behold ikke data"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Daten behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't keep data"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas conserver"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservare"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen gegevens bewaren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie zachowuj danych"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verileri tutma"
+          }
+        }
+      }
+    },
+    "inMemoryModeConfirmMessage" : {
+      "comment" : "Body of the confirmation dialog for 'Don't keep data on this device'. Only the copies on the device are removed. 'Kept offline' refers to the 'Keep offline' action",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Næste gang appen starter, fjernes alt, der er hentet fra dine servere, fra denne enhed, og appen glemmer, hvilke dokumenter og gemte visninger du beholder offline. Intet slettes på serveren."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim nächsten Start der App wird alles, was von deinen Servern heruntergeladen wurde, von diesem Gerät entfernt. Welche Dokumente und gespeicherten Ansichten du offline behältst, wird vergessen. Auf dem Server wird nichts gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The next time the app starts, everything downloaded from your servers is removed from this device, and which documents and saved views you keep offline is forgotten. Nothing is deleted on the server."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au prochain démarrage de l'app, tout ce qui a été téléchargé depuis vos serveurs sera supprimé de cet appareil, et la liste des documents et vues enregistrées conservés hors ligne sera oubliée. Rien n'est supprimé sur le serveur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al prossimo avvio dell'app, tutto ciò che è stato scaricato dai tuoi server verrà rimosso da questo dispositivo e l'elenco dei documenti e delle viste salvate mantenuti offline andrà perso. Sul server non viene eliminato nulla."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De volgende keer dat de app start, wordt alles wat van je servers is gedownload van dit apparaat verwijderd en wordt vergeten welke documenten en opgeslagen weergaven je offline bewaart. Op de server wordt niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przy następnym uruchomieniu aplikacji wszystko, co pobrano z Twoich serwerów, zostanie usunięte z tego urządzenia, a lista dokumentów i zapisanych widoków zachowanych offline zostanie utracona. Na serwerze nic nie zostanie usunięte."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulama bir sonraki açılışında sunucularınızdan indirilen her şeyi bu cihazdan kaldırır ve hangi dokümanları ve kayıtlı görünümleri çevrimdışı tuttuğunuzu unutur. Sunucuda hiçbir şey silinmez."
+          }
+        }
+      }
+    },
+    "inMemoryModeRestart" : {
+      "comment" : "Shown after changing 'Don't keep data on this device', until the app has been restarted. 'Close' means quitting it from the app switcher",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luk appen helt, og åbn den igen for at anvende ændringen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beende die App vollständig und öffne sie erneut, um die Änderung anzuwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the app completely and open it again to apply this change."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermez complètement l'app et rouvrez-la pour appliquer ce changement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi completamente l'app e riaprila per applicare la modifica."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sluit de app volledig af en open hem opnieuw om deze wijziging toe te passen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknij całkowicie aplikację i otwórz ją ponownie, aby zastosować tę zmianę."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu değişikliği uygulamak için uygulamayı tamamen kapatıp yeniden açın."
+          }
+        }
+      }
+    },
+    "inMemoryModeOverridesOfflineBrowsing" : {
+      "comment" : "Footer under the disabled 'Offline browsing' options on the Offline & Sync screen while 'Don't keep data on this device' is in effect. A row above it leads to that setting",
+      "extractionState" : "manual",
+      "localizations" : {
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appen beholder ikke data på denne enhed, så dette kan ikke ændres. Dit valg for denne server gælder igen, når data beholdes."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App behält keine Daten auf diesem Gerät, daher lässt sich dies nicht ändern. Deine Auswahl für diesen Server gilt wieder, sobald Daten behalten werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app isn't keeping data on this device, so this can't be changed. The option you chose for this server applies again once data is kept."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'app ne conserve pas de données sur cet appareil, cette option n'est donc pas modifiable. Votre choix pour ce serveur s'appliquera de nouveau lorsque les données seront conservées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'app non conserva dati su questo dispositivo, quindi questa opzione non può essere modificata. La tua scelta per questo server tornerà valida quando i dati verranno conservati."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De app bewaart geen gegevens op dit apparaat, dus dit kan niet worden gewijzigd. Je keuze voor deze server geldt weer zodra gegevens worden bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacja nie zachowuje danych na tym urządzeniu, więc nie można tego zmienić. Twój wybór dla tego serwera zacznie ponownie obowiązywać, gdy dane będą zachowywane."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulama bu cihazda veri tutmadığı için bu ayar değiştirilemez. Veriler yeniden tutulduğunda bu sunucu için seçiminiz tekrar geçerli olur."
+          }
+        }
+      }
+    },
     "offlineBrowsingDowngradeConfirm" : {
       "comment" : "Destructive confirm button that turns off whole-library offline browsing and deletes the downloaded documents",
       "extractionState" : "manual",

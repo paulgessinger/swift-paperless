@@ -46,11 +46,18 @@ public enum BackgroundSync {
     return completed
   }
 
+  /// Whether a background sync leaves anything behind. A cache in memory is
+  /// usually gone before the app is opened again.
+  public static func isUseful(in stack: AppStack) -> Bool {
+    !stack.database.keepsCacheInMemory
+  }
+
   /// Whether any server downloads something for its whole library, which is
   /// what the long background task is for.
   public static func hasLibraryServer(in stack: AppStack) -> Bool {
-    stack.connectionManager.connections.values.contains {
-      $0.offlineBrowsingMode.keepsLibraryContents
+    let manager = stack.connectionManager
+    return manager.connections.values.contains {
+      manager.offlineBrowsingMode(for: $0).keepsLibraryContents
     }
   }
 }

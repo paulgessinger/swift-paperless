@@ -38,14 +38,15 @@ enum BackgroundTaskManager {
     }
   }
 
-  /// Submits the requests that are not pending, and withdraws the processing
-  /// request when no server needs it any more. Pending requests keep their
-  /// dates.
+  /// Submits the requests that are not pending, and withdraws those that are
+  /// not wanted any more. Pending requests keep their dates.
   static func ensureScheduled() {
     BGTaskScheduler.shared.getPendingTaskRequests { pending in
       let identifiers = Set(pending.map(\.identifier))
       Task { @MainActor in
-        if !identifiers.contains(refreshIdentifier) {
+        if !isUseful() {
+          BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshIdentifier)
+        } else if !identifiers.contains(refreshIdentifier) {
           scheduleRefresh()
         }
         if !wantsProcessing() {
@@ -64,6 +65,8 @@ enum BackgroundTaskManager {
     let work = Task { @MainActor in
       do {
         let stack = try AppStackHolder.shared()
+        // Submitted before the app launched in the other mode.
+        guard BackgroundSync.isUseful(in: stack) else { return true }
         return await BackgroundSync.run(stack: stack, trigger: trigger)
       } catch {
         // Before first unlock, for example. Never wipe or fall back to an
@@ -98,10 +101,16 @@ enum BackgroundTaskManager {
 
   private static func reschedule(_ identifier: String) {
     switch identifier {
-    case refreshIdentifier: scheduleRefresh()
+    case refreshIdentifier where isUseful(): scheduleRefresh()
     case processingIdentifier where wantsProcessing(): scheduleProcessing()
     default: break
     }
+  }
+
+  /// Without a stack, yes: the run itself finds out.
+  private static func isUseful() -> Bool {
+    guard let stack = try? AppStackHolder.shared() else { return true }
+    return BackgroundSync.isUseful(in: stack)
   }
 
   /// Without a stack, yes: the run itself finds out.

@@ -97,6 +97,9 @@ public final class AppSettings: Observable {
   @Setting(.telemetryOptIn)
   public var telemetryOptIn: Bool?
 
+  @Setting(.keepsCacheInMemory)
+  public var keepsCacheInMemory: Bool
+
   @Setting(.currentAppVersion)
   public var currentAppVersion: AppVersion?
 

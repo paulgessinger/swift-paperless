@@ -74,7 +74,7 @@ public struct OfflineSyncView: View {
   /// unrestricted link, so the preview renders the ordinary state rather than
   /// the "waiting for Wi-Fi" one.
   private var plannedPhases: SyncPhases {
-    SyncPlan.phases(
+    connectionManager.syncPhases(
       mode: mode,
       condition: SyncCondition(
         cost: networkMonitor?.cost ?? .unrestricted,
@@ -89,7 +89,8 @@ public struct OfflineSyncView: View {
   private var syncNowBusy: Bool { syncNowRunning || store.isSyncing }
 
   private var recommendsEntireLibrary: Bool {
-    mode == .recentlyBrowsed && OfflineLibrarySize.isSmall(documentCount: libraryTotal)
+    !connectionManager.keepsCacheInMemory && mode == .recentlyBrowsed
+      && OfflineLibrarySize.isSmall(documentCount: libraryTotal)
   }
 
   /// The mode downloads something for the whole library, but the link won't
@@ -104,7 +105,10 @@ public struct OfflineSyncView: View {
     ScrollView {
       VStack(spacing: 0) {
         modeSection
-        cellularSection
+        // Nothing is downloaded ahead of time with the cache in memory.
+        if !connectionManager.keepsCacheInMemory {
+          cellularSection
+        }
         statusSection
 
         // Empty renders nothing.
@@ -149,12 +153,29 @@ public struct OfflineSyncView: View {
           if index > 0 { Divider() }
           CustomSectionRow { modeRow(option) }
         }
+        .disabled(connectionManager.keepsCacheInMemory)
+        .opacity(connectionManager.keepsCacheInMemory ? 0.5 : 1)
+        if connectionManager.keepsCacheInMemory {
+          Divider()
+          CustomSectionRow {
+            HStack(spacing: 8) {
+              InMemoryModeLink()
+              Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
       }
     } header: {
       Text(.settings(.offlineBrowsingModeLabel))
     } footer: {
       Group {
-        if recommendsEntireLibrary {
+        if connectionManager.keepsCacheInMemory {
+          Text(.settings(.inMemoryModeOverridesOfflineBrowsing))
+        } else if recommendsEntireLibrary {
           Text(.settings(.offlineBrowsingModeRecommendation))
         }
       }
@@ -291,7 +312,7 @@ public struct OfflineSyncView: View {
         }
         // Planned for an unrestricted link: this is the user asking for the
         // work outright, so the link gate doesn't apply.
-        let phases = SyncPlan.phases(
+        let phases = connectionManager.syncPhases(
           mode: mode, condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
         await store.fillIfEnabled(phases: phases, force: true)
       }
