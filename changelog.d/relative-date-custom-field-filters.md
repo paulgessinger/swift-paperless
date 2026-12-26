@@ -1,2 +1,0 @@
-- Custom field filters can use dates relative to today, such as 30 days ago or in 2 weeks (needs Paperless-ngx 3.4 or newer)
-- Saved views with relative dates in their custom field filters, set in the web app, show those dates and keep them when you edit the filter

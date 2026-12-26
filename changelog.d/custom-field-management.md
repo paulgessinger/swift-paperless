@@ -1,1 +1,0 @@
-- Custom fields can now be created, renamed and deleted under Settings > Organization, including the options of select fields and the currency of monetary fields (needs Paperless-ngx 2.15 or newer)

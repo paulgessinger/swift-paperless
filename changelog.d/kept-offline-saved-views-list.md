@@ -1,2 +1,0 @@
-- The "Kept offline" view now lists saved views kept offline alongside individually kept documents, and documents kept by a saved view show which view keeps them
-- A saved view kept offline without first being opened online no longer shows as incomplete when opened without a connection
