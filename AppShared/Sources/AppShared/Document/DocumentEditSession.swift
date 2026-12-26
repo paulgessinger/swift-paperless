@@ -20,12 +20,21 @@ public final class DocumentEditSession {
 
   private var drafts: [UInt: DocumentDraft] = [:]
   private var saveTask: Task<Void, any Error>?
+  /// The number of running saves per document.
+  @ObservationIgnored private var savesInFlight: [UInt: Int] = [:]
+  /// The newest version received for each document while it was being saved.
+  @ObservationIgnored private var heldBack: [UInt: Document] = [:]
 
   public init(collectsEdits: Bool) {
     self.collectsEdits = collectsEdits
   }
 
   public var hasUnsavedChanges: Bool { drafts.values.contains(where: \.hasChanges) }
+
+  /// A document with unsaved edits, as the server last sent it.
+  public var unsavedDocument: Document? {
+    drafts.values.filter(\.hasChanges).map(\.saved).min { $0.id < $1.id }
+  }
 
   public var isSaving: Bool { saveTask != nil }
 
@@ -39,8 +48,16 @@ public final class DocumentEditSession {
   public func draft(for id: UInt) -> DocumentDraft? { drafts[id] }
 
   /// Takes a newer document from the server, keeping the edits on top of it.
+  ///
+  /// While the document is being saved, it is held back: it may or may not
+  /// contain what was sent, so its changes can't be told from edits. A
+  /// successful save drops it for the server's answer, a failed one applies it.
   public func receive(_ document: Document) {
-    drafts[document.id]?.receive(document)
+    if savesInFlight[document.id] == nil {
+      drafts[document.id]?.receive(document)
+    } else {
+      heldBack[document.id] = document
+    }
   }
 
   /// Applies `change` to a document of this session. If edits don't collect, it
@@ -77,8 +94,8 @@ public final class DocumentEditSession {
     try await task.value
   }
 
-  /// Stops waiting for a running save, which then throws a cancellation error.
-  /// The server may still apply a request that reached it.
+  /// Asks a running save to stop. It usually throws a cancellation error then,
+  /// but may still finish. The server may apply a request that reached it.
   public func cancelSave() {
     saveTask?.cancel()
   }
@@ -96,15 +113,26 @@ public final class DocumentEditSession {
 
   private func save(_ id: UInt, in store: DocumentStore) async throws {
     guard let draft = drafts[id] else { return }
+    savesInFlight[id, default: 0] += 1
+    defer { endSave(of: id) }
     let updated: Document
     do {
       updated = try await store.updateDocument(draft)
     } catch  where Self.isExpected(error, for: draft, user: store.currentUser) {
       updated = draft.edited
     }
+    heldBack[id] = nil
     drafts[id]?.confirm(draft.edited, as: updated)
     TelemetryService.record(.documentEdit)
     ReviewPrompt.current.recordSignificantEvent()
+  }
+
+  private func endSave(of id: UInt) {
+    let remaining = savesInFlight[id, default: 1] - 1
+    savesInFlight[id] = remaining > 0 ? remaining : nil
+    if remaining == 0, let document = heldBack.removeValue(forKey: id) {
+      receive(document)
+    }
   }
 
   /// A user who gives up their own access gets an error for the answer, although
@@ -115,8 +143,6 @@ public final class DocumentEditSession {
     switch error as? RequestError {
     case .unexpectedStatusCode(.notFound, _):
       return user.canView(draft.saved) && !user.canView(draft.edited)
-    case .forbidden:
-      return user.canChange(draft.saved) && !user.canChange(draft.edited)
     default:
       return false
     }
