@@ -74,7 +74,7 @@ public struct OfflineSyncView: View {
   /// unrestricted link, so the preview renders the ordinary state rather than
   /// the "waiting for Wi-Fi" one.
   private var plannedPhases: SyncPhases {
-    connectionManager.syncPhases(
+    SyncPlan.phases(
       mode: mode,
       condition: SyncCondition(
         cost: networkMonitor?.cost ?? .unrestricted,
@@ -312,7 +312,7 @@ public struct OfflineSyncView: View {
         }
         // Planned for an unrestricted link: this is the user asking for the
         // work outright, so the link gate doesn't apply.
-        let phases = connectionManager.syncPhases(
+        let phases = SyncPlan.phases(
           mode: mode, condition: SyncCondition(cost: .unrestricted, syncOverCellular: false))
         await store.fillIfEnabled(phases: phases, force: true)
       }

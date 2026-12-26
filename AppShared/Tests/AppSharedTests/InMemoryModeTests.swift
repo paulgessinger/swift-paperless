@@ -144,8 +144,6 @@ final class InMemoryModeTests {
     #expect(manager.activeOfflineBrowsingMode == .recentlyBrowsed)
     #expect(!BackgroundSync.hasLibraryServer(in: stack))
     #expect(!BackgroundSync.isUseful(in: stack))
-    let unrestricted = SyncCondition(cost: .unrestricted, syncOverCellular: true)
-    #expect(manager.syncPhases(mode: .entireLibrary, condition: unrestricted) == .cheap)
 
     manager.setOfflineBrowsingMode(.libraryText)
     // Any other change writes the whole row back.
@@ -153,6 +151,26 @@ final class InMemoryModeTests {
 
     #expect(
       try stack.database.connection(id: serverID)?.offlineBrowsingMode == "entireLibrary")
+  }
+
+  @Test("The library's metadata is not seeded into memory")
+  func seedIsSkipped() async throws {
+    let serverID = UUID()
+    let key = QueryKey(serverID: serverID, filter: .default)
+    let stored = try Database.inMemory()
+    try stored.upsertConnection(
+      ConnectionRecord(
+        id: serverID, url: URL(string: "https://paperless.example.com/api/")!,
+        user: .init(id: 1, isSuperUser: true, username: "preview")))
+    for (database, seeds) in [
+      (stored, true), (try makeStack(serverID: serverID).database, false),
+    ] {
+      let repository = CachingRepository(
+        wrapping: TransientRepository(), database: database, serverID: serverID)
+      try await repository.seedLibrary(progress: nil)
+      let completed = try await database.queryFillCompletedAt(queryKey: key, serverID: serverID)
+      #expect((completed != nil) == seeds)
+    }
   }
 
   @Test("The document sweep lists only ids, not every document's attributes")

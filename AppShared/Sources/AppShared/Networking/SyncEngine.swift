@@ -168,7 +168,7 @@ public final class SyncEngine {
       now: Date(),
       throttle: sweepThrottle,
       cost: cost,
-      allowsFill: allowsFill && !manager.keepsCacheInMemory)
+      allowsFill: allowsFill)
 
     let label = scope == .all ? "Full" : "Inactive"
     Logger.sync.info(
@@ -210,7 +210,7 @@ public final class SyncEngine {
       let action = SyncServerAction(
         serverID: stored.id,
         needsAuthOnly: credential == .absent,
-        phases: manager.syncPhases(
+        phases: SyncPlan.phases(
           mode: manager.offlineBrowsingMode(for: stored),
           condition: SyncCondition(
             cost: linkCost(), syncOverCellular: stored.syncOverCellular)))

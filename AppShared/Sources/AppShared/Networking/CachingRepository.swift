@@ -216,7 +216,8 @@ public protocol CachingBackend: AnyObject, Sendable {
   /// One-time metadata seed, in both offline modes: page the default list to
   /// the end, so every document the server lists has a row. A no-op once that
   /// list has been paged to the end; the delta keeps the rows complete from
-  /// there. Throws when the fill fails or is cancelled.
+  /// there. Also a no-op with the cache in memory. Throws when the fill fails or
+  /// is cancelled.
   func seedLibrary(progress: SyncProgressReporter?) async throws
 
   /// Proactive per-document detail fill: give every
@@ -865,6 +866,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   }
 
   public func seedLibrary(progress: SyncProgressReporter?) async throws {
+    // It would page the whole library again at every launch.
+    guard !database.keepsCacheInMemory else { return }
     let key = QueryKey(serverID: serverID, filter: .default)
     guard try await database.queryFillCompletedAt(queryKey: key, serverID: serverID) == nil
     else { return }
