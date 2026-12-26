@@ -182,21 +182,21 @@ extension Database {
     return stream(observation)
   }
 
-  /// Shared adapter: drive a `ValueObservation` into an `AsyncThrowingStream`,
-  /// mirroring ``observeConnections()``. Cancelling the consuming task tears
-  /// down the underlying observation.
+  /// Shared adapter: drive a `ValueObservation` into an `AsyncThrowingStream`.
+  /// Cancelling the consuming task tears down the underlying observation. Observes ``writer`` unless given another
+  /// database.
   ///
   /// Generic over the reducer rather than over `ValueReducers.Fetch` so the
   /// `removeDuplicates()`/`map` chains above — each of which wraps the reducer
   /// in another one — all go through this same adapter.
   func stream<Reducer: ValueReducer>(
-    _ observation: ValueObservation<Reducer>
+    _ observation: ValueObservation<Reducer>, in database: (any DatabaseWriter)? = nil
   ) -> AsyncThrowingStream<Reducer.Value, Error> {
-    let writer = writer
+    let database = database ?? writer
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          for try await value in observation.values(in: writer) {
+          for try await value in observation.values(in: database) {
             continuation.yield(value)
           }
           continuation.finish()

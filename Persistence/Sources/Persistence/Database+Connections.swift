@@ -24,12 +24,15 @@ import os
 /// initializer cannot await. Making these `async` would push `async` through
 /// `ConnectionManager`'s whole synchronous API and into the views, buying
 /// nothing measurable.
+///
+/// When the cache is kept in memory, reads and the observation use the file, not
+/// the mirrored rows: another process can have written it since they were copied.
 extension Database {
   /// Fetch every connection row currently in the table.
   public func allConnections() throws(DatabaseError) -> [ConnectionRecord] {
     try wrapping("allConnections") {
       try wrapping("allConnections") {
-        try writer.read { db in
+        try configuration.read { db in
           try ConnectionRecord.fetchAll(db)
         }
       }
@@ -39,7 +42,7 @@ extension Database {
   /// Fetch a single connection row by id, or `nil` if absent.
   public func connection(id: UUID) throws(DatabaseError) -> ConnectionRecord? {
     try wrapping("connection") {
-      try writer.read { db in
+      try configuration.read { db in
         try ConnectionRecord.fetchOne(db, key: id)
       }
     }
@@ -49,7 +52,7 @@ extension Database {
   public func upsertConnection(_ record: ConnectionRecord) throws(DatabaseError) {
     try wrapping("upsertConnection") {
       try wrapping("upsertConnection") {
-        try writer.write { db in
+        try writeConnections { db in
           try record.upsert(db)
         }
       }
@@ -62,7 +65,7 @@ extension Database {
   public func deleteConnection(id: UUID) throws(DatabaseError) -> Bool {
     let deleted = try wrapping("deleteConnection") {
       try wrapping("deleteConnection") {
-        try writer.write { db in
+        try writeConnections { db in
           try ConnectionRecord.deleteOne(db, key: id)
         }
       }
@@ -79,7 +82,7 @@ extension Database {
   public func setNeedsAuth(_ flag: Bool, forConnection id: UUID) throws(DatabaseError) {
     try wrapping("setNeedsAuth") {
       try wrapping("setNeedsAuth") {
-        try writer.write { db in
+        try writeConnections { db in
           try db.execute(
             sql: "UPDATE server SET needs_auth = ? WHERE id = ?",
             arguments: [flag, id])
@@ -95,7 +98,7 @@ extension Database {
     apiVersion: Int, backendVersion: String, forConnection id: UUID
   ) throws(DatabaseError) {
     try wrapping("setServerVersions") {
-      try writer.write { db in
+      try writeConnections { db in
         _ = try ConnectionRecord.filter(key: id).updateAll(
           db,
           ConnectionRecord.Columns.apiVersion.set(to: apiVersion),
@@ -109,27 +112,11 @@ extension Database {
   /// `ValueObservation`; consumers don't see GRDB types.
   ///
   /// The first value is the current state (so callers can use this as both
-  /// "initial hydrate" and "subsequent updates" in one loop). Cross-process
-  /// changes (e.g. from the Share Extension) are not delivered live —
-  /// foreground re-hydrate covers that.
+  /// "initial hydrate" and "subsequent updates" in one loop). Changes by another
+  /// process (e.g. the Share Extension) are not delivered live: they show up in
+  /// the next snapshot, after this process writes the table.
   public func observeConnections() -> AsyncThrowingStream<[ConnectionRecord], Error> {
-    let observation = ValueObservation.tracking(ConnectionRecord.fetchAll)
-    let writer = writer
-    return AsyncThrowingStream { continuation in
-      let task = Task {
-        do {
-          for try await records in observation.values(in: writer) {
-            continuation.yield(records)
-          }
-          continuation.finish()
-        } catch is CancellationError {
-          continuation.finish()
-        } catch {
-          continuation.finish(throwing: error)
-        }
-      }
-      continuation.onTermination = { _ in task.cancel() }
-    }
+    stream(ValueObservation.tracking(ConnectionRecord.fetchAll), in: configuration)
   }
 }
 
