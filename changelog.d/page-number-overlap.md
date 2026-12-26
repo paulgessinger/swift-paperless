@@ -1,0 +1,1 @@
+- On iPad, the page number of a document no longer overlaps the buttons beside it

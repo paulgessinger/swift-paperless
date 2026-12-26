@@ -140,27 +140,16 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
       return
     }
 
-    let previous = viewModel.document[keyPath: keyPath]
     Haptics.shared.impact(style: .light)
-    viewModel.document[keyPath: keyPath] = id
-
+    saving = true
     Task {
+      defer { saving = false }
       do {
-        saving = true
-        try await Task.sleep(for: .seconds(0.1))
-        async let update: Void = viewModel.updateDocument()
-        async let delay: () = Task.sleep(for: .seconds(0.5))
-
-        try await update
-        Haptics.shared.notification(.success)
-        try await delay
-        saving = false
+        try await viewModel.edit { $0[keyPath: keyPath] = id }
         if id != nil {
           dismiss()
         }
       } catch {
-        viewModel.document[keyPath: keyPath] = previous
-        saving = false
         errorController.push(mutationError: error)
       }
     }
@@ -183,23 +172,15 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
     guard !saving, let quickCreate else { return }
     let name = trimmedSearch
     guard !name.isEmpty else { return }
-    let previous = viewModel.document[keyPath: keyPath]
+    saving = true
     Task {
+      defer { saving = false }
       do {
-        saving = true
         let item = try await quickCreate(name)
         Haptics.shared.impact(style: .light)
-        viewModel.document[keyPath: keyPath] = item.id
-        async let update: Void = viewModel.updateDocument()
-        async let delay: () = Task.sleep(for: .seconds(0.5))
-        try await update
-        Haptics.shared.notification(.success)
-        try await delay
-        saving = false
+        try await viewModel.edit { $0[keyPath: keyPath] = item.id }
         dismiss()
       } catch {
-        viewModel.document[keyPath: keyPath] = previous
-        saving = false
         errorController.push(mutationError: error)
       }
     }

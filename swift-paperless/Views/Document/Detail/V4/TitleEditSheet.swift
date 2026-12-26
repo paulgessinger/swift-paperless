@@ -28,17 +28,13 @@ struct TitleEditSheet: View {
 
   private func save() {
     Task {
-      let origTitle = viewModel.document.title
       do {
         saving = true
-        viewModel.document.title = title.trimmingCharacters(in: .whitespaces)
-        try await viewModel.updateDocument()
-        Haptics.shared.notification(.success)
+        try await viewModel.edit { $0.title = title.trimmingCharacters(in: .whitespaces) }
         saving = false
         dismiss()
       } catch {
         saving = false
-        viewModel.document.title = origTitle
         errorController.push(mutationError: error)
       }
     }

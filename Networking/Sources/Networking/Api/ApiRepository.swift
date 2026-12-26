@@ -618,19 +618,21 @@ public class ApiRepository {
 }
 
 extension ApiRepository: Repository {
-  public func update(document: Document) async throws -> Document {
+  public func update(document: Document, changing attributes: Set<DocumentAttribute>) async throws
+    -> Document
+  {
     // Request full_perms so the PATCH response carries permissions/custom fields:
     // the cache writes the result at `.full`, which replaces the row outright, so
     // a permission-less response would otherwise drop them.
     let api: ApiDocument = try await update(
-      element: ApiDocumentUpdate(from: document),
+      element: ApiDocumentUpdate(from: document, changing: attributes),
       endpoint: .document(id: document.id, fullPerms: true),
       returns: ApiDocument.self)
     return api.domain
   }
 
   public func removeInboxTags(documentID: UInt) async throws -> Document {
-    // `full_perms` for the cache write, as in `update(document:)`.
+    // `full_perms` for the cache write, as in `update(document:changing:)`.
     let endpoint = Endpoint.document(id: documentID, fullPerms: true)
     if supports(feature: .removeInboxTags) {
       return try await update(

@@ -75,12 +75,90 @@ struct DocumentView: View {
   // (folding iPhone Duo) keeps the same document open.
   @State private var navPath: [NavigationState] = []
 
+  @AppStorage(DocumentDetailCoverPrototype.storageKey)
+  private var detailAsCover = DocumentDetailCoverPrototype.defaultValue
+  @Namespace private var documentZoomNamespace
+
+  /// The edits to the open document and to those opened from it, in both
+  /// layouts. ``select(_:)`` starts a new one.
+  @State private var editSession = DocumentEditSession(collectsEdits: true)
+
+  /// Something that closes the open document, held back until the user decides
+  /// about its unsaved edits.
+  private struct HeldAction {
+    let run: () -> Void
+  }
+  @State private var heldAction: HeldAction?
+
+  private var hasUnsavedEdits: Bool {
+    !navPath.isEmpty && (editSession.hasUnsavedChanges || editSession.isSaving)
+  }
+
+  /// Whether the regular layout is on screen. State, because the sheet's binding
+  /// would read an outdated size class from the environment.
+  @State private var showsSplitView = false
+
+  /// The sheet's own document on compact width; clearing it closes the sheet.
+  /// Documents opened from it follow in `navPath` and are pushed in the sheet.
+  private var coverDocument: Binding<Document?> {
+    Binding(
+      get: {
+        guard detailAsCover, horizontalSizeClass != .regular,
+          case .detail(let document) = navPath.first
+        else { return nil }
+        return document
+      },
+      set: {
+        // Dismissing the sheet for the split view also ends up here, and must
+        // keep the document open.
+        if $0 == nil, !showsSplitView { navPath = [] }
+      })
+  }
+
   private var selectedDocument: Document? {
     navPath.compactMap { if case .detail(let document) = $0 { document } else { nil } }.last
   }
 
-  private func select(_ document: Document?) {
-    navPath = document.map { [.detail(document: $0)] } ?? []
+  /// Opens a document in place of the open one, whose unsaved edits are dropped.
+  private func select(_ document: Document) {
+    guard document.id != selectedDocument?.id else { return }
+    editSession = DocumentEditSession(collectsEdits: true)
+    navPath = [.detail(document: document)]
+  }
+
+  /// Runs an action that closes the open document once its edits are saved or
+  /// discarded. A running save is waited for; if it fails, the document stays.
+  private func resolvingEdits(then action: @escaping () -> Void) {
+    guard hasUnsavedEdits else { return action() }
+    guard editSession.isSaving else {
+      heldAction = HeldAction(run: action)
+      return
+    }
+    Task {
+      // Whoever started the save reports its failure.
+      try? await editSession.save(in: store)
+      if hasUnsavedEdits { routeManager.pendingRoute = nil } else { action() }
+    }
+  }
+
+  @ViewBuilder
+  private func unsavedEditsActions(_ held: HeldAction) -> some View {
+    Button(String(localized: .app(.save))) {
+      Task {
+        if await editSession.save(in: store, reportingTo: errorController) {
+          held.run()
+        } else {
+          routeManager.pendingRoute = nil
+        }
+      }
+    }
+    Button(String(localized: .app(.discardChanges)), role: .destructive) {
+      editSession.discard()
+      held.run()
+    }
+    Button(String(localized: .app(.cancel)), role: .cancel) {
+      routeManager.pendingRoute = nil
+    }
   }
 
   // iPad split-view state. Compact size class ignores these.
@@ -175,8 +253,18 @@ struct DocumentView: View {
       case .scan:
         routeManager.pendingRoute = nil
         Logger.shared.info("Opening document scanner from URL ")
-        await clear()
-        showDocumentScanner = true
+        guard coverDocument.wrappedValue == nil || !hasUnsavedEdits else {
+          errorController.push(
+            message: String(localized: .app(.documentEditsUnsaved)),
+            details: String(localized: .app(.documentEditsResolveFirst)))
+          return
+        }
+        resolvingEdits {
+          Task {
+            await clear()
+            showDocumentScanner = true
+          }
+        }
       case .document(let id, _):
         Logger.shared.info("Opening document id \(id) from URL")
         do {
@@ -200,10 +288,17 @@ struct DocumentView: View {
 
           store.preloadThumbnail(for: document)
           if horizontalSizeClass == .regular {
-            select(document)
+            resolvingEdits { select(document) }
+          } else if hasUnsavedEdits {
+            // On top of the edited document, which stays open.
+            navPath.append(.detail(document: document))
           } else {
             await clear()
-            navPath.append(NavigationState.detail(document: document))
+            if navPath.isEmpty {
+              select(document)
+            } else {
+              navPath.append(.detail(document: document))
+            }
           }
         } catch {
           Logger.shared.error("Error opening document from route: \(error)")
@@ -380,13 +475,15 @@ struct DocumentView: View {
     ToolbarItemGroup(placement: .navigationBarLeading) {
       Menu {
 
+        // The settings can switch the server too, which closes the document.
         Button {
-          showSettings = true
+          resolvingEdits { showSettings = true }
         } label: {
           Label(String(localized: .settings(.title)), systemImage: "gear")
         }
 
         ConnectionQuickChangeMenu()
+          .disabled(hasUnsavedEdits)
 
         // On iPad the ASN scanner moves into this menu — the leading
         // toolbar gets crowded next to the sidebar-toggle button when
@@ -434,7 +531,7 @@ struct DocumentView: View {
         Divider()
 
         Button {
-          logoutRequested = true
+          resolvingEdits { logoutRequested = true }
         } label: {
           Label(
             String(localized: .app(.logout)),
@@ -558,14 +655,14 @@ struct DocumentView: View {
 
   @ViewBuilder
   private var compactBody: some View {
-    NavigationStack(path: $navPath) {
+    NavigationStack(path: detailAsCover ? .constant([]) : $navPath) {
       DocumentList(
         store: store,
-        onSelect: { navPath.append(.detail(document: $0)) },
+        onSelect: { select($0) },
         filterModel: filterModel,
         errorController: errorController
       )
-
+      .environment(\.documentZoomNamespace, detailAsCover ? documentZoomNamespace : nil)
       .apply {
         if #available(iOS 26.0, *) {
           $0.scrollEdgeEffectHidden(true, for: .top)
@@ -652,7 +749,10 @@ struct DocumentView: View {
   private var contentColumn: some View {
     DocumentList(
       store: store,
-      onSelect: { select($0) },
+      onSelect: { document in
+        guard document.id != selectedDocument?.id else { return }
+        resolvingEdits { select(document) }
+      },
       filterModel: filterModel,
       errorController: errorController,
       selectedDocumentID: selectedDocument?.id
@@ -686,6 +786,7 @@ struct DocumentView: View {
     if let doc = selectedDocument {
       DocumentDetailView(store: store, document: doc, navPath: $navPath)
         .environment(\.isSplitViewDetail, true)
+        .environment(detailAsCover ? editSession : nil)
         .id(doc.id)
     } else {
       ContentUnavailableView {
@@ -747,6 +848,24 @@ struct DocumentView: View {
         compactBody
       }
     }
+    .onChange(of: horizontalSizeClass, initial: true) {
+      showsSplitView = horizontalSizeClass == .regular
+    }
+    .sheet(item: coverDocument) { document in
+      DocumentDetailCover(
+        store: store, document: document, navPath: $navPath,
+        editSession: editSession, namespace: documentZoomNamespace)
+    }
+
+    .alert(
+      String(localized: .app(.documentEditsUnsaved)),
+      isPresented: Binding(get: { heldAction != nil }, set: { if !$0 { heldAction = nil } }),
+      presenting: heldAction,
+      actions: unsavedEditsActions
+    ) { _ in
+      Text(.app(.documentEditsResolveFirst))
+    }
+
     // Outside regularBody so it still runs while the split view collapses.
     // That collapse writes .detailOnly, so a user choice of it isn't kept.
     .onChange(of: columnVisibility) { _, new in

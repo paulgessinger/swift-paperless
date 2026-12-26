@@ -293,7 +293,9 @@ public class PreviewRepository: Repository {
     (documents.compactMap(\.value.asn).max() ?? 0) + 1
   }
 
-  public func update(document: Document) async throws -> Document { document }
+  public func update(document: Document, changing _: Set<DocumentAttribute>) async throws
+    -> Document
+  { document }
   public func removeInboxTags(documentID: UInt) async throws -> Document {
     guard var document = documents[documentID] else {
       throw RequestError.unexpectedStatusCode(code: .notFound, body: Data())
