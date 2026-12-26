@@ -1,1 +1,0 @@
-- Sorting documents or a saved view by a custom field no longer fails with a server error

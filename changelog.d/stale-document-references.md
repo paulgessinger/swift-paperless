@@ -1,1 +1,0 @@
-- A tag, correspondent, document type, storage path or custom field deleted on the server no longer lingers on documents as "Private"

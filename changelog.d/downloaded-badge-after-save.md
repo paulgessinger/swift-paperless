@@ -1,1 +1,0 @@
-- Saving a document no longer changes its badge from downloaded to online only while its file is still on the device
