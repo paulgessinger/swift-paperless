@@ -71,9 +71,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    // Before anything asks for the stack: this process owns the library's
-    // background download session.
-    AppStackHolder.buildsFileDownloader = true
+    // Before anything asks for the stack.
+    AppStackHolder.isApp = true
     let suspension = AppStackHolder.suspension
     suspension.attach(
       isInBackground: application.applicationState == .background,
@@ -89,6 +88,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
     ) { _ in
       MainActor.assumeIsolated {
+        AppStackHolder.removeSessionFiles()
         suspension.didEnterBackground()
         BackgroundTaskManager.ensureScheduled()
       }
@@ -96,7 +96,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     center.addObserver(
       forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
     ) { _ in
-      MainActor.assumeIsolated { suspension.willEnterForeground() }
+      MainActor.assumeIsolated {
+        suspension.willEnterForeground()
+        AppStackHolder.reopenSessionFiles()
+      }
     }
     return true
   }

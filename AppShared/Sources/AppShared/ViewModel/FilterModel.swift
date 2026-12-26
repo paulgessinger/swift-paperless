@@ -60,6 +60,11 @@ public final class FilterModel {
       .string(forKey: "GlobalLocalView").flatMap(LocalView.init(rawValue:))
   }
 
+  /// Have the list open on its query next time.
+  nonisolated static func forgetLocalView() {
+    UserDefaults(suiteName: AppGroup.identifier)?.removeObject(forKey: "GlobalLocalView")
+  }
+
   /// The local view on screen in place of `filterState`'s query, if any.
   /// `filterState` keeps the user's filter meanwhile, for when they leave it.
   public var localView: LocalView? = FilterModel.restoredLocalView() {

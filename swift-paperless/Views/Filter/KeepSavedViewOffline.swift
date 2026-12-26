@@ -21,6 +21,7 @@ struct KeepOfflineRequest {
 /// ``SwiftUICore/View/keepSavedViewOfflineConfirmation(_:)`` confirms. The
 /// confirmation sits outside the button because the button is usually a menu
 /// item. Reads the kept state itself, so a toggle redraws only the button.
+/// Empty where nothing can be kept.
 struct KeepSavedViewOfflineButton: View {
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
@@ -28,6 +29,12 @@ struct KeepSavedViewOfflineButton: View {
   @Binding var request: KeepOfflineRequest?
 
   var body: some View {
+    if store.canKeepOffline {
+      button
+    }
+  }
+
+  private var button: some View {
     Button {
       Task {
         if store.isKeptOffline(savedView: savedView.id) {

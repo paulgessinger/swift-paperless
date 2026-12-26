@@ -810,6 +810,49 @@ struct ApiRepositoryDownloadTest {
     #expect(await index.accesses.isEmpty)
   }
 
+  @Test("A temporary store gets no text file, and the text is fetched instead")
+  func temporaryStoreKeepsNoText() async throws {
+    let (_, root) = try Self.makeStore()
+    let store = try ContentStore(root: root, isTemporary: true)
+    let index = InMemoryFileIndex()
+    let repo = Self.makeRepo(contentStore: store, index: index)
+    DownloadMockURLProtocol.responder = { req in
+      (Self.jsonResponse(for: req), Self.detailJSON(content: "Rechnung 4711"))
+    }
+    defer { DownloadMockURLProtocol.reset() }
+
+    let document = try #require(try await repo.document(id: 7))
+
+    #expect(!store.exists(Self.contentKey))
+    #expect(await index.entries.isEmpty)
+    #expect(await repo.storedText(document: document) == "Rechnung 4711")
+  }
+
+  @Test("A download that finishes after its store closed leaves no file")
+  func downloadAfterClose() async throws {
+    let (_, root) = try Self.makeStore()
+    let store = try ContentStore(root: root, isTemporary: true)
+    let index = InMemoryFileIndex()
+    let repo = Self.makeRepo(contentStore: store, index: index)
+    DownloadMockURLProtocol.responder = { req in
+      store.close()
+      return (Self.okResponse(for: req), Data("PDF".utf8))
+    }
+    defer { DownloadMockURLProtocol.reset() }
+    let document = Self.makeDocument()
+
+    await #expect(throws: ContentStore.StoreError.self) {
+      try await repo.download(document: document)
+    }
+    #expect(store.inventory().isEmpty)
+    #expect(await index.entries.isEmpty)
+
+    DownloadMockURLProtocol.responder = { req in (Self.okResponse(for: req), Data("PDF".utf8)) }
+    store.reopen()
+    let url = try await repo.download(document: document)
+    #expect(try Data(contentsOf: url) == Data("PDF".utf8))
+  }
+
   @Test("An unchanged text is re-recorded against the new modified without a rewrite")
   func unchangedTextIsNotRewritten() async throws {
     let (store, _) = try Self.makeStore()

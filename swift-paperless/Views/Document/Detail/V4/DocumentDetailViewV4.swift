@@ -787,24 +787,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
     Menu {
       Button {
-        if let url = archiveURL {
-          TelemetryService.record(.documentShare)
-          sharedFile = NamedShareItem(
-            url: url,
-            name: store.shareFilename(for: viewModel.document, original: false))
-        }
+        share(original: false)
       } label: {
         Label(localized: .app(.shareArchive), systemImage: "doc.zipper")
       }
       .disabled(archiveURL == nil)
 
       Button {
-        if let url = originalURL {
-          TelemetryService.record(.documentShare)
-          sharedFile = NamedShareItem(
-            url: url,
-            name: store.shareFilename(for: viewModel.document, original: true))
-        }
+        share(original: true)
       } label: {
         Label(localized: .app(.shareOriginal), systemImage: "doc")
       }
@@ -1005,6 +995,20 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  private func share(original: Bool) {
+    Task {
+      do {
+        guard let url = try await viewModel.fileForSharing(original: original) else { return }
+        TelemetryService.record(.documentShare)
+        sharedFile = NamedShareItem(
+          url: url, name: store.shareFilename(for: viewModel.document, original: original))
+      } catch {
+        Logger.shared.error("Getting the file to share failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
   private func toggleKeptOffline() {
     let documentID = viewModel.document.id
     let kept = store.isKeptOffline(documentID)
@@ -1032,29 +1036,31 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .navigationBarTitleDisplayMode(.inline)
 
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) {
-        let kept = store.isKeptOffline(viewModel.document.id)
-        let keptByView = store.keptOfflineBySavedViewsDescription(for: viewModel.document.id)
-        if let keptByView {
-          Menu {
-            Text(keptByView)
+      if store.canKeepOffline {
+        ToolbarItem(placement: .topBarTrailing) {
+          let kept = store.isKeptOffline(viewModel.document.id)
+          let keptByView = store.keptOfflineBySavedViewsDescription(for: viewModel.document.id)
+          if let keptByView {
+            Menu {
+              Text(keptByView)
+              Button(action: toggleKeptOffline) {
+                Label(
+                  localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
+                  systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
+                )
+              }
+            } label: {
+              Label(keptByView, systemImage: "arrow.down.circle.fill")
+                .labelStyle(.iconOnly)
+            }
+          } else {
             Button(action: toggleKeptOffline) {
               Label(
                 localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
                 systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
               )
-            }
-          } label: {
-            Label(keptByView, systemImage: "arrow.down.circle.fill")
               .labelStyle(.iconOnly)
-          }
-        } else {
-          Button(action: toggleKeptOffline) {
-            Label(
-              localized: kept ? .app(.stopKeepingOffline) : .app(.keepOffline),
-              systemImage: kept ? "arrow.down.circle.fill" : "arrow.down.circle"
-            )
-            .labelStyle(.iconOnly)
+            }
           }
         }
       }
@@ -1186,6 +1192,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
     .task {
       await viewModel.startLoad()
+    }
+
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+    ) { _ in
+      Task { await viewModel.restoreAfterBackground() }
     }
 
     // The load outlives the task that starts it (see `startLoad`), so dismissal

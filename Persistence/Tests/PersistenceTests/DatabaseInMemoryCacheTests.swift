@@ -72,9 +72,12 @@ struct DatabaseInMemoryCacheTests {
         let database = try Persistence.Database(
           path: path, keepsCacheInMemory: keepsCacheInMemory)
         #expect(try database.allConnections() == [expected])
-        // What the cache's foreign keys and queries see.
+        // What the cache's foreign keys and queries see: in memory, a mode that
+        // leaves every file to the storage budget.
+        var mirrored = expected
+        if keepsCacheInMemory { mirrored.offlineBrowsingMode = "recentlyBrowsed" }
         let live = try await database.writer.read { try ConnectionRecord.fetchAll($0) }
-        #expect(live == [expected])
+        #expect(live == [mirrored])
         #expect(try await database.defaultUploadTags(serverID: server) == [3, 7])
         #expect(try await fieldSelections(database, server) == ["detail": ["b", "a"]])
       }

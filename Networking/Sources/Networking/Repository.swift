@@ -157,7 +157,8 @@ public protocol Repository<Documents, Tasks>: Sendable {
 
   /// The locally stored full text of the document's current version, if any,
   /// read like ``storedDownload(document:original:)``: unvalidated, without
-  /// the network, and not counted as an access.
+  /// the network, and not counted as an access. A temporary store keeps no
+  /// texts; with one, the text is fetched.
   func storedText(document: Document) async -> String?
 
   func suggestions(documentId: UInt) async throws -> Suggestions

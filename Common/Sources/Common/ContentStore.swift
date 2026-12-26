@@ -64,11 +64,20 @@ public struct ContentStore: Sendable {
 
   public enum StoreError: Error {
     case appGroupUnavailable(identifier: String)
+    /// The store is temporary and closed, see ``ContentStore/close()``.
+    case closed
   }
 
   /// The container the store is laid out under, where the other caches live
   /// next to it (see ``AppGroup/Layout``).
   public let root: URL
+
+  /// Whether a temporary store is closed; `nil` for a permanent one. Files are
+  /// put in place under the lock, so none arrives once ``close()`` returned.
+  private let isClosed: OSAllocatedUnfairLock<Bool>?
+
+  /// Whether the files only serve the app's current time on screen.
+  public var isTemporary: Bool { isClosed != nil }
 
   public init(appGroupIdentifier: String = AppGroup.identifier) throws {
     guard let container = AppGroup.container(identifier: appGroupIdentifier) else {
@@ -79,8 +88,9 @@ public struct ContentStore: Sendable {
 
   // Test seam: cross-package consumers (e.g. NetworkingTests) construct a
   // ContentStore rooted at a temp directory rather than an app-group container.
-  public init(root: URL) throws {
+  public init(root: URL, isTemporary: Bool = false) throws {
     self.root = root
+    isClosed = isTemporary ? OSAllocatedUnfairLock(initialState: false) : nil
     let legacy = AppGroup.Layout.legacyContentStore(in: root)
     if FileManager.default.fileExists(atPath: legacy.path),
       !FileManager.default.fileExists(atPath: canonicalRoot.path)
@@ -155,15 +165,43 @@ public struct ContentStore: Sendable {
 
   // MARK: - Operations
 
+  /// Refuse new files with ``StoreError/closed`` until ``reopen()``, so that
+  /// the ones removed next stay removed. No effect on a permanent store.
+  public func close() {
+    isClosed?.withLock { $0 = true }
+  }
+
+  public func reopen() {
+    isClosed?.withLock { $0 = false }
+  }
+
+  private func whileOpen<T: Sendable>(_ body: @Sendable () throws -> T) throws -> T {
+    guard let isClosed else { return try body() }
+    return try isClosed.withLock { isClosed in
+      guard !isClosed else { throw StoreError.closed }
+      return try body()
+    }
+  }
+
   public func exists(_ key: Key) -> Bool {
     FileManager.default.fileExists(atPath: url(for: key).path)
   }
 
   /// Move the downloaded file at `tempURL` into place, replacing what is
   /// there. Freshness is the file index's business, not the store's: the
-  /// caller records the row once the file is in place.
+  /// caller records the row once the file is in place. A closed store removes
+  /// the file at `tempURL`.
   @discardableResult
   public func store(_ key: Key, movingFrom tempURL: URL) throws -> URL {
+    do {
+      return try whileOpen { try install(key, movingFrom: tempURL) }
+    } catch StoreError.closed {
+      try? FileManager.default.removeItem(at: tempURL)
+      throw StoreError.closed
+    }
+  }
+
+  private func install(_ key: Key, movingFrom tempURL: URL) throws -> URL {
     let directory = directory(for: key)
     try createDirectory(directory)
     let canonical = url(for: key)
@@ -183,11 +221,13 @@ public struct ContentStore: Sendable {
   /// (thumbnails); downloads go through ``store(_:movingFrom:)``.
   @discardableResult
   public func storeData(_ data: Data, for key: Key) throws -> URL {
-    let directory = directory(for: key)
-    try createDirectory(directory)
-    let temp = directory.appendingPathComponent(".\(key.kind.rawValue)-\(UUID().uuidString).tmp")
-    try data.write(to: temp, options: .atomic)
-    return try store(key, movingFrom: temp)
+    try whileOpen {
+      let directory = directory(for: key)
+      try createDirectory(directory)
+      let temp = directory.appendingPathComponent(".\(key.kind.rawValue)-\(UUID().uuidString).tmp")
+      try data.write(to: temp, options: .atomic)
+      return try install(key, movingFrom: temp)
+    }
   }
 
   /// Write `text` as the blob for `key`, zlib-compressed. Returns the bytes

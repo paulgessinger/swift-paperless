@@ -86,6 +86,9 @@ public final class ServerSessionRegistry {
     observationTask?.cancel()
   }
 
+  /// Whether nothing cached from the servers is kept on the device.
+  public var keepsCacheInMemory: Bool { database.keepsCacheInMemory }
+
   // MARK: - Lifecycle
 
   /// Begin observing the `server` table (via `manager.connections`, its sole

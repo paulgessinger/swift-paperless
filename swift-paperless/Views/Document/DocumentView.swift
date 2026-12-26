@@ -481,7 +481,7 @@ struct DocumentView: View {
       }
     }
 
-    if filterModel.localView != .keptOffline {
+    if store.canKeepOffline, filterModel.localView != .keptOffline {
       Button {
         withAnimation {
           filterModel.localView = .keptOffline
@@ -617,8 +617,10 @@ struct DocumentView: View {
             systemImage: "tray.full"
           )
         }
-        NavigationLink(value: SidebarSelection.keptOffline) {
-          Label(String(localized: .app(.keptOffline)), systemImage: "arrow.down.circle")
+        if store.canKeepOffline {
+          NavigationLink(value: SidebarSelection.keptOffline) {
+            Label(String(localized: .app(.keptOffline)), systemImage: "arrow.down.circle")
+          }
         }
       }
 

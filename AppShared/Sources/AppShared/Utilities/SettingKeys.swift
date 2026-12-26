@@ -44,6 +44,18 @@ extension SettingKey {
     .init("telemetryOptIn", default: nil, scope: .shared)
   }
 
+  /// Whether the user wants nothing cached from the servers kept on the device.
+  /// Takes effect when the app next launches; see ``InMemoryMode``.
+  public static var keepsCacheInMemory: SettingKey<Bool> {
+    .init("keepsCacheInMemory", default: false, scope: .shared)
+  }
+
+  /// The mode the app last launched in, which the Share Extension follows.
+  /// Only ``InMemoryMode`` writes it.
+  static var keepsCacheInMemoryInEffect: SettingKey<Bool> {
+    .init("keepsCacheInMemoryInEffect", default: false, scope: .shared)
+  }
+
   /// The version this install last launched, which drives the release-notes
   /// sheet. Per-install by definition.
   public static var currentAppVersion: SettingKey<AppVersion?> {

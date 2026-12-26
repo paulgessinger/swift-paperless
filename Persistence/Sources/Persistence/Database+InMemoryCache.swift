@@ -1,3 +1,4 @@
+import DataModel
 import Foundation
 import GRDB
 import os
@@ -73,6 +74,10 @@ extension Database {
 
   /// Make the `server` rows in `mirror` match those in `db`. Updates rows in
   /// place, so a server that stays keeps its cached rows.
+  ///
+  /// The mirrored offline mode is always `recentlyBrowsed`: the other modes
+  /// exempt a server's files from the storage budget. The file keeps the chosen
+  /// one.
   private static func mirrorConnections(
     from db: GRDB.Database, to mirror: any DatabaseWriter
   ) throws {
@@ -81,11 +86,24 @@ extension Database {
       try ConnectionRecord
         .filter(!connections.map(\.id).contains(Column("id")))
         .deleteAll(db)
-      for connection in connections { try connection.upsert(db) }
+      for var connection in connections {
+        connection.offlineBrowsingMode = OfflineBrowsingMode.recentlyBrowsed.rawValue
+        try connection.upsert(db)
+      }
     }
   }
 
   // MARK: - Configuration
+
+  /// Whether the cache lives in memory, with only configuration in the file.
+  public var keepsCacheInMemory: Bool { configurationStore != nil }
+
+  /// The offline mode in effect for a server whose stored mode is `stored`:
+  /// `recentlyBrowsed` while the cache is in memory. The stored one applies
+  /// again afterwards.
+  public func effectiveOfflineBrowsingMode(_ stored: OfflineBrowsingMode) -> OfflineBrowsingMode {
+    keepsCacheInMemory ? .recentlyBrowsed : stored
+  }
 
   /// The database that holds the configuration tables: the file when the cache
   /// is kept in memory, otherwise the only database.

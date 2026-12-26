@@ -153,7 +153,7 @@ public struct DocumentCell: View {
         // the badge hanging off its edge. The transaction below keeps it from
         // riding along with the image's animations.
         .overlay(alignment: .topTrailing) {
-          if showsOfflineBadge {
+          if showsOfflineBadge, store.canKeepOffline {
             OfflineAvailabilityBadge(store: store, documentID: document.id)
           }
         }
