@@ -554,18 +554,26 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .app(.documentReadOnlyNotOwner)
         }
 
-      Label {
-        Text(reason)
-      } icon: {
-        Image(systemName: "lock.fill")
-          .foregroundStyle(.secondary)
-      }
+      notice(reason, systemImage: "lock.fill", style: .secondary)
+    }
+  }
+
+  /// Unsaved edits after which the user can't view or change the document. The
+  /// permissions editor warns as well, but it closes long before the save.
+  private var accessLossWarning: LocalizedStringResource? {
+    store.currentUser?.accessLossWarning(
+      from: viewModel.savedDocument, to: viewModel.document)
+  }
+
+  private func notice(
+    _ text: LocalizedStringResource, systemImage: String, style: some ShapeStyle
+  ) -> some View {
+    Label(localized: text, systemImage: systemImage)
       .font(.footnote)
-      .foregroundStyle(.secondary)
+      .foregroundStyle(style)
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
   }
 
   @ViewBuilder
@@ -957,6 +965,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
       readOnlyExplanation
 
+      if let accessLossWarning {
+        notice(accessLossWarning, systemImage: "exclamationmark.triangle.fill", style: .red)
+          .transition(.opacity.combined(with: .move(edge: .top)))
+      }
+
       duplicatesNotice
 
       VStack(alignment: .leading, spacing: 8) {
@@ -978,6 +991,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         }
     }
     .animation(.spring(duration: 0.25), value: viewModel.duplicates)
+    .animation(.spring(duration: 0.25), value: accessLossWarning)
   }
 
   // iPhone layout: horizontal page preview + edit panel stacked in a scroll

@@ -52,7 +52,7 @@ struct OwnerEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      PermissionsEditView(object: $document)
+      PermissionsEditView(object: $document, original: viewModel.savedDocument)
         .navigationTitle(.permissions(.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
