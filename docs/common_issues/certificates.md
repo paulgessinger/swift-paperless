@@ -72,6 +72,14 @@ To check when the certificate expires, run:
 openssl x509 -enddate -noout -in server.crt
 ```
 
+### Trust the CA on your device
+
+1. Send `ca.crt` to your iPhone or iPad, for example with AirDrop, and open it there. Only send the certificate, not `ca.key`.
+2. In the iOS Settings app, go to **General → VPN & Device Management**, select the downloaded profile and install it.
+3. Go to **General → About → Certificate Trust Settings** and turn on full trust for your CA.
+
+The last step is easy to miss: without it, iOS still rejects your server's certificate. Once it's done, your server should open in Safari without a warning.
+
 ## Client certificates (mTLS) { #4-client-certificates-mutual-tls-mtls }
 
 With regular TLS, only the server proves its identity. With mutual TLS, the client has to present a certificate as well, so only devices that have one can connect to your server. Cloudflare has a [longer explanation of mTLS](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/).
@@ -117,11 +125,22 @@ openssl pkcs12 \
   -legacy
 ```
 
-Without `-legacy`, iOS and macOS may reject the file.
+OpenSSL asks you to set a password, which you will need again when you import the file. Without `-legacy`, iOS and macOS may reject the file.
+
+### Use it in the app
+
+Save `client.p12` to the Files app on your device. Don't install it in the iOS Settings app: apps can't use certificates installed there.
+
+1. On the login screen, tap the **⋯** button and choose **Identities**. If you're already logged in to a server, you can also find this under **Settings → Identities**.
+2. Tap **+**, then **Select Certificate**, and pick the `.p12` file.
+3. Enter the password you set during the export, and tap **Save**.
+4. Back on the login screen, select the certificate under **Identity**, then continue logging in.
+
+The **Identity** option only appears once you have imported a certificate. After logging in, Settings shows the certificate in use as **Active Identity**.
 
 ### Test the connection { #6-testing-mtls-with-curl }
 
-You can check that the server accepts the client certificate with curl. `--cacert` makes curl trust your CA:
+If the app can't connect, check from your computer that the server accepts the client certificate. `--cacert` makes curl trust your CA:
 
 ```bash
 curl -L https://localhost:8443 --cacert ca.crt --cert client.crt --key client.key
