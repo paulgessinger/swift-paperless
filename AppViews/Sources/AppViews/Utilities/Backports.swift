@@ -138,26 +138,18 @@ extension Backport where Content: View {
     }
   }
 
-  @ViewBuilder
-  public func matchedTransitionSource(id: some Hashable, in namespace: Namespace.ID)
-    -> some View
-  {
-    if #available(iOS 18.0, *) {
-      content.matchedTransitionSource(id: id, in: namespace)
-    } else {
-      content
-    }
-  }
-
-  /// A transition source whose zooming copy is clipped to a continuous rounded
-  /// rectangle of `cornerRadius`, to match a source drawn with that shape.
+  /// - Parameter clipShape: The shape the view is clipped to, if any. The view's
+  ///   own clipping doesn't apply to the transition, which would show square
+  ///   corners.
   @ViewBuilder
   public func matchedTransitionSource(
-    id: some Hashable, in namespace: Namespace.ID, cornerRadius: CGFloat
+    id: some Hashable, in namespace: Namespace.ID, clipShape: RoundedRectangle? = nil
   ) -> some View {
     if #available(iOS 18.0, *) {
-      content.matchedTransitionSource(id: id, in: namespace) {
-        $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+      if let clipShape {
+        content.matchedTransitionSource(id: id, in: namespace) { $0.clipShape(clipShape) }
+      } else {
+        content.matchedTransitionSource(id: id, in: namespace)
       }
     } else {
       content
