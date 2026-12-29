@@ -3,38 +3,26 @@
 !!! note "Requirement"
     OIDC login requires Paperless-ngx 3.0 or newer.
 
-Swift Paperless can sign in using OpenID Connect (OIDC) providers configured on
-your Paperless-ngx server. This flow relies on a mobile-friendly OIDC setup
-with PKCE and a custom callback URL.
+Swift Paperless can log in with the OpenID Connect (OIDC) providers configured on
+your Paperless-ngx server. The provider needs a few settings for this to work.
 
 ## Provider Requirements
 
-- The provider must be a true OIDC provider (not OAuth2-only), with a valid
-  discovery document.
-- The provider must support PKCE for public clients **without a client
-  secret**, since a client secret cannot be safely stored in the app.
-- The provider must support linking social identities to Paperless accounts, so
-  OIDC users can map to existing Paperless-ngx users.
-- The OIDC client must register the callback URL `x-paperless://oidc-callback`
-  so the IdP can return control to the app after authentication.
+- It must support OIDC, including a discovery document. OAuth2 alone isn't enough.
+- It must allow public clients that use PKCE **without a client secret**, because
+  an app can't store a secret safely.
+- The account you log in with must be linked to a Paperless-ngx user.
 
 ## Callback URL
 
-Ensure the IdP application configuration includes the following redirect URI:
+Add this redirect URI to the client in your provider's configuration:
 
 ```
 x-paperless://oidc-callback
 ```
 
-The app listens for this callback to capture the authorization code and
-complete the token exchange.
-
 ## Second Factor (TOTP)
 
-If the Paperless-ngx account the OIDC login maps to has TOTP (two-factor
-authentication) enabled, the app detects the pending second-factor step after
-the provider exchange and asks for the authenticator code. The code is then
-confirmed against the pending login session before the app stores the API
-token. Both 6-digit TOTP codes and 8-digit recovery codes are accepted. This
-works for both the initial login and re-authentication of an existing
-connection.
+If your Paperless-ngx account has two-factor authentication turned on, the app
+asks for a code after you log in with the provider. You can enter a 6-digit code
+from your authenticator app or an 8-digit recovery code.

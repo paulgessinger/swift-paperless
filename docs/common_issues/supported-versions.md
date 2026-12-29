@@ -3,21 +3,19 @@
 !!! info
     Paperless-ngx is a dynamic project with frequent updates. I'm trying to keep the app working as best as I can! If you notice any issues after upgrading, please [let me know](https://github.com/paulgessinger/swift-paperless/issues/new?template=bug_report.yml).
 
-## API Versions
-
-The app supports Paperless-ngx API versions 3 through 9 (as of September 2025).
-
-For detailed API documentation, see the [official Paperless-ngx API docs](https://docs.paperless-ngx.com/api/).
-
 ## Backend Versions
 
-The minimum required Paperless-ngx backend version is [v1.14.1](https://github.com/paperless-ngx/paperless-ngx/releases/tag/v1.14.1) and is tested up to and including version [v2.18.3](https://github.com/paperless-ngx/paperless-ngx/releases/tag/v2.14.7).
+The app needs Paperless-ngx [v1.14.1](https://github.com/paperless-ngx/paperless-ngx/releases/tag/v1.14.1) or newer, and works with Paperless-ngx 3. Some features need a more recent version; the [release notes](../release_notes/v1.12.0.md) say which.
+
+## API Versions
+
+The app supports versions 3 through 10 of the [Paperless-ngx API](https://docs.paperless-ngx.com/api/).
 
 ## Version Detection
 
-The app automatically detects the backend version and API version by checking the following HTTP headers in responses:
+The app reads the versions from these HTTP headers in the server's responses:
 
-- `X-Version` or `x-version`: Backend version
+- `X-Version`: Backend version
 - `X-Api-Version`: API version
 
-If the backend API version is outside the supported range (3-9), a warning will be logged but the app will still attempt to function by using the closest supported version.
+If you use a reverse proxy, make sure it doesn't remove them. If the server's API version is newer than the app supports, the app uses version 10.
