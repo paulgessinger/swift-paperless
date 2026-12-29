@@ -16,7 +16,7 @@ This page shows how to create a certificate authority (CA) and a server certific
 !!! note "OpenSSL version"
     The commands need OpenSSL 3 or newer. The `openssl` that ships with macOS is LibreSSL, which doesn't support all of the options used here. You can install OpenSSL with Homebrew (`brew install openssl`), and check which one you are using with `openssl version`.
 
-## Create a certificate authority
+## Create a certificate authority { #1-creating-a-certificate-authority-ca }
 
 ```bash
 openssl req \
@@ -34,7 +34,7 @@ This creates the CA's private key, `ca.key`, and its public certificate, `ca.crt
 !!! question "Why a separate CA?"
     iOS appears to reject connections if the server itself responds with a CA certificate. A separate CA also lets you issue several server and client certificates while only having to trust one.
 
-## Create a server certificate
+## Create a server certificate { #2-creating-a-self-signed-server-certificate }
 
 First, create a private key and a certificate signing request:
 
@@ -76,7 +76,7 @@ openssl x509 -enddate -noout -in server.crt
 
 With regular TLS, only the server proves its identity. With mutual TLS, the client has to present a certificate as well, so only devices that have one can connect to your server. Cloudflare has a [longer explanation of mTLS](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/).
 
-### Create a client certificate
+### Create a client certificate { #generating-a-client-certificate }
 
 Create a private key and a certificate signing request:
 
@@ -104,7 +104,7 @@ openssl x509 \
 
 This gives you the client's private key, `client.key`, and its signed certificate, `client.crt`.
 
-### Export it for iOS
+### Export it for iOS { #5-converting-the-client-certificate-for-apple-platforms }
 
 iOS needs the key and certificate combined in a single `.p12` file:
 
@@ -119,7 +119,7 @@ openssl pkcs12 \
 
 Without `-legacy`, iOS and macOS may reject the file.
 
-### Test the connection
+### Test the connection { #6-testing-mtls-with-curl }
 
 You can check that the server accepts the client certificate with curl. `--cacert` makes curl trust your CA:
 
