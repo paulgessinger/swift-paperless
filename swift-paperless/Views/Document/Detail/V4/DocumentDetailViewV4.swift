@@ -746,57 +746,99 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     sharedEditSession.map { $0.hasUnsavedChanges || $0.isSaving } ?? false
   }
 
-  /// Fills the space it is offered, or is a circle like the regular-width bar
-  /// buttons if `iconOnly`. Shows a spinner in place of its label while saving.
-  /// A long press offers the alternatives to saving and staying.
+  /// Runs an action that animates the save button once the menu has about folded
+  /// back into it. SwiftUI doesn't report when a menu is gone.
+  private func afterMenuDismissal(_ action: @escaping @MainActor () async -> Void) {
+    Task {
+      try? await Task.sleep(for: .seconds(0.3))
+      await action()
+    }
+  }
+
+  /// The alternatives to saving and staying.
+  @ViewBuilder
+  private func saveMenu(_ session: DocumentEditSession) -> some View {
+    // The split view's detail column has nothing to close.
+    if !isSplitViewDetail {
+      Button {
+        afterMenuDismissal {
+          if await session.save(in: store, reportingTo: errorController) {
+            navPath?.wrappedValue = []
+          }
+        }
+      } label: {
+        Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
+      }
+      .tint(.primary)
+    }
+    Button(role: .destructive) {
+      afterMenuDismissal { session.discard() }
+    } label: {
+      Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
+    }
+    .tint(.red)
+  }
+
+  /// Fills the space it is offered, with a chevron that opens ``saveMenu(_:)``,
+  /// or is a circle like the regular-width bar buttons if `iconOnly`, where only
+  /// a long press opens it. Shows a spinner in place of its content while saving.
   private func saveButton(_ session: DocumentEditSession, iconOnly: Bool = false) -> some View {
-    Menu {
-      // The split view's detail column has nothing to close.
-      if !isSplitViewDetail {
-        Button {
-          Task {
-            if await session.save(in: store, reportingTo: errorController) {
-              navPath?.wrappedValue = []
+    HStack(spacing: 0) {
+      Menu {
+        saveMenu(session)
+      } label: {
+        Label(localized: .app(.save), systemImage: "checkmark")
+          .apply {
+            if iconOnly {
+              $0.labelStyle(.iconOnly).font(.title2.weight(.semibold))
+            } else {
+              $0.font(.headline)
             }
           }
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .padding(.horizontal, iconOnly ? 13 : 10)
+          .frame(maxWidth: iconOnly ? nil : .infinity, maxHeight: .infinity)
+          .contentShape(.rect)
+      } primaryAction: {
+        Task { await session.save(in: store, reportingTo: errorController) }
+      }
+
+      if !iconOnly {
+        Capsule()
+          .fill(onTint.opacity(0.4))
+          .frame(width: 1)
+          .padding(.vertical, 12)
+
+        Menu {
+          saveMenu(session)
         } label: {
-          Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
+          Label(localized: .app(.more), systemImage: "chevron.up")
+            .labelStyle(.iconOnly)
+            .font(.footnote.weight(.bold))
+            .padding(.leading, 11)
+            .padding(.trailing, 15)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
         }
-        .tint(.primary)
       }
-      Button(role: .destructive) {
-        session.discard()
-      } label: {
-        Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
+    }
+    .foregroundStyle(onTint)
+    .opacity(session.isSaving ? 0 : 1)
+    .overlay {
+      if session.isSaving {
+        ProgressView()
+          .tint(onTint)
+          .transition(.opacity)
       }
-      .tint(.red)
-    } label: {
-      Label(localized: .app(.save), systemImage: "checkmark")
-        .apply {
-          if iconOnly {
-            $0.labelStyle(.iconOnly).font(.title2.weight(.semibold))
-          } else {
-            $0.font(.headline)
-          }
-        }
-        .lineLimit(1)
-        .foregroundStyle(onTint)
-        .opacity(session.isSaving ? 0 : 1)
-        .overlay {
-          if session.isSaving {
-            ProgressView()
-              .tint(onTint)
-              .transition(.opacity)
-          }
-        }
-        .animation(.easeOut(duration: 0.15), value: session.isSaving)
-        .padding(.horizontal, iconOnly ? 13 : 10)
-        .frame(maxWidth: iconOnly ? nil : .infinity, maxHeight: .infinity)
-        .contentShape(.capsule)
-        .backport.glassEffect(
-          .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
-    } primaryAction: {
-      Task { await session.save(in: store, reportingTo: errorController) }
+    }
+    .animation(.easeOut(duration: 0.15), value: session.isSaving)
+    .contentShape(.capsule)
+    // Behind the menus rather than around them: a menu morphs out of the glass
+    // that contains it, and after that the button no longer fades out.
+    .background {
+      Color.clear.backport.glassEffect(
+        .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
     }
     .buttonStyle(.plain)
     .allowsHitTesting(!session.isSaving)
