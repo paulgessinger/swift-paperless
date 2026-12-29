@@ -169,7 +169,6 @@ struct TagsEditSheet: View {
     Task {
       do {
         let tag = try await store.create(tag: ProtoTag(name: name))
-        Haptics.shared.impact(style: .light)
         searchText = ""
         add(tag.id)
       } catch {

@@ -140,7 +140,6 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
       return
     }
 
-    Haptics.shared.impact(style: .light)
     saving = true
     Task {
       defer { saving = false }
@@ -177,7 +176,6 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
       defer { saving = false }
       do {
         let item = try await quickCreate(name)
-        Haptics.shared.impact(style: .light)
         try await viewModel.edit { $0[keyPath: keyPath] = item.id }
         dismiss()
       } catch {
@@ -357,7 +355,6 @@ struct SingleSelectPickerSheet<Item: Model & Named & Hashable & Sendable, Create
     }
     .presentationDetents([.medium, .large], selection: $selectedDetent)
     .onAppear {
-      Haptics.shared.prepare()
       if sortedItems.isEmpty {
         sortedItems = sortedByName(allItems.values)
       }
