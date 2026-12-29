@@ -9,14 +9,6 @@ import Common
 import DataModel
 import SwiftUI
 
-/// Debug switch: collect the edits to a document until they are saved together,
-/// and on compact width open it as a zooming sheet. When off, each edit is saved
-/// on its own and a document is pushed.
-enum DocumentDetailCoverSwitch {
-  static let storageKey = "DebugDocumentDetailCover"
-  static let defaultValue = true
-}
-
 extension DocumentEditSession {
   /// Saves and shows a failure, unless the save was cancelled.
   /// - Returns: Whether everything is saved, edits made in the meantime included.

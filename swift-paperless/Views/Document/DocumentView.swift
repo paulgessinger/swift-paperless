@@ -70,13 +70,11 @@ struct DocumentView: View {
 
   // MARK: State
 
-  // The open document for both layouts: pushed when compact, the detail
+  // The open document for both layouts: a sheet when compact, the detail
   // column's selection when regular. One source, so a size class change
   // (folding iPhone Duo) keeps the same document open.
   @State private var navPath: [NavigationState] = []
 
-  @AppStorage(DocumentDetailCoverSwitch.storageKey)
-  private var detailAsCover = DocumentDetailCoverSwitch.defaultValue
   @Namespace private var documentZoomNamespace
 
   /// The edits to the open document and to those opened from it, in both
@@ -103,7 +101,7 @@ struct DocumentView: View {
   private var coverDocument: Binding<Document?> {
     Binding(
       get: {
-        guard detailAsCover, horizontalSizeClass != .regular,
+        guard horizontalSizeClass != .regular,
           case .detail(let document) = navPath.first
         else { return nil }
         return document
@@ -218,16 +216,6 @@ struct DocumentView: View {
     if importModel.done {
       showCreateModal = false
       importModel.totalUrls = 0
-    }
-  }
-
-  @ViewBuilder
-  func navigationDestinations(nav: NavigationState) -> some View {
-    switch nav {
-    case .detail(let doc):
-      DocumentDetailView(store: store, document: doc, navPath: $navPath)
-    default:
-      fatalError()
     }
   }
 
@@ -656,14 +644,14 @@ struct DocumentView: View {
 
   @ViewBuilder
   private var compactBody: some View {
-    NavigationStack(path: detailAsCover ? .constant([]) : $navPath) {
+    NavigationStack {
       DocumentList(
         store: store,
         onSelect: { select($0) },
         filterModel: filterModel,
         errorController: errorController
       )
-      .environment(\.documentZoomNamespace, detailAsCover ? documentZoomNamespace : nil)
+      .environment(\.documentZoomNamespace, documentZoomNamespace)
       .apply {
         if #available(iOS 26.0, *) {
           $0.scrollEdgeEffectHidden(true, for: .top)
@@ -677,11 +665,6 @@ struct DocumentView: View {
       }
 
       .toolbarBackground(.hidden, for: .navigationBar)
-
-      .navigationDestination(
-        for: NavigationState.self,
-        destination: navigationDestinations
-      )
 
       // MARK: Main toolbar
 
@@ -789,7 +772,7 @@ struct DocumentView: View {
     if let doc = selectedDocument {
       DocumentDetailView(store: store, document: doc, navPath: $navPath)
         .environment(\.isSplitViewDetail, true)
-        .environment(detailAsCover ? editSession : nil)
+        .environment(editSession)
         .id(doc.id)
     } else {
       ContentUnavailableView {
