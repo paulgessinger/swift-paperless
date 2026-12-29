@@ -83,7 +83,9 @@ struct DocumentDetailCover: View {
             }
             .tint(.primary)
             Button(role: .destructive, action: close) {
-              Label(localized: .app(.documentEditsDiscardAndClose), systemImage: "trash")
+              Label(
+                localized: .app(.documentEditsDiscardAndClose),
+                systemImage: "arrow.uturn.backward")
             }
             .tint(.red)
           }
