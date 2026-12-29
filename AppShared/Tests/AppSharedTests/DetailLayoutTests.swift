@@ -34,6 +34,13 @@ struct DetailLayoutTests {
     #expect(DetailField(rawValue: key).rawValue == key)
   }
 
+  @Test("Every field a deep link can name has an editor, except notes")
+  func deepLinkTargets() {
+    let withoutEditor = Route.Action.EditTarget.Field.allCases
+      .filter { !DetailField($0).isEditable }
+    #expect(withoutEditor == [.notes])
+  }
+
   @Test("A selection keeps its order and skips what can't be shown")
   func selection() {
     #expect(

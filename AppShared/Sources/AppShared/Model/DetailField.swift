@@ -6,8 +6,9 @@
 import DataModel
 import Foundation
 
-/// An element of the document detail view that can be hidden and moved.
-public enum DetailField: RawRepresentable, Hashable, Sendable {
+/// A field of a document in the detail view. ``DetailLayout`` says which of them
+/// can be hidden and moved.
+public enum DetailField: RawRepresentable, Hashable, Identifiable, Sendable {
   case field(DocumentField)
   /// The button that opens all of the document's custom fields. Only the detail
   /// view has it, so its key is none of paperless-ngx's.
@@ -26,6 +27,37 @@ public enum DetailField: RawRepresentable, Hashable, Sendable {
     case .field(let field): field.rawValue
     case .customFieldsButton: Self.customFieldsButtonKey
     }
+  }
+
+  public var id: Self { self }
+
+  /// Whether the detail view has an editor for the field. Notes have a screen of
+  /// their own instead.
+  public var isEditable: Bool {
+    switch self {
+    case .field(.title), .field(.asn), .field(.correspondent), .field(.documentType),
+      .field(.created), .field(.storagePath), .field(.owner), .field(.tags),
+      .field(.customField), .customFieldsButton:
+      true
+    case .field(.added), .field(.pageCount), .field(.notes), .field(.other): false
+    }
+  }
+
+  /// The field a deep link names.
+  public init(_ target: Route.Action.EditTarget.Field) {
+    self =
+      switch target {
+      case .title: .field(.title)
+      case .tags: .field(.tags)
+      case .asn: .field(.asn)
+      case .correspondent: .field(.correspondent)
+      case .documentType: .field(.documentType)
+      case .date: .field(.created)
+      case .storagePath: .field(.storagePath)
+      case .owner: .field(.owner)
+      case .customFields: .customFieldsButton
+      case .notes: .field(.notes)
+      }
   }
 }
 
