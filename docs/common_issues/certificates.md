@@ -1,30 +1,22 @@
 ---
 title: Certificates
 ---
-# Self-Signed Certificates for Hosting Swift Paperless
+# Self-signed certificates
 
-It has been verified that self-signed certificates work with **Swift Paperless** when properly configured. However, the certificate **must be imported into the iOS trust store** for it to be recognized. To verify that everything is set up correctly, **Safari should be able to connect to the server without displaying a certificate warning**.
+Swift Paperless works with self-signed certificates, as long as the certificate is in the iOS trust store. To check, open your server in Safari on the same device: if it loads without a certificate warning, the app can connect too.
 
-This guide explains how to create a self-signed certificate for hosting the **Paperless-ngx** backend securely. **Swift Paperless** is a native iOS client that connects to **Paperless-ngx**, a self-hosted document management system. This process ensures encrypted communication between Swift Paperless and the Paperless-ngx backend. It also covers mutual TLS (mTLS) for additional authentication security.
+This page shows how to create a certificate authority (CA) and a server certificate for Paperless-ngx with OpenSSL. It also covers [client certificates](#4-client-certificates-mutual-tls-mtls), in case your server requires mutual TLS (mTLS).
 
-## **Prerequisites**
-- OpenSSL installed on the system
-- A server where **Paperless-ngx** is hosted
+!!! note "Requirements for iOS"
+    - The server certificate must be signed by a separate CA certificate.
+    - Certificates can't be valid for more than 365 days, or they will be rejected.
+    - The server certificate must include the `subjectAltName` (SAN) extension.
+    - Client certificates must be exported to `.p12` with the `-legacy` flag.
 
-!!! tip "Important Notes"
-      - Apple platforms require the `-legacy` flag when exporting certificates to `.p12` format.
-      - Certificates **cannot** have a lifetime longer than **365 days**, or they will be rejected.
-      - A **separate CA certificate** is required, distinct from the server certificate.
-      - The **subjectAltName (SAN)** extension must be included in certificates for modern browsers and operating systems to recognize them as valid.
+!!! note "OpenSSL version"
+    The commands need OpenSSL 3 or newer. The `openssl` that ships with macOS is LibreSSL, which doesn't support all of the options used here. You can install OpenSSL with Homebrew (`brew install openssl`), and check which one you are using with `openssl version`.
 
----
-
-## **1. Creating a Certificate Authority (CA)**
-
-A Certificate Authority (CA) is required to sign the server certificate. This ensures proper certificate validation.
-
-!!! question "Why is a separate CA certificate needed?"
-      Having a CA certificate distinct from the server certificate allows multiple server and client certificates to be issued while maintaining trust across the system. Aside from this, empirically, the iOS network stack appears to reject connections where the server responds directly with a CA certificate.
+## Create a certificate authority
 
 ```bash
 openssl req \
@@ -37,20 +29,15 @@ openssl req \
   -subj "/CN=MyCA"
 ```
 
-This command generates:
+This creates the CA's private key, `ca.key`, and its public certificate, `ca.crt`. You will use both to sign the other certificates.
 
-- `ca.key`: Private key for the CA
-- `ca.crt`: Public CA certificate used to sign server certificates
+!!! question "Why a separate CA?"
+    iOS appears to reject connections if the server itself responds with a CA certificate. A separate CA also lets you issue several server and client certificates while only having to trust one.
 
----
+## Create a server certificate
 
-## **2. Creating a Self-Signed Server Certificate**
-The server certificate must be signed by the CA, ensuring secure communication between the client and server.
+First, create a private key and a certificate signing request:
 
-### **What is subjectAltName (SAN)?**
-The **subjectAltName (SAN)** field is an extension to X.509 certificates that allows specifying additional hostnames, IP addresses, or domain names for which the certificate is valid. Most modern browsers and applications require SAN to be present, as the `CN` (Common Name) field alone is no longer considered sufficient for validation.
-
-### **Generate a certificate signing request (CSR) with subjectAltName**
 ```bash
 openssl req \
   -newkey rsa:4096 \
@@ -61,7 +48,10 @@ openssl req \
   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
 ```
 
-### **Sign the certificate with the CA**
+`subjectAltName` lists the hostnames and IP addresses the certificate is valid for. Browsers and operating systems check this list, and most no longer accept a certificate that only sets the common name (`CN`).
+
+Then sign the request with your CA:
+
 ```bash
 openssl x509 \
   -req \
@@ -74,36 +64,22 @@ openssl x509 \
   -copy_extensions copyall
 ```
 
-This produces:
+Your Paperless-ngx server needs `server.key` (the private key) and `server.crt` (the signed certificate).
 
-- `server.key`: Private key for the *Paperless-ngx* backend server
-- `server.crt`: The signed server certificate
+To check when the certificate expires, run:
 
----
-
-## **3. Checking Certificate Validity**
-To confirm the certificate’s expiration date:
 ```bash
 openssl x509 -enddate -noout -in server.crt
 ```
-Ensure that the certificate does **not exceed 365 days**.
 
----
+## Client certificates (mTLS) { #4-client-certificates-mutual-tls-mtls }
 
-## **4. Client Certificates & Mutual TLS (mTLS)**
+With regular TLS, only the server proves its identity. With mutual TLS, the client has to present a certificate as well, so only devices that have one can connect to your server. Cloudflare has a [longer explanation of mTLS](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/).
 
-### **What is mTLS?**
-Mutual TLS (mTLS) is a security feature that ensures both the client and server authenticate each other. Unlike standard TLS, where only the server proves its identity, mTLS adds a layer of trust by requiring the client to present a valid certificate as well.
+### Create a client certificate
 
-This is useful for:
-- Securing communication between **Swift Paperless** and the **Paperless-ngx** backend
-- Restricting access to only authorized clients
+Create a private key and a certificate signing request:
 
-For more information on mTLS, see [Cloudflare's mTLS documentation](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/).
-
-### **Generating a Client Certificate**
-
-#### **Step 1: Generate the client certificate request**
 ```bash
 openssl req \
   -newkey rsa:4096 \
@@ -113,7 +89,8 @@ openssl req \
   -subj "/CN=client"
 ```
 
-#### **Step 2: Sign the client certificate with the CA**
+Then sign the request with your CA:
+
 ```bash
 openssl x509 \
   -req \
@@ -125,15 +102,11 @@ openssl x509 \
   -days 365
 ```
 
-This produces:
+This gives you the client's private key, `client.key`, and its signed certificate, `client.crt`.
 
-- `client.key`: Private key for the client
-- `client.crt`: Signed client certificate
+### Export it for iOS
 
----
-
-## **5. Converting the Client Certificate for Apple Platforms**
-Apple platforms require certificates in `.p12` format for secure storage and use. Use the following command with the `-legacy` flag:
+iOS needs the key and certificate combined in a single `.p12` file:
 
 ```bash
 openssl pkcs12 \
@@ -144,27 +117,12 @@ openssl pkcs12 \
   -legacy
 ```
 
-!!! question "Why is `-legacy` required?"
-      Without this flag, iOS and macOS may reject the certificate, causing authentication failures.
+Without `-legacy`, iOS and macOS may reject the file.
 
----
+### Test the connection
 
-## **6. Testing mTLS with cURL**
-To verify mTLS authentication:
+You can check that the server accepts the client certificate with curl. `--cacert` makes curl trust your CA:
+
 ```bash
-curl -L https://localhost:8443 --cert client.crt --key client.key
+curl -L https://localhost:8443 --cacert ca.crt --cert client.crt --key client.key
 ```
-If configured correctly, the server should accept the connection.
-
----
-
-## **7. Summary**
-- A **separate CA certificate** was created to sign other certificates.
-- A **server certificate** was generated and signed to enable HTTPS for **Paperless-ngx**.
-- **subjectAltName (SAN)** was included to ensure compatibility with modern browsers.
-- **mTLS** was explained, and a **client certificate** was created for authentication.
-- The client certificate was converted to **`.p12` format** for Apple compatibility.
-- The setup was verified by ensuring **Safari connects without certificate warnings**.
-- For further details on mTLS, refer to [Cloudflare's mTLS documentation](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls/).
-
-By following these steps, **Swift Paperless** can securely communicate with a self-hosted **Paperless-ngx** instance using strong encryption and authentication. 🚀
