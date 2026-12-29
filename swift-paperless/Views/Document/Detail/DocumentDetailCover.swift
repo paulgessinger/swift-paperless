@@ -81,9 +81,11 @@ struct DocumentDetailCover: View {
             Button(action: saveAndClose) {
               Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
             }
+            .tint(.primary)
             Button(role: .destructive, action: close) {
               Label(localized: .app(.documentEditsDiscardAndClose), systemImage: "trash")
             }
+            .tint(.red)
           }
         }
       } label: {

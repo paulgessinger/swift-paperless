@@ -762,12 +762,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         } label: {
           Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
         }
+        .tint(.primary)
       }
       Button(role: .destructive) {
         session.discard()
       } label: {
         Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
       }
+      .tint(.red)
     } label: {
       Label(localized: .app(.save), systemImage: "checkmark")
         .apply {
