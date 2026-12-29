@@ -15,7 +15,7 @@ import Testing
         fields.sorted { $0.key < $1.key }.map { .init(field: $0.key, value: .integer($0.value)) }))
   }
 
-  @Test("Only the attributes that differ count as changes")
+  @Test("Only the fields that differ count as changes")
   func changes() {
     var draft = DocumentDraft(document())
     #expect(!draft.hasChanges)

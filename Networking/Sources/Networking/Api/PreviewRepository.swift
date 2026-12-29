@@ -294,7 +294,7 @@ public class PreviewRepository: Repository {
   }
 
   public func update(
-    document: Document, changing _: Set<DocumentAttribute>, removingInboxTags _: Bool
+    document: Document, changing _: Set<WritableDocumentField>, removingInboxTags _: Bool
   ) async throws -> Document { document }
   public func removeInboxTags(documentID: UInt) async throws -> Document {
     guard var document = documents[documentID] else {

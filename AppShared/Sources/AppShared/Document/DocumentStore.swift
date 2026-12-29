@@ -642,7 +642,7 @@ public final class DocumentStore: Sendable {
     imagePipeline.loadImage(with: request) { _ in }
   }
 
-  /// Writes the draft's changed attributes in one request, and nothing if there
+  /// Writes the draft's changed fields in one request, and nothing if there
   /// are none. The inbox tags go with it if the server setting asks for that.
   public func updateDocument(_ draft: DocumentDraft) async throws -> Document {
     let id = draft.saved.id

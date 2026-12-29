@@ -16,7 +16,7 @@ public class NullRepository: Repository {
   public init() {}
 
   public func update(
-    document _: Document, changing _: Set<DocumentAttribute>, removingInboxTags _: Bool
+    document _: Document, changing _: Set<WritableDocumentField>, removingInboxTags _: Bool
   ) async throws -> Document { throw NotImplemented() }
   public func removeInboxTags(documentID _: UInt) async throws -> Document {
     throw NotImplemented()

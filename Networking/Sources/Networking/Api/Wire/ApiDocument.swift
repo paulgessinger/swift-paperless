@@ -90,8 +90,8 @@ extension ApiDocumentDuplicate {
 
 // MARK: - Wire type for updating documents
 //
-// Carries only the attributes that changed. A missing key leaves the server's
-// value alone, while `null` clears it, so a clearable attribute is an optional
+// Carries only the fields that changed. A missing key leaves the server's
+// value alone, while `null` clears it, so a clearable field is an optional
 // `NullCodable`: `nil` is left out, `NullCodable(nil)` is sent as `null`.
 // `DateOnlyCodable` keeps `created` as YYYY-MM-DD.
 
@@ -114,9 +114,9 @@ struct ApiDocumentUpdate: Encodable, Sendable {
 }
 
 extension ApiDocumentUpdate {
-  init(from document: Document, changing attributes: Set<DocumentAttribute>) {
-    for attribute in attributes {
-      switch attribute {
+  init(from document: Document, changing fields: Set<WritableDocumentField>) {
+    for field in fields {
+      switch field {
       case .title: title = document.title
       case .asn: archive_serial_number = NullCodable(wrappedValue: document.asn)
       case .documentType: document_type = NullCodable(wrappedValue: document.documentType)

@@ -1421,10 +1421,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
   // MARK: - Documents (pessimistic write-through + cache fallback)
 
   public func update(
-    document: Document, changing attributes: Set<DocumentAttribute>, removingInboxTags: Bool
+    document: Document, changing fields: Set<WritableDocumentField>, removingInboxTags: Bool
   ) async throws -> Document {
     let updated = try await wrapped.update(
-      document: document, changing: attributes, removingInboxTags: removingInboxTags)
+      document: document, changing: fields, removingInboxTags: removingInboxTags)
     await writeThrough(updated, "update(document:changing:removingInboxTags:)")
     return updated
   }

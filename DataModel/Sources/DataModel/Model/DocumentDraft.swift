@@ -5,8 +5,9 @@
 
 import Foundation
 
-/// A document property the app can write to the server.
-public enum DocumentAttribute: CaseIterable, Hashable, Sendable {
+/// A part of a document the app can write to the server, unlike ``DocumentField``,
+/// which lists what it can display.
+public enum WritableDocumentField: CaseIterable, Hashable, Sendable {
   case title
   case asn
   case documentType
@@ -19,45 +20,48 @@ public enum DocumentAttribute: CaseIterable, Hashable, Sendable {
   case customFields
 }
 
+extension WritableDocumentField {
+  /// Compares and copies the field's value between two documents.
+  fileprivate struct Accessor {
+    let differs: (Document, Document) -> Bool
+    let copy: (inout Document, Document) -> Void
+
+    init<Value: Equatable>(
+      _ property: WritableKeyPath<Document, Value>,
+      isSame: @escaping (Value, Value) -> Bool = { $0 == $1 }
+    ) {
+      differs = { !isSame($0[keyPath: property], $1[keyPath: property]) }
+      copy = { $0[keyPath: property] = $1[keyPath: property] }
+    }
+  }
+
+  fileprivate var accessor: Accessor {
+    switch self {
+    case .title: Accessor(\.title)
+    case .asn: Accessor(\.asn)
+    case .documentType: Accessor(\.documentType)
+    case .correspondent: Accessor(\.correspondent)
+    case .created: Accessor(\.created) { Calendar.current.isDate($0, inSameDayAs: $1) }
+    case .tags: Accessor(\.tags) { Set($0) == Set($1) }
+    case .storagePath: Accessor(\.storagePath)
+    case .owner: Accessor(\.owner)
+    case .permissions: Accessor(\.permissions)
+    case .customFields: Accessor(\.customFields) { Set($0.values) == Set($1.values) }
+    }
+  }
+}
+
 extension Document {
-  /// The writable attributes whose values differ from `other`. The order of tags
+  /// The writable fields whose values differ from `other`. The order of tags
   /// and custom fields and the time of day of `created` don't count, since the
   /// server keeps none of them.
-  public func changedAttributes(from other: Document) -> Set<DocumentAttribute> {
-    Set(DocumentAttribute.allCases.filter { differs(from: other, in: $0) })
+  public func changedFields(from other: Document) -> Set<WritableDocumentField> {
+    Set(WritableDocumentField.allCases.filter { $0.accessor.differs(self, other) })
   }
 
-  private func differs(from other: Document, in attribute: DocumentAttribute) -> Bool {
-    switch attribute {
-    case .title: title != other.title
-    case .asn: asn != other.asn
-    case .documentType: documentType != other.documentType
-    case .correspondent: correspondent != other.correspondent
-    case .created: !Calendar.current.isDate(created, inSameDayAs: other.created)
-    case .tags: Set(tags) != Set(other.tags)
-    case .storagePath: storagePath != other.storagePath
-    case .owner: owner != other.owner
-    case .permissions: permissions != other.permissions
-    case .customFields: Set(customFields.values) != Set(other.customFields.values)
-    }
-  }
-
-  /// Takes over the values `other` has for `attributes`.
-  public mutating func copy(_ attributes: Set<DocumentAttribute>, from other: Document) {
-    for attribute in attributes {
-      switch attribute {
-      case .title: title = other.title
-      case .asn: asn = other.asn
-      case .documentType: documentType = other.documentType
-      case .correspondent: correspondent = other.correspondent
-      case .created: created = other.created
-      case .tags: tags = other.tags
-      case .storagePath: storagePath = other.storagePath
-      case .owner: owner = other.owner
-      case .permissions: permissions = other.permissions
-      case .customFields: customFields = other.customFields
-      }
-    }
+  /// Takes over the values `other` has for `fields`.
+  public mutating func copy(_ fields: Set<WritableDocumentField>, from other: Document) {
+    for field in fields { field.accessor.copy(&self, other) }
   }
 }
 
@@ -73,8 +77,8 @@ public struct DocumentDraft: Equatable, Sendable {
     edited = document
   }
 
-  public var changes: Set<DocumentAttribute> {
-    edited.changedAttributes(from: saved)
+  public var changes: Set<WritableDocumentField> {
+    edited.changedFields(from: saved)
   }
 
   public var hasChanges: Bool { !changes.isEmpty }
