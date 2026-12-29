@@ -291,7 +291,7 @@ public protocol CachingBackend: AnyObject, Sendable {
   ///
   /// When a comparison is due (`Database.attributesComparedAt` is unset or
   /// older than ``DocumentSweepPolicy/attributeComparisonInterval``) the pass
-  /// lists the documents' ``DocumentAttributes`` instead of their ids and
+  /// lists the documents' ``DocumentSyncSnapshot`` instead of their ids and
   /// also fetches every cached document whose row differs from them
   /// (`Database.documentIDsDiffering`). These are the changes that leave
   /// `modified` alone: a tag, correspondent, document type, storage path or
@@ -1547,8 +1547,8 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.orderedDocumentIDs(filter: filter)
   }
 
-  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
-    try await wrapped.documentAttributes(filter: filter)
+  public func documentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot] {
+    try await wrapped.documentSyncSnapshots(filter: filter)
   }
 
   @discardableResult
@@ -1580,13 +1580,13 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
         !(0..<DocumentSweepPolicy.attributeComparisonInterval).contains(
           comparedAt.timeIntervalSince($0))
       } ?? true)
-    var listed: [DocumentAttributes]?
+    var listed: [DocumentSyncSnapshot]?
     // A server that cannot answer the comparison's list still gets the id
     // sweep. The failure is thrown once that is done.
     var comparisonFailure: (any Error)?
     if compares {
       do {
-        listed = try await wrapped.documentAttributes(filter: .empty)
+        listed = try await wrapped.documentSyncSnapshots(filter: .empty)
       } catch let error where !error.isCancellationError {
         comparisonFailure = error
       }

@@ -144,7 +144,7 @@ struct DocumentAttributeReconcileTests {
     let result = await harness.session.reconcileDocuments(force: true)
 
     #expect(result.isClean)
-    #expect(await requests.count("documentAttributes") == 1)
+    #expect(await requests.count("documentSyncSnapshots") == 1)
     #expect(await requests.count("documentsByID") == 0)
     #expect(try await Self.cached(harness, 4)?.tags == [9, 8, 7])
     let run = try #require(try await harness.database.syncRuns().first { $0.step == "reconcile" })
@@ -167,7 +167,7 @@ struct DocumentAttributeReconcileTests {
 
     #expect(await harness.session.reconcileDocuments(force: true).isClean)
 
-    #expect(await requests.count("documentAttributes") == 0)
+    #expect(await requests.count("documentSyncSnapshots") == 0)
     #expect(try await Self.cached(harness, 1)?.tags == [3, 1, 2])
     #expect(try await Self.cached(harness, 2) == nil)
     #expect(try await Self.cached(harness, 3) != nil)
@@ -177,7 +177,7 @@ struct DocumentAttributeReconcileTests {
 
     #expect(await harness.session.reconcileDocuments(force: true).isClean)
 
-    #expect(await requests.count("documentAttributes") == 1)
+    #expect(await requests.count("documentSyncSnapshots") == 1)
     #expect(try await Self.cached(harness, 1)?.tags == [3])
   }
 
@@ -188,7 +188,7 @@ struct DocumentAttributeReconcileTests {
     var changed = Self.old(1)
     changed.correspondent = nil
     _ = try await harness.transient.update(document: changed)
-    harness.transient.documentAttributesError = URLError(.timedOut)
+    harness.transient.documentSyncSnapshotsError = URLError(.timedOut)
 
     #expect(await harness.session.reconcileDocuments(force: true).failed)
 
@@ -197,7 +197,7 @@ struct DocumentAttributeReconcileTests {
     // The id sweep ran all the same.
     #expect(try await Self.cached(harness, 2) == nil)
 
-    harness.transient.documentAttributesError = nil
+    harness.transient.documentSyncSnapshotsError = nil
     #expect(await harness.session.reconcileDocuments(force: true).isClean)
 
     #expect(try await Self.comparedAt(harness) != nil)
@@ -266,7 +266,7 @@ struct DocumentAttributeReconcileTests {
     #expect(try await Self.cached(harness, 1)?.tags == [8])
     #expect(try await Self.cached(harness, 2)?.tags == [8])
     // The sweep compared after the delta and found nothing left to fetch.
-    #expect(await requests.count("documentAttributes") == 1)
+    #expect(await requests.count("documentSyncSnapshots") == 1)
     #expect(await requests.count("documentsByID") == 0)
     let run = try #require(try await harness.database.syncRuns().first { $0.step == "reconcile" })
     #expect(run.message == nil)

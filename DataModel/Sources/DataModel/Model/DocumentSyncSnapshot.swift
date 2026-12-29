@@ -2,7 +2,7 @@ import Foundation
 
 /// What the document sweep compares against a cached document: `modified`, and
 /// the references the server can change without moving it.
-public struct DocumentAttributes: Sendable, Equatable {
+public struct DocumentSyncSnapshot: Sendable, Equatable {
   public var id: UInt
   public var modified: Date?
   public var correspondent: UInt?

@@ -54,7 +54,7 @@ struct DocumentAttributeComparisonTests {
       customFields: CustomFieldRawEntryList(fields ?? everyValue))
   }
 
-  private func differing(_ attributes: [DocumentAttributes]) async throws -> [UInt] {
+  private func differing(_ attributes: [DocumentSyncSnapshot]) async throws -> [UInt] {
     try await database.documentIDsDiffering(from: attributes, serverID: server).sorted()
   }
 
@@ -78,13 +78,13 @@ struct DocumentAttributeComparisonTests {
     ]
     try await database.upsertDocuments(documents, serverID: server)
 
-    #expect(try await differing(documents.map(DocumentAttributes.init)) == [])
+    #expect(try await differing(documents.map(DocumentSyncSnapshot.init)) == [])
   }
 
   @Test("The order of tags and of custom fields makes no difference")
   func order() async throws {
     try await database.upsertDocuments([document(1)], serverID: server)
-    var reordered = DocumentAttributes(document(1))
+    var reordered = DocumentSyncSnapshot(document(1))
     reordered.tags = [2, 7, 1]
     reordered.customFields.values.reverse()
 
@@ -95,9 +95,9 @@ struct DocumentAttributeComparisonTests {
   func owner() async throws {
     try await database.upsertDocuments(
       [document(1, owner: .unset), document(2, owner: .none)], serverID: server)
-    var none = DocumentAttributes(document(1))
+    var none = DocumentSyncSnapshot(document(1))
     none.owner = .none
-    var unset = DocumentAttributes(document(2))
+    var unset = DocumentSyncSnapshot(document(2))
     unset.owner = .unset
 
     #expect(try await differing([none, unset]) == [])
@@ -109,7 +109,7 @@ struct DocumentAttributeComparisonTests {
     try await store("3.0", document: 1, field: 6)
     try await store("[2, 5]", document: 1, field: 12)
 
-    #expect(try await differing([DocumentAttributes(document(1))]) == [])
+    #expect(try await differing([DocumentSyncSnapshot(document(1))]) == [])
   }
 
   @Test("A document read back from its row does not differ from it")
@@ -120,7 +120,7 @@ struct DocumentAttributeComparisonTests {
       stored.append(try #require(try await database.document(serverID: server, id: id)))
     }
 
-    #expect(try await differing(stored.map(DocumentAttributes.init)) == [])
+    #expect(try await differing(stored.map(DocumentSyncSnapshot.init)) == [])
   }
 
   @Test(
@@ -132,7 +132,7 @@ struct DocumentAttributeComparisonTests {
     ])
   func changed(_ what: String) async throws {
     try await database.upsertDocuments([document(1), document(2)], serverID: server)
-    var attributes = DocumentAttributes(document(1))
+    var attributes = DocumentSyncSnapshot(document(1))
     switch what {
     case "modified": attributes.modified = attributes.modified?.addingTimeInterval(0.001)
     case "correspondent": attributes.correspondent = nil
@@ -150,7 +150,7 @@ struct DocumentAttributeComparisonTests {
     default: Issue.record("unknown case \(what)")
     }
 
-    #expect(try await differing([attributes, DocumentAttributes(document(2))]) == [1])
+    #expect(try await differing([attributes, DocumentSyncSnapshot(document(2))]) == [1])
   }
 
   @Test(
@@ -158,7 +158,7 @@ struct DocumentAttributeComparisonTests {
     arguments: ["listed", "stored", "storedInvalid"])
   func unknownValue(_ side: String) async throws {
     try await database.upsertDocuments([document(1), document(2)], serverID: server)
-    var attributes = [DocumentAttributes(document(1)), DocumentAttributes(document(2))]
+    var attributes = [DocumentSyncSnapshot(document(1)), DocumentSyncSnapshot(document(2))]
     switch side {
     case "listed":
       attributes[0].customFields.values[4].value = .unknown
@@ -184,7 +184,7 @@ struct DocumentAttributeComparisonTests {
     try await database.upsertDocuments([document(2, tags: [1])], serverID: other)
 
     #expect(
-      try await differing([DocumentAttributes(document(1)), DocumentAttributes(document(2))])
+      try await differing([DocumentSyncSnapshot(document(1)), DocumentSyncSnapshot(document(2))])
         == [])
   }
 
@@ -192,7 +192,7 @@ struct DocumentAttributeComparisonTests {
   func manyDocuments() async throws {
     let documents = (1...2200).map { document(UInt($0), fields: [entry(1, .integer($0))]) }
     try await database.upsertDocuments(documents, serverID: server)
-    var attributes = documents.map(DocumentAttributes.init)
+    var attributes = documents.map(DocumentSyncSnapshot.init)
     attributes[0].tags = []
     attributes[1700].correspondent = nil
     attributes[2199].customFields.values[0].value = .integer(0)
@@ -203,7 +203,7 @@ struct DocumentAttributeComparisonTests {
   @Test("The comparison stops when its task is cancelled")
   func cancellation() async throws {
     try await database.upsertDocuments([document(1)], serverID: server)
-    let attributes = [DocumentAttributes(document(1))]
+    let attributes = [DocumentSyncSnapshot(document(1))]
     let task = Task { [database, server] in
       await Task.yield()
       while !Task.isCancelled { await Task.yield() }

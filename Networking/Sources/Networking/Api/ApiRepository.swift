@@ -781,13 +781,13 @@ extension ApiRepository: Repository {
     return try await pageDocumentIDs(filter: filter, stableOrdering: true)
   }
 
-  /// The attribute projection in a few very large pages, like the id
+  /// The sync snapshots in a few very large pages, like the id
   /// projection it extends.
-  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
-    Logger.networking.notice("Getting document attributes for filter")
-    let cursor = try PageCursor<ApiDocumentAttributes>(
+  public func documentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot] {
+    Logger.networking.notice("Getting document sync snapshots for filter")
+    let cursor = try PageCursor<ApiDocumentSyncSnapshot>(
       repository: self,
-      initialURL: url(.documentAttributes(filter: filter, searchApi: searchApi)))
+      initialURL: url(.documentSyncSnapshots(filter: filter, searchApi: searchApi)))
     return try await cursor.collectAll().map(\.domain)
   }
 

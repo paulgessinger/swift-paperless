@@ -207,11 +207,11 @@ extension Endpoint {
       ])
   }
 
-  /// The first page of the attribute projection of the documents matching
+  /// The first page of the sync snapshots of the documents matching
   /// `filter`, 25,000 to a page. Ordered by `id`, which is unique: the result
   /// is consumed as a set, and paging a non-unique ordering drops rows across
   /// page boundaries.
-  static func documentAttributes(
+  static func documentSyncSnapshots(
     filter: FilterState, searchApi: FilterState.SearchApi = .legacy
   ) -> Endpoint {
     var filter = filter
@@ -219,7 +219,7 @@ extension Endpoint {
     filter.sortOrder = .ascending
     return documents(
       page: 1, filter: filter, pageSize: 25000, searchApi: searchApi,
-      fields: ApiDocumentAttributes.fields)
+      fields: ApiDocumentSyncSnapshot.fields)
   }
 
   /// One page holding the documents with the given ids, full shape. Needs

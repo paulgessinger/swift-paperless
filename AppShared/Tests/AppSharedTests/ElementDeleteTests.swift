@@ -73,7 +73,7 @@ struct ElementDeleteTests {
   /// Counts the transient's attribute comparisons.
   private actor Comparisons {
     private(set) var count = 0
-    func note(_ name: String) { if name == "documentAttributes" { count += 1 } }
+    func note(_ name: String) { if name == "documentSyncSnapshots" { count += 1 } }
   }
 
   private static func comparisons(_ harness: StoreHarness) -> Comparisons {

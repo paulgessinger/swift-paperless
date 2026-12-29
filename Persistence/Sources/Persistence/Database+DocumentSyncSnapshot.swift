@@ -25,7 +25,7 @@ extension Database {
   /// written between two slices is compared as it is then. Throws
   /// `CancellationError` between slices.
   public func documentIDsDiffering(
-    from attributes: [DocumentAttributes], serverID: UUID
+    from attributes: [DocumentSyncSnapshot], serverID: UUID
   ) async throws -> [UInt] {
     var differing: [UInt] = []
     var start = attributes.startIndex
@@ -41,10 +41,10 @@ extension Database {
   }
 
   private static func documentIDsDiffering(
-    _ db: GRDB.Database, from listed: ArraySlice<DocumentAttributes>, serverID: UUID
+    _ db: GRDB.Database, from listed: ArraySlice<DocumentSyncSnapshot>, serverID: UUID
   ) throws -> [UInt] {
     let ids = "[" + listed.map { String($0.id) }.joined(separator: ",") + "]"
-    var cached: [UInt: CachedAttributes] = [:]
+    var cached: [UInt: CachedSnapshot] = [:]
     // `modified` is read as the stored REAL: GRDB's `Date` decoding of a
     // number assumes the 1970 epoch.
     let rows = try Row.fetchCursor(
@@ -56,7 +56,7 @@ extension Database {
           """),
       arguments: [serverID, ids])
     while let row = try rows.next() {
-      cached[row[0]] = CachedAttributes(
+      cached[row[0]] = CachedSnapshot(
         modified: row[1], correspondent: row[2], documentType: row[3], storagePath: row[4],
         owner: row[5])
     }
@@ -85,8 +85,8 @@ extension Database {
   }
 }
 
-/// What a cached document's row and child rows hold of ``DocumentAttributes``.
-private struct CachedAttributes {
+/// What a cached document's row and child rows hold of ``DocumentSyncSnapshot``.
+private struct CachedSnapshot {
   var modified: Double?
   var correspondent: UInt?
   var documentType: UInt?
@@ -96,7 +96,7 @@ private struct CachedAttributes {
   /// Each field's values as stored JSON, in position order.
   var customFields: [UInt: [String]] = [:]
 
-  func differs(from listed: DocumentAttributes) -> Bool {
+  func differs(from listed: DocumentSyncSnapshot) -> Bool {
     let listedOwner: UInt? = if case .user(let id) = listed.owner { id } else { nil }
     if modified != listed.modified?.timeIntervalSinceReferenceDate
       || correspondent != listed.correspondent || documentType != listed.documentType
