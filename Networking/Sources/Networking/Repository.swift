@@ -110,12 +110,12 @@ public protocol Repository<Documents, Tasks>: Sendable {
   /// ``pagedOrderedDocumentIDs(filter:)``.
   func orderedDocumentIDs(filter: FilterState) async throws -> [UInt]
 
-  /// The ``DocumentAttributes`` of every document matching a query, in id
+  /// The ``DocumentSyncSnapshot`` of every document matching a query, in id
   /// order: what the document sweep compares against the cached rows.
   ///
   /// No default, for the reason ``documentIDs(filter:)`` has none; conformers
-  /// that can't project server-side call ``pagedDocumentAttributes(filter:)``.
-  func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes]
+  /// that can't project server-side call ``pagedDocumentSyncSnapshots(filter:)``.
+  func documentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot]
 
   func nextAsn() async throws -> UInt
 
@@ -323,13 +323,14 @@ extension Repository {
     try await pageIDs(filter: filter)
   }
 
-  /// Fallback for `documentAttributes(filter:)`: the attributes of the full
+  /// Fallback for `documentSyncSnapshots(filter:)`: the snapshots of the full
   /// documents, paged in id order like ``pagedDocumentIDs(filter:)``.
-  public func pagedDocumentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
+  public func pagedDocumentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot]
+  {
     var filter = filter
     filter.sortField = .other("id")
     filter.sortOrder = .ascending
-    return try await page(filter: filter, DocumentAttributes.init)
+    return try await page(filter: filter, DocumentSyncSnapshot.init)
   }
 
   private func pageIDs(filter: FilterState) async throws -> [UInt] {

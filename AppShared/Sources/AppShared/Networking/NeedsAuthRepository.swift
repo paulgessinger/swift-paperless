@@ -172,8 +172,8 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
     try await intercept { try await wrapped.orderedDocumentIDs(filter: filter) }
   }
 
-  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
-    try await intercept { try await wrapped.documentAttributes(filter: filter) }
+  public func documentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot] {
+    try await intercept { try await wrapped.documentSyncSnapshots(filter: filter) }
   }
 
   public func nextAsn() async throws -> UInt {

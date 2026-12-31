@@ -21,23 +21,25 @@ extension Common.SchemeToken where Value == Color {
   }
 }
 
-enum TransitionID: Hashable {
-  case doc
-  case tags
-  case date
-  case asn
-  case correspondent
-  case documentType
-  case storagePath
-  case owner
+/// Large list and detail views that never show as popovers. Metadata, notes and
+/// content cover the full screen on compact width; the rest are sheets.
+enum AuxiliarySheet: Identifiable, Hashable {
   case metadata
   case notes
   case content
   case duplicates
-  case title
-  case customFields
-  case customField(UInt)
+  case shareLink
   case detailFields
+
+  var id: Self { self }
+}
+
+/// What a zoom transition starts from, named after what it opens.
+enum TransitionID: Hashable {
+  /// The full screen preview.
+  case doc
+  case editor(DetailField)
+  case sheet(AuxiliarySheet)
 }
 
 enum AspectLabel {

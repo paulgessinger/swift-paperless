@@ -6,17 +6,17 @@ import Testing
 @testable import Networking
 
 @Suite
-struct ApiDocumentAttributesTest {
+struct ApiDocumentSyncSnapshotTest {
   private let decoder = makeDecoder(tz: TimeZone(secondsFromGMT: 60 * 60)!)
 
   /// A response of paperless-ngx 3.6.0 in a zone an hour ahead of UTC.
-  private func attributes() throws -> [DocumentAttributes] {
+  private func attributes() throws -> [DocumentSyncSnapshot] {
     let data = try #require(testData("Data/Document/attributes.json"))
-    return try decoder.decode(ListResponse<ApiDocumentAttributes>.self, from: data)
+    return try decoder.decode(ListResponse<ApiDocumentSyncSnapshot>.self, from: data)
       .results.map(\.domain)
   }
 
-  private func values(_ attributes: DocumentAttributes) -> [UInt: CustomFieldRawValue] {
+  private func values(_ attributes: DocumentSyncSnapshot) -> [UInt: CustomFieldRawValue] {
     Dictionary(uniqueKeysWithValues: attributes.customFields.map { ($0.field, $0.value) })
   }
 
@@ -84,14 +84,14 @@ struct ApiDocumentAttributesTest {
     // The projection's fields of a full response, decoded as both types.
     let data = try #require(testData("Data/Document/full.json"))
     let full = try decoder.decode(ApiDocument.self, from: data).domain
-    let projected = try decoder.decode(ApiDocumentAttributes.self, from: data).domain
+    let projected = try decoder.decode(ApiDocumentSyncSnapshot.self, from: data).domain
 
-    #expect(projected == DocumentAttributes(full))
+    #expect(projected == DocumentSyncSnapshot(full))
   }
 
   @Test("The request asks for the compared fields of every document, by id")
   func request() throws {
-    let endpoint = Endpoint.documentAttributes(filter: .empty)
+    let endpoint = Endpoint.documentSyncSnapshots(filter: .empty)
     let url = try #require(endpoint.url(url: URL(string: "https://example.com")!))
     let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
     func value(_ name: String) -> String? { items.first { $0.name == name }?.value }

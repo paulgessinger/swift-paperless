@@ -14,100 +14,26 @@ import Persistence
 import SwiftUI
 import os
 
-/// Per-field editors. On regular size class these render as popovers anchored
-/// to the source aspect; on compact they adapt back to sheets. Splitting these
-/// out from the auxiliary, always-sheet presentations lets each anchor
-/// independently.
-private enum FieldEdit: Identifiable, Hashable {
-  case title
-  case tags
-  case asn
-  case correspondent
-  case documentType
-  case date
-  case storagePath
-  case owner
-  case customFields
-  case customField(UInt)
-
-  var id: Self { self }
-
-  init?(field: Route.Action.EditTarget.Field) {
-    switch field {
-    case .title: self = .title
-    case .tags: self = .tags
-    case .asn: self = .asn
-    case .correspondent: self = .correspondent
-    case .documentType: self = .documentType
-    case .date: self = .date
-    case .storagePath: self = .storagePath
-    case .owner: self = .owner
-    case .customFields: self = .customFields
-    case .notes: return nil
-    }
-  }
-
-  var transitionID: TransitionID {
-    switch self {
-    case .title: .title
-    case .tags: .tags
-    case .asn: .asn
-    case .correspondent: .correspondent
-    case .documentType: .documentType
-    case .date: .date
-    case .storagePath: .storagePath
-    case .owner: .owner
-    case .customFields: .customFields
-    case .customField(let id): .customField(id)
-    }
-  }
-
-  /// `nil` for a field that isn't edited in the panel.
-  init?(_ field: DetailField) {
-    switch field {
-    case .field(.asn): self = .asn
-    case .field(.correspondent): self = .correspondent
-    case .field(.documentType): self = .documentType
-    case .field(.created): self = .date
-    case .field(.storagePath): self = .storagePath
-    case .field(.owner): self = .owner
-    case .field(.tags): self = .tags
-    case .field(.customField(let id)): self = .customField(id)
-    case .customFieldsButton: self = .customFields
-    case .field: return nil
-    }
-  }
-
-  var detents: Set<PresentationDetent> {
+/// How a field's editor is presented: a popover anchored to the field on regular
+/// width, which adapts to a sheet on compact width.
+extension DetailField {
+  fileprivate var detents: Set<PresentationDetent> {
     switch self {
     // The text field takes focus on appear, which forces the sheet to full height anyway.
-    case .title: [.large]
-    case .asn, .date: [.fraction(0.25), .medium]
+    case .field(.title): [.large]
+    case .field(.asn), .field(.created): [.fraction(0.25), .medium]
     default: [.medium, .large]
     }
   }
 
-  var popoverSize: CGSize {
+  fileprivate var popoverSize: CGSize {
     switch self {
-    case .title: CGSize(width: 480, height: 240)
-    case .asn: CGSize(width: 380, height: 240)
-    case .date: CGSize(width: 380, height: 440)
+    case .field(.title): CGSize(width: 480, height: 240)
+    case .field(.asn): CGSize(width: 380, height: 240)
+    case .field(.created): CGSize(width: 380, height: 440)
     default: CGSize(width: 420, height: 520)
     }
   }
-}
-
-/// Large list and detail views that never show as popovers. Metadata, notes and
-/// content cover the full screen on compact width; the rest are sheets.
-private enum AuxiliarySheet: Identifiable, Hashable {
-  case metadata
-  case notes
-  case content
-  case duplicates
-  case shareLink
-  case detailFields
-
-  var id: Self { self }
 }
 
 @MainActor
@@ -132,7 +58,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   /// Cancelled when this view disappears, so it can't open over another screen.
   @State private var openingDocument: Task<Void, Never>?
 
-  @State private var activeFieldEdit: FieldEdit? = nil
+  /// The field whose editor is open.
+  @State private var editedField: DetailField? = nil
   @State private var activeSheet: AuxiliarySheet? = nil
   @State private var showPreview = false
   @State private var previewPage = 0
@@ -187,21 +114,21 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     routeManager.pendingRoute = nil
     switch edit {
     case .none:
-      activeFieldEdit = nil
+      editedField = nil
       if activeSheet == .notes {
         activeSheet = nil
       }
     case .field(let field):
-      if let fieldEdit = FieldEdit(field: field) {
+      if field == .notes {
+        activeSheet = .notes
+      } else {
         // Edit popovers anchor to rows inside the inspector on iPad. Force
         // it open so the deep link doesn't silently no-op when the user
         // had previously collapsed the inspector.
         if usesInspectorLayout {
           showEditInspector = true
         }
-        activeFieldEdit = fieldEdit
-      } else if field == .notes {
-        activeSheet = .notes
+        editedField = DetailField(field)
       }
     case .all:
       if usesInspectorLayout {
@@ -211,7 +138,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       if usesInspectorLayout {
         showEditInspector = false
       }
-      activeFieldEdit = nil
+      editedField = nil
       if activeSheet == .notes {
         activeSheet = nil
       }
@@ -293,18 +220,20 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   /// The editor for a field. Shown from the field's element in the panel, or from
   /// the panel itself for a field that is hidden.
   @ViewBuilder
-  private func editor(for field: FieldEdit) -> some View {
+  private func editor(for field: DetailField) -> some View {
     switch field {
-    case .title: TitleEditSheet(viewModel: viewModel)
-    case .tags: TagsEditSheet(viewModel: viewModel)
-    case .asn: AsnEditSheet(viewModel: viewModel)
-    case .correspondent: CorrespondentEditSheet(viewModel: viewModel)
-    case .documentType: DocumentTypeEditSheet(viewModel: viewModel)
-    case .date: DateEditSheet(viewModel: viewModel)
-    case .storagePath: StoragePathEditSheet(viewModel: viewModel)
-    case .owner: OwnerEditSheet(viewModel: viewModel)
-    case .customFields: CustomFieldsEditSheet(viewModel: viewModel)
-    case .customField(let id): CustomFieldsEditSheet(viewModel: viewModel, singleField: id)
+    case .field(.title): TitleEditSheet(viewModel: viewModel)
+    case .field(.tags): TagsEditSheet(viewModel: viewModel)
+    case .field(.asn): AsnEditSheet(viewModel: viewModel)
+    case .field(.correspondent): CorrespondentEditSheet(viewModel: viewModel)
+    case .field(.documentType): DocumentTypeEditSheet(viewModel: viewModel)
+    case .field(.created): DateEditSheet(viewModel: viewModel)
+    case .field(.storagePath): StoragePathEditSheet(viewModel: viewModel)
+    case .field(.owner): OwnerEditSheet(viewModel: viewModel)
+    case .field(.customField(let id)): CustomFieldsEditSheet(viewModel: viewModel, singleField: id)
+    case .customFieldsButton: CustomFieldsEditSheet(viewModel: viewModel)
+    // Not editable, see `DetailField.isEditable`.
+    case .field(.added), .field(.pageCount), .field(.notes), .field(.other): EmptyView()
     }
   }
 
@@ -315,17 +244,16 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       canViewCustomFields: store.permissions.test(.view, for: .customField))
   }
 
-  /// The active edit if its field has no element to anchor the editor to: a deep
-  /// link can ask for a hidden field.
-  private var unanchoredFieldEdit: Binding<FieldEdit?> {
+  /// The edited field if it has no element to anchor the editor to: a deep link
+  /// can ask for a hidden field.
+  private var unanchoredEditedField: Binding<DetailField?> {
     Binding(
       get: {
-        guard let active = activeFieldEdit, active != .title,
-          !visibleFields.contains(where: { FieldEdit($0) == active })
+        guard let editedField, editedField != .field(.title), !visibleFields.contains(editedField)
         else { return nil }
-        return active
+        return editedField
       },
-      set: { activeFieldEdit = $0 })
+      set: { editedField = $0 })
   }
 
   private func aspect(
@@ -333,13 +261,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     accessory: EditableAspect.Accessory? = nil,
     openItems: [EditableAspect.OpenItem] = []
   ) -> some View {
-    let edit = FieldEdit(field)
-    return EditableAspect(
+    EditableAspect(
       title: showsName ? field.localizedName(customFields: store.customFields) : nil,
       label: label,
       systemImage: field.systemImage(customFields: store.customFields),
-      action: { activeFieldEdit = edit },
-      transitionID: edit?.transitionID,
+      action: { editedField = field },
+      transitionID: .editor(field),
       namespace: namespace,
       accessory: accessory ?? editAccessory,
       wide: DetailLayout.isWide(field, customFields: store.customFields),
@@ -395,8 +322,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           title: customField.name,
           ids: ids,
           systemImage: field.systemImage(customFields: store.customFields),
-          action: { activeFieldEdit = .customField(id) },
-          transitionID: .customField(id),
+          action: { editedField = field },
+          transitionID: .editor(field),
           namespace: namespace,
           accessory: editAccessory,
           open: openDocument(id:))
@@ -410,9 +337,9 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     DocumentTagsSection(
       tags: viewModel.document.tags.map { store.tags[$0] },
       action: {
-        activeFieldEdit = .tags
+        editedField = .field(.tags)
       },
-      transitionID: .tags,
+      transitionID: .editor(.field(.tags)),
       namespace: namespace,
       enabled: store.userCanChange(document: viewModel.savedDocument)
     )
@@ -457,7 +384,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     case .field(.notes):
       infoAspect(
         field, label: .text(document.notes.count.formatted()),
-        action: { activeSheet = .notes }, transitionID: .notes)
+        action: { activeSheet = .notes }, transitionID: .sheet(.notes))
     case .field(.tags):
       tagsSection
     case .field(.customField(let id)):
@@ -491,7 +418,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .foregroundStyle(.secondary)
           .frame(width: 44, height: 44)
           .contentShape(.rect)
-          .backport.matchedTransitionSource(id: TransitionID.detailFields, in: namespace)
+          .backport.matchedTransitionSource(id: TransitionID.sheet(.detailFields), in: namespace)
       }
       .buttonStyle(.plain)
       // Keeps the full tap target without making the row as tall.
@@ -519,12 +446,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
               // Without a minimum a long label would claim more than its half.
               .frame(minWidth: 0, maxWidth: .infinity)
               .apply {
-                if let edit = FieldEdit(field) {
+                if field.isEditable {
                   $0.editPopover(
-                    forFieldEdit: edit, active: $activeFieldEdit,
-                    transitionNamespace: namespace
+                    for: field, editedField: $editedField, transitionNamespace: namespace
                   ) {
-                    editor(for: edit)
+                    editor(for: field)
                   }
                 } else {
                   $0
@@ -601,7 +527,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         .padding(12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(.rect(cornerRadius: 12))
-        .backport.matchedTransitionSource(id: TransitionID.duplicates, in: namespace)
+        .backport.matchedTransitionSource(id: TransitionID.sheet(.duplicates), in: namespace)
       }
       .buttonStyle(.plain)
       .transition(.opacity.combined(with: .move(edge: .top)))
@@ -686,7 +612,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       action: {
         activeSheet = .metadata
       },
-      transitionID: .metadata,
+      transitionID: .sheet(.metadata),
       namespace: namespace,
       badge: nil
     )
@@ -698,7 +624,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         action: {
           activeSheet = .notes
         },
-        transitionID: .notes,
+        transitionID: .sheet(.notes),
         namespace: namespace,
         badge: viewModel.document.notes.count > 0 ? "\(viewModel.document.notes.count)" : nil
       )
@@ -709,7 +635,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       action: {
         activeSheet = .content
       },
-      transitionID: .content,
+      transitionID: .sheet(.content),
       namespace: namespace
     )
 
@@ -1000,17 +926,17 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     VStack(alignment: .leading, spacing: 16) {
       DocumentTitleView(
         title: viewModel.document.title,
-        transitionID: .title,
+        transitionID: .editor(.field(.title)),
         namespace: namespace,
-        action: { activeFieldEdit = .title },
+        action: { editedField = .field(.title) },
         enabled: store.userCanChange(document: viewModel.savedDocument)
       )
       .editPopover(
-        forFieldEdit: .title,
-        active: $activeFieldEdit,
+        for: .field(.title),
+        editedField: $editedField,
         transitionNamespace: namespace
       ) {
-        editor(for: .title)
+        editor(for: .field(.title))
       }
 
       readOnlyExplanation
@@ -1032,7 +958,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     .background(alignment: .top) {
       Color.clear
         .frame(height: 1)
-        .popover(item: unanchoredFieldEdit) { field in
+        .popover(item: unanchoredEditedField) { field in
           DeferredPopoverContent(size: field.popoverSize) { editor(for: field) }
             #if !targetEnvironment(macCatalyst)
               .presentationDetents(field.detents)
@@ -1222,27 +1148,27 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       DocumentMetadataView(document: $viewModel.savedDocument, metadata: $viewModel.metadata)
         .environment(store)
         .environmentObject(errorController)
-        .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
+        .sheetZoomTransition(sourceID: TransitionID.sheet(.metadata), in: namespace)
 
     case .notes:
       DocumentNoteView(document: $viewModel.savedDocument)
         .environment(store)
         .environmentObject(errorController)
-        .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
+        .sheetZoomTransition(sourceID: TransitionID.sheet(.notes), in: namespace)
 
     case .content:
       DocumentContentView(
         document: $viewModel.savedDocument, isDocumentLoaded: viewModel.isDocumentLoaded
       )
       .environment(store)
-      .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
+      .sheetZoomTransition(sourceID: TransitionID.sheet(.content), in: namespace)
 
     case .duplicates:
       DocumentDuplicatesView(duplicates: viewModel.duplicates) { id in
         pendingDuplicate = id
         activeSheet = nil
       }
-      .sheetZoomTransition(sourceID: TransitionID.duplicates, in: namespace)
+      .sheetZoomTransition(sourceID: TransitionID.sheet(.duplicates), in: namespace)
 
     case .shareLink:
       ShareLinkView(document: viewModel.document)
@@ -1256,7 +1182,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
             }
           }
       }
-      .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
+      .sheetZoomTransition(sourceID: TransitionID.sheet(.detailFields), in: namespace)
     }
   }
 
@@ -1469,7 +1395,7 @@ extension View {
   /// Presents the per-field editor anchored to the source view. Renders as a
   /// popover on regular size class and as a sheet (with the field's detents)
   /// on compact via `presentationCompactAdaptation(.sheet)`. The shared
-  /// `active` enum drives a derived isPresented binding so deep-link routing
+  /// `editedField` drives a derived isPresented binding so deep-link routing
   /// and aspect taps both flow through one piece of state.
   ///
   /// The field's `popoverSize` only affects the popover layer — sheets ignore it and
@@ -1481,16 +1407,16 @@ extension View {
   /// the presentation transition at presentation time — a transition
   /// modifier that only appears after the deferral tick is ignored.
   fileprivate func editPopover<Content: View>(
-    forFieldEdit field: FieldEdit,
-    active: Binding<FieldEdit?>,
+    for field: DetailField,
+    editedField: Binding<DetailField?>,
     transitionNamespace: Namespace.ID,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     let isPresented = Binding(
-      get: { active.wrappedValue == field },
+      get: { editedField.wrappedValue == field },
       set: { newValue in
-        if !newValue, active.wrappedValue == field {
-          active.wrappedValue = nil
+        if !newValue, editedField.wrappedValue == field {
+          editedField.wrappedValue = nil
         }
       }
     )
@@ -1503,7 +1429,7 @@ extension View {
       // host takes over. Deferring the first render of `content()` past
       // that frame keeps those modifiers from running in the wrong scope.
       DeferredPopoverContent(size: field.popoverSize, content: content)
-        .sheetZoomTransition(sourceID: field.transitionID, in: transitionNamespace)
+        .sheetZoomTransition(sourceID: TransitionID.editor(field), in: transitionNamespace)
         #if !targetEnvironment(macCatalyst)
           .presentationDetents(field.detents)
           .presentationCompactAdaptation(.sheet)

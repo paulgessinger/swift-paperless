@@ -1,5 +1,5 @@
 //
-//  ApiDocumentAttributes.swift
+//  ApiDocumentSyncSnapshot.swift
 //  Networking
 //
 //  The projection of the documents list that the document sweep compares
@@ -10,7 +10,7 @@
 import DataModel
 import Foundation
 
-struct ApiDocumentAttributes: Codable, Sendable {
+struct ApiDocumentSyncSnapshot: Codable, Sendable {
   enum CodingKeys: String, CodingKey, CaseIterable {
     case id, modified, correspondent, document_type, storage_path, tags, owner, custom_fields
   }
@@ -28,9 +28,9 @@ struct ApiDocumentAttributes: Codable, Sendable {
   var custom_fields: CustomFieldRawEntryList?
 }
 
-extension ApiDocumentAttributes {
-  var domain: DocumentAttributes {
-    DocumentAttributes(
+extension ApiDocumentSyncSnapshot {
+  var domain: DocumentSyncSnapshot {
+    DocumentSyncSnapshot(
       id: id, modified: modified, correspondent: correspondent, documentType: document_type,
       storagePath: storage_path, owner: owner ?? .unset, tags: tags,
       customFields: custom_fields ?? CustomFieldRawEntryList())

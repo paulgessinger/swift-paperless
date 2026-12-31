@@ -43,8 +43,8 @@ public class TransientRepository {
   /// API does.
   public var documentIDPageSize: Int?
 
-  /// When set, ``documentAttributes(filter:)`` throws it.
-  public var documentAttributesError: (any Error)?
+  /// When set, ``documentSyncSnapshots(filter:)`` throws it.
+  public var documentSyncSnapshotsError: (any Error)?
 
   /// When set, ``documents(modifiedAfter:)`` throws it.
   public var modifiedAfterError: (any Error)?
@@ -246,10 +246,10 @@ extension TransientRepository: Repository {
     try await pagedOrderedDocumentIDs(filter: filter)
   }
 
-  public func documentAttributes(filter: FilterState) async throws -> [DocumentAttributes] {
-    await onRequest?("documentAttributes")
-    if let documentAttributesError { throw documentAttributesError }
-    return try await pagedDocumentAttributes(filter: filter)
+  public func documentSyncSnapshots(filter: FilterState) async throws -> [DocumentSyncSnapshot] {
+    await onRequest?("documentSyncSnapshots")
+    if let documentSyncSnapshotsError { throw documentSyncSnapshotsError }
+    return try await pagedDocumentSyncSnapshots(filter: filter)
   }
 
   public func trash() async throws -> [Document] {
