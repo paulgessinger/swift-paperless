@@ -97,8 +97,8 @@ private enum FieldEdit: Identifiable, Hashable {
   }
 }
 
-/// Auxiliary presentations that always render as sheets regardless of size
-/// class — they're large list/detail views that don't make sense as popovers.
+/// Large list and detail views that never show as popovers. Metadata, notes and
+/// content cover the full screen on compact width; the rest are sheets.
 private enum AuxiliarySheet: Identifiable, Hashable {
   case metadata
   case notes
@@ -121,7 +121,10 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @Environment(\.isSplitViewDetail) private var isSplitViewDetail
   @Environment(\.isPushedWithoutPath) private var isPushedWithoutPath
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.onTint) private var onTint
   @Environment(ConnectionManager.self) private var connectionManager
+  /// The session that collects edits where this view is shown, if there is one.
+  @Environment(DocumentEditSession.self) private var sharedEditSession: DocumentEditSession?
 
   /// A document opened from this one where there is no navigation path.
   @State private var pushedDocument: Document?
@@ -133,6 +136,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @State private var activeSheet: AuxiliarySheet? = nil
   @State private var showPreview = false
   @State private var previewPage = 0
+  @State private var pageZoomSource = PageZoomSource()
   // iPad-only: drives the .inspector-presented edit panel. Starts closed, so
   // the PDF isn't covered where the inspector can't sit beside it; the toolbar
   // button opens it. SceneStorage so the open/closed state persists across
@@ -175,13 +179,6 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom != .phone
   }
 
-  private func previewBinding(regular: Bool) -> Binding<Bool> {
-    Binding(
-      get: { showPreview && (horizontalSizeClass == .regular) == regular },
-      set: { showPreview = $0 }
-    )
-  }
-
   private func handlePendingRoute() {
     guard let action = routeManager.pendingRoute?.action,
       case .document(let docId, let edit) = action,
@@ -222,14 +219,25 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private func deleteDocument() {
+    let id = viewModel.document.id
     Task { @MainActor in
       do {
-        try await store.deleteDocument(viewModel.document)
+        try await store.deleteDocument(viewModel.savedDocument)
+        sharedEditSession?.discard(id)
         deleted = true
         Haptics.shared.impact(style: .rigid)
         try await Task.sleep(for: .seconds(0.2))
         if let navPath {
-          navPath.wrappedValue = []
+          if let unsaved = sharedEditSession?.unsavedDocument {
+            // A document opened before or after this one has edits, which can
+            // only be saved while a document of the session is open.
+            let remaining = navPath.wrappedValue.filter {
+              if case .detail(let document) = $0 { document.id != id } else { true }
+            }
+            navPath.wrappedValue = remaining.isEmpty ? [.detail(document: unsaved)] : remaining
+          } else {
+            navPath.wrappedValue = []
+          }
         } else if isPushedWithoutPath {
           dismiss()
         }
@@ -350,7 +358,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   }
 
   private var editAccessory: EditableAspect.Accessory {
-    store.userCanChange(document: viewModel.document) ? .edit : .locked
+    store.userCanChange(document: viewModel.savedDocument) ? .edit : .locked
   }
 
   /// A field that has no editor in the panel.
@@ -406,7 +414,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       },
       transitionID: .tags,
       namespace: namespace,
-      enabled: store.userCanChange(document: viewModel.document)
+      enabled: store.userCanChange(document: viewModel.savedDocument)
     )
     .accessibilityElement(children: .contain)
     .accessibilityLabel(Text(.app(.tags)))
@@ -436,7 +444,8 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         label: aspectLabel(
           id: { if case .user(let id) = document.owner { return id } else { return nil } }(),
           in: store.users),
-        accessory: store.userCanChangePermissions(document: document) ? .edit : .locked)
+        accessory: store.userCanChangePermissions(document: viewModel.savedDocument)
+          ? .edit : .locked)
     case .field(.added):
       infoAspect(
         field,
@@ -535,7 +544,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
 
   @ViewBuilder
   private var readOnlyExplanation: some View {
-    let document = viewModel.document
+    let document = viewModel.savedDocument
     if !store.userCanChange(document: document) {
       let reason: LocalizedStringResource =
         if !store.permissions.test(.change, for: .document) {
@@ -546,18 +555,26 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .app(.documentReadOnlyNotOwner)
         }
 
-      Label {
-        Text(reason)
-      } icon: {
-        Image(systemName: "lock.fill")
-          .foregroundStyle(.secondary)
-      }
+      notice(reason, systemImage: "lock.fill", style: .secondary)
+    }
+  }
+
+  /// Unsaved edits after which the user can't view or change the document. The
+  /// permissions editor warns as well, but it closes long before the save.
+  private var accessLossWarning: LocalizedStringResource? {
+    store.currentUser?.accessLossWarning(
+      from: viewModel.savedDocument, to: viewModel.document)
+  }
+
+  private func notice(
+    _ text: LocalizedStringResource, systemImage: String, style: some ShapeStyle
+  ) -> some View {
+    Label(localized: text, systemImage: systemImage)
       .font(.footnote)
-      .foregroundStyle(.secondary)
+      .foregroundStyle(style)
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
   }
 
   @ViewBuilder
@@ -696,7 +713,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       namespace: namespace
     )
 
-    let canDelete = store.userCanDelete(document: viewModel.document)
+    let canDelete = store.userCanDelete(document: viewModel.savedDocument)
 
     BottomBarButton(
       label: deleted ? .app(.documentDeleted) : .app(.delete),
@@ -725,25 +742,149 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
     }
   }
 
+  /// Whether the button to save the collected edits is offered.
+  private var showsSave: Bool {
+    sharedEditSession.map { $0.hasUnsavedChanges || $0.isSaving } ?? false
+  }
+
+  /// Runs an action that animates the save button once the menu has about folded
+  /// back into it. SwiftUI doesn't report when a menu is gone.
+  private func afterMenuDismissal(_ action: @escaping @MainActor () async -> Void) {
+    Task {
+      try? await Task.sleep(for: .seconds(0.3))
+      await action()
+    }
+  }
+
+  /// The alternatives to saving and staying.
   @ViewBuilder
-  private var metadataBar: some View {
-    GlassEffectContainerCompat {
-      HStack {
-        metadataActionButtons
-      }
-      .apply {
-        if #unavailable(iOS 26.0) {
-          $0.background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-              .fill(.thinMaterial)
+  private func saveMenu(_ session: DocumentEditSession) -> some View {
+    // The split view's detail column has nothing to close.
+    if !isSplitViewDetail {
+      Button {
+        afterMenuDismissal {
+          if await session.save(in: store, reportingTo: errorController) {
+            navPath?.wrappedValue = []
           }
-        } else {
-          $0
+        }
+      } label: {
+        Label(localized: .app(.documentEditsSaveAndClose), systemImage: "checkmark")
+      }
+      .tint(.primary)
+    }
+    Button(role: .destructive) {
+      afterMenuDismissal { session.discard() }
+    } label: {
+      Label(localized: .app(.discardChanges), systemImage: "arrow.uturn.backward")
+    }
+    .tint(.red)
+  }
+
+  /// Fills the space it is offered, with a chevron that opens ``saveMenu(_:)``,
+  /// or is a circle like the regular-width bar buttons if `iconOnly`, where only
+  /// a long press opens it. Shows a spinner in place of its content while saving.
+  private func saveButton(_ session: DocumentEditSession, iconOnly: Bool = false) -> some View {
+    HStack(spacing: 0) {
+      Menu {
+        saveMenu(session)
+      } label: {
+        Label(localized: .app(.save), systemImage: "checkmark")
+          .apply {
+            if iconOnly {
+              $0.labelStyle(.iconOnly).font(.title2.weight(.semibold))
+            } else {
+              $0.font(.headline)
+            }
+          }
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .padding(.horizontal, iconOnly ? 13 : 10)
+          .frame(maxWidth: iconOnly ? nil : .infinity, maxHeight: .infinity)
+          .contentShape(.rect)
+      } primaryAction: {
+        Task { await session.save(in: store, reportingTo: errorController) }
+      }
+
+      if !iconOnly {
+        Capsule()
+          .fill(onTint.opacity(0.4))
+          .frame(width: 1)
+          .padding(.vertical, 12)
+
+        Menu {
+          saveMenu(session)
+        } label: {
+          Label(localized: .app(.more), systemImage: "chevron.up")
+            .labelStyle(.iconOnly)
+            .font(.footnote.weight(.bold))
+            .padding(.leading, 11)
+            .padding(.trailing, 15)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
         }
       }
     }
+    .foregroundStyle(onTint)
+    .opacity(session.isSaving ? 0 : 1)
+    .overlay {
+      if session.isSaving {
+        ProgressView()
+          .tint(onTint)
+          .transition(.opacity)
+      }
+    }
+    .animation(.easeOut(duration: 0.15), value: session.isSaving)
+    .contentShape(.capsule)
+    // Behind the menus rather than around them: a menu morphs out of the glass
+    // that contains it, and after that the button no longer fades out.
+    .background {
+      Color.clear.backport.glassEffect(
+        .regular.tint(.accentColor).interactive(), in: Capsule(), orFill: Color.accentColor)
+    }
+    .buttonStyle(.plain)
+    .allowsHitTesting(!session.isSaving)
+  }
+
+  /// Shoots up with a slight overshoot, and drops away without one.
+  private var saveButtonAnimation: Animation {
+    showsSave ? .spring(duration: 0.25, bounce: 0.2) : .spring(duration: 0.16, bounce: 0)
+  }
+
+  /// The inspector has the save button while it is open.
+  private var showsSaveInBar: Bool {
+    showsSave && !(usesInspectorLayout && showEditInspector)
+  }
+
+  @ViewBuilder
+  private var metadataBar: some View {
+    HStack {
+      if let sharedEditSession, showsSaveInBar {
+        saveButton(sharedEditSession)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+
+      GlassEffectContainerCompat {
+        HStack {
+          metadataActionButtons
+        }
+        .apply {
+          if #unavailable(iOS 26.0) {
+            $0.background {
+              RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.thinMaterial)
+            }
+          } else {
+            $0
+          }
+        }
+      }
+      .fixedSize(horizontal: true, vertical: false)
+    }
+    // The save button takes the height of the buttons beside it.
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .trailing)
     .padding()
+    .animation(saveButtonAnimation, value: showsSaveInBar)
   }
 
   @ViewBuilder
@@ -826,6 +967,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .ignoresSafeArea(.container)
           .navigationBarTitleDisplayMode(.inline)
           .navigationTitle(viewModel.document.title)
+          .background {
+            if #available(iOS 18.0, *) {
+              PageZoomTransition(source: pageZoomSource, page: previewPage)
+            }
+          }
         case .file(let url):
           QuickLookView(url: url)
             .ignoresSafeArea(.container, edges: .bottom)
@@ -857,7 +1003,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         transitionID: .title,
         namespace: namespace,
         action: { activeFieldEdit = .title },
-        enabled: store.userCanChange(document: viewModel.document)
+        enabled: store.userCanChange(document: viewModel.savedDocument)
       )
       .editPopover(
         forFieldEdit: .title,
@@ -868,6 +1014,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
 
       readOnlyExplanation
+
+      if let accessLossWarning {
+        notice(accessLossWarning, systemImage: "exclamationmark.triangle.fill", style: .red)
+          .transition(.opacity.combined(with: .move(edge: .top)))
+      }
 
       duplicatesNotice
 
@@ -890,6 +1041,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         }
     }
     .animation(.spring(duration: 0.25), value: viewModel.duplicates)
+    .animation(.spring(duration: 0.25), value: accessLossWarning)
   }
 
   // iPhone layout: horizontal page preview + edit panel stacked in a scroll
@@ -905,6 +1057,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           currentPage: $previewPage,
           transitionID: TransitionID.doc,
           transitionNamespace: namespace,
+          zoomSource: pageZoomSource,
           onTap: previewEnabled ? { showPreview = true } : nil
         )
         .frame(maxWidth: .infinity)
@@ -961,8 +1114,14 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           // Inject the metadata/notes/delete trio into the same row as the
           // search button so they share the bar's vertical position.
           HStack {
+            if let sharedEditSession, showsSaveInBar {
+              saveButton(sharedEditSession, iconOnly: true)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             metadataActionButtons
           }
+          .fixedSize()
+          .animation(saveButtonAnimation, value: showsSaveInBar)
         }
       } else if case .loaded(url: _, content: .file(let url)) = viewModel.download {
         QuickLookView(url: url)
@@ -988,6 +1147,18 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .padding()
       }
       .scrollBounceBehavior(.basedOnSize)
+      .safeAreaInset(edge: .bottom) {
+        VStack {
+          if let sharedEditSession, showsSave {
+            saveButton(sharedEditSession)
+              .frame(height: 50)
+              .padding()
+              .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(saveButtonAnimation, value: showsSave)
+      }
       // Resizable inspector. SwiftUI doesn't expose the user-set width as a
       // binding, so persisting the resize across launches isn't directly
       // possible — exposing min/ideal/max at least lets the user drag.
@@ -1019,6 +1190,73 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         Logger.shared.error("Keeping a document offline failed: \(error)")
         errorController.push(error: error)
       }
+    }
+  }
+
+  /// Whether `sheet` covers the whole screen. A sheet at full height pushes back
+  /// the one this view is in, and one that zooms out of the bottom bar leaves
+  /// the gap below it in sight.
+  private func isFullScreen(_ sheet: AuxiliarySheet) -> Bool {
+    guard !usesInspectorLayout, !isSplitViewDetail else { return false }
+    switch sheet {
+    case .metadata, .notes, .content: return true
+    case .duplicates, .shareLink, .detailFields: return false
+    }
+  }
+
+  /// `activeSheet` if it is presented in the given style. Only the presentation
+  /// that shows it can clear it.
+  private func activeSheet(fullScreen: Bool) -> Binding<AuxiliarySheet?> {
+    Binding(
+      get: { activeSheet.flatMap { isFullScreen($0) == fullScreen ? $0 : nil } },
+      set: { new in
+        if let activeSheet, isFullScreen(activeSheet) != fullScreen { return }
+        activeSheet = new
+      })
+  }
+
+  @ViewBuilder
+  private func auxiliaryContent(_ sheet: AuxiliarySheet) -> some View {
+    switch sheet {
+    case .metadata:
+      DocumentMetadataView(document: $viewModel.savedDocument, metadata: $viewModel.metadata)
+        .environment(store)
+        .environmentObject(errorController)
+        .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
+
+    case .notes:
+      DocumentNoteView(document: $viewModel.savedDocument)
+        .environment(store)
+        .environmentObject(errorController)
+        .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
+
+    case .content:
+      DocumentContentView(
+        document: $viewModel.savedDocument, isDocumentLoaded: viewModel.isDocumentLoaded
+      )
+      .environment(store)
+      .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
+
+    case .duplicates:
+      DocumentDuplicatesView(duplicates: viewModel.duplicates) { id in
+        pendingDuplicate = id
+        activeSheet = nil
+      }
+      .sheetZoomTransition(sourceID: TransitionID.duplicates, in: namespace)
+
+    case .shareLink:
+      ShareLinkView(document: viewModel.document)
+
+    case .detailFields:
+      NavigationStack {
+        DetailFieldsView()
+          .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+              CancelIconButton()
+            }
+          }
+      }
+      .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
     }
   }
 
@@ -1126,53 +1364,16 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       }
     }
 
-    .sheet(item: $activeSheet) {
+    .sheet(item: activeSheet(fullScreen: false)) {
       if let pendingDuplicate {
         self.pendingDuplicate = nil
         openDocument(id: pendingDuplicate)
       }
-    } content: { sheet in
-      switch sheet {
-      case .metadata:
-        DocumentMetadataView(document: $viewModel.document, metadata: $viewModel.metadata)
-          .environment(store)
-          .environmentObject(errorController)
-          .sheetZoomTransition(sourceID: TransitionID.metadata, in: namespace)
-
-      case .notes:
-        DocumentNoteView(document: $viewModel.document)
-          .environment(store)
-          .environmentObject(errorController)
-          .sheetZoomTransition(sourceID: TransitionID.notes, in: namespace)
-
-      case .content:
-        DocumentContentView(
-          document: $viewModel.document, isDocumentLoaded: viewModel.isDocumentLoaded
-        )
-        .environment(store)
-        .sheetZoomTransition(sourceID: TransitionID.content, in: namespace)
-
-      case .duplicates:
-        DocumentDuplicatesView(duplicates: viewModel.duplicates) { id in
-          pendingDuplicate = id
-          activeSheet = nil
-        }
-        .sheetZoomTransition(sourceID: TransitionID.duplicates, in: namespace)
-
-      case .shareLink:
-        ShareLinkView(document: viewModel.document)
-
-      case .detailFields:
-        NavigationStack {
-          DetailFieldsView()
-            .toolbar {
-              ToolbarItem(placement: .cancellationAction) {
-                CancelIconButton()
-              }
-            }
-        }
-        .sheetZoomTransition(sourceID: TransitionID.detailFields, in: namespace)
-      }
+    } content: {
+      auxiliaryContent($0)
+    }
+    .fullScreenCover(item: activeSheet(fullScreen: true)) {
+      auxiliaryContent($0)
     }
     .namedShareSheet(item: $sharedFile)
     .navigationDestination(item: $pushedDocument) { document in
@@ -1180,14 +1381,12 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
         .environment(\.isPushedWithoutPath, true)
     }
 
-    // A sheet at regular width is a small form sheet, so the PDF goes full
-    // screen there. Two bindings rather than swapping modifiers, which would
-    // rebuild the view whenever the size class changes.
-    .sheet(isPresented: previewBinding(regular: false)) {
+    .fullScreenCover(isPresented: $showPreview) {
       previewContent
     }
-    .fullScreenCover(isPresented: previewBinding(regular: true)) {
-      previewContent
+
+    .onAppear {
+      if let sharedEditSession { viewModel.join(sharedEditSession) }
     }
 
     .task {
@@ -1218,7 +1417,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
       guard case .changeReceived(let updated) = event,
         updated.id == viewModel.document.id
       else { return }
-      viewModel.document = updated
+      viewModel.savedDocument = updated
     }
   }
 }

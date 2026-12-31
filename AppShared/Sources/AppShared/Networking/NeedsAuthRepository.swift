@@ -111,8 +111,13 @@ public final class NeedsAuthRepository<Wrapped: Repository>: Repository {
 
   // MARK: - Documents
 
-  public func update(document: Document) async throws -> Document {
-    try await intercept { try await wrapped.update(document: document) }
+  public func update(
+    document: Document, changing fields: Set<WritableDocumentField>, removingInboxTags: Bool
+  ) async throws -> Document {
+    try await intercept {
+      try await wrapped.update(
+        document: document, changing: fields, removingInboxTags: removingInboxTags)
+    }
   }
 
   public func removeInboxTags(documentID: UInt) async throws -> Document {

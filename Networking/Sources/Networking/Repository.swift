@@ -29,7 +29,12 @@ public protocol Repository<Documents, Tasks>: Sendable {
   associatedtype Documents: PagedSource where Documents.Element == Document
   associatedtype Tasks: PagedSource where Tasks.Element == PaperlessTask
 
-  func update(document: Document) async throws -> Document
+  /// Write only `fields` of `document`, leaving everything else as the
+  /// server has it. `removingInboxTags` also removes the inbox tags, including
+  /// ones only the server's document has.
+  func update(
+    document: Document, changing fields: Set<WritableDocumentField>, removingInboxTags: Bool
+  ) async throws -> Document
 
   /// Remove every inbox tag from the document as the server has it, leaving
   /// its other fields alone.

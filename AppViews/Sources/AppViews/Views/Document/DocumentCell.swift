@@ -80,9 +80,16 @@ public struct DocumentCellAspect: View {
   }
 }
 
+extension EnvironmentValues {
+  /// Namespace in which a document cell publishes its thumbnail as the source
+  /// of a zoom transition, under the document's id. `nil` publishes none.
+  @Entry public var documentZoomNamespace: Namespace.ID?
+}
+
 public struct DocumentCell: View {
   public var store: DocumentStore
   @Environment(\.redactionReasons) public var redactionReasons
+  @Environment(\.documentZoomNamespace) private var zoomNamespace
 
   public var document: Document
 
@@ -103,6 +110,8 @@ public struct DocumentCell: View {
     self.showsOfflineBadge = showsOfflineBadge
     self.isRemovingInboxTags = isRemovingInboxTags
   }
+
+  private static let thumbnailShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
   private var displayedTags: [Tag?] {
     let tags = document.tags.map { store.tags[$0] }
@@ -132,10 +141,10 @@ public struct DocumentCell: View {
         Rectangle()
           .fill(Color(white: 0.8))
           .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            Self.thumbnailShape
               .stroke(.gray, lineWidth: 0.33)
           )
-          .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+          .clipShape(Self.thumbnailShape)
           .frame(width: 130, height: 170, alignment: .topLeading)
           .shadow(color: Color("ImageShadow"), radius: 5)
       } else {
@@ -143,12 +152,7 @@ public struct DocumentCell: View {
           store: store,
           document: document
         )
-        .overlay(
-          RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .stroke(.gray, lineWidth: 0.33)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: Color("ImageShadow"), radius: 5)
+        .clipShape(Self.thumbnailShape)
         // On the image, not the frame: a page narrower than the frame left
         // the badge hanging off its edge. The transaction below keeps it from
         // riding along with the image's animations.
@@ -157,6 +161,16 @@ public struct DocumentCell: View {
             OfflineAvailabilityBadge(store: store, documentID: document.id)
           }
         }
+        // After the badge, so that it zooms with the thumbnail.
+        .apply {
+          if let zoomNamespace {
+            $0.backport.matchedTransitionSource(
+              id: document.id, in: zoomNamespace, clipShape: Self.thumbnailShape)
+          } else {
+            $0
+          }
+        }
+        .shadow(color: Color("ImageShadow"), radius: 5)
         .transaction { tx in
           tx.animation = nil
         }

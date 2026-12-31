@@ -208,9 +208,12 @@ public struct PermissionsEditView<Object>: View where Object: PermissionsModel {
   @Binding public var object: Object
   @State public var original: Object
 
-  public init(object: Binding<Object>) {
+  /// - Parameter original: What a loss of access is judged against. Defaults to
+  ///   `object` as it is when the view appears, so pass the saved object if
+  ///   `object` can already hold unsaved edits.
+  public init(object: Binding<Object>, original: Object? = nil) {
     _object = object
-    _original = State(initialValue: object.wrappedValue)
+    _original = State(initialValue: original ?? object.wrappedValue)
   }
 
   private func initialize() async {
@@ -315,24 +318,10 @@ public struct PermissionsEditView<Object>: View where Object: PermissionsModel {
     .bold()
   }
 
-  private func canNoLongerChange(_ user: User) -> Bool {
-    user.canChange(original) && !user.canChange(object)
-  }
-
-  private func canNoLongerView(_ user: User) -> Bool {
-    user.canView(original) && !user.canView(object)
-  }
-
   public var body: some View {
     Form {
-      if let user = store.currentUser {
-        if canNoLongerView(user), canNoLongerChange(user) {
-          warning(.permissions(.canNoLongerViewOrChange))
-        } else if canNoLongerChange(user) {
-          warning(.permissions(.canNoLongerChange))
-        } else if canNoLongerView(user) {
-          warning(.permissions(.canNoLongerView))
-        }
+      if let message = store.currentUser?.accessLossWarning(from: original, to: object) {
+        warning(message)
       }
 
       Section {

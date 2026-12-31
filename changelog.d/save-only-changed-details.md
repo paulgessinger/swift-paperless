@@ -1,0 +1,1 @@
+- Changing one detail of a document no longer overwrites other details that were changed on the server in the meantime, and saves faster
