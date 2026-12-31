@@ -54,11 +54,9 @@ private struct NamedShareSheet: UIViewControllerRepresentable {
 
 /// Hands the file to the chosen app, under the name that app should get.
 private final class NamedShareItemSource: NSObject, UIActivityItemSource {
-  private let name: String
   private let staged: URL
 
   init(url: URL, name: String) {
-    self.name = name
     // "Save to Files", AirDrop and friends name the file after the URL;
     // `NSItemProvider.suggestedName` is ignored by Files.
     staged = NamedFileLink.stage(url, as: name) ?? url
@@ -75,12 +73,6 @@ private final class NamedShareItemSource: NSObject, UIActivityItemSource {
       // Also asked for activities the user has not picked, such as Copy.
       Logger.shared.info("File requested for \(activityType.rawValue, privacy: .public)")
     }
-    guard
-      let replacement = ShareTarget.replacementName(
-        for: name, activityType: activityType?.rawValue)
-    else { return staged }
-    // Linked from the staged file: the stored one may have been replaced or
-    // removed since the sheet opened.
-    return NamedFileLink.stage(staged, as: replacement) ?? staged
+    return NamedFileLink.link(staged, for: activityType?.rawValue)
   }
 }

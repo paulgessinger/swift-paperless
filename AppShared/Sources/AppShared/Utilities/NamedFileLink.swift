@@ -35,6 +35,30 @@ public enum NamedFileLink {
     }
   }
 
+  /// Bundle id prefixes of the apps that get an ASCII file name.
+  private static let asciiNameApps = [
+    // Sending to WhatsApp was reported to fail with em dashes in the name. The
+    // prefix is assumed to match its share extension.
+    "net.whatsapp."
+  ]
+
+  /// The file to hand to the app behind `activityType`: `staged`, or a link to
+  /// it with an ASCII name for the apps that need one. It stays `staged` when
+  /// the link can't be made, for example because the ASCII name is too long.
+  ///
+  /// `activityType` is the raw value of the `UIActivity.ActivityType`, which
+  /// for a share extension is its bundle id.
+  public static func link(_ staged: URL, for activityType: String?) -> URL {
+    guard let activityType, asciiNameApps.contains(where: activityType.hasPrefix) else {
+      return staged
+    }
+    let name = staged.lastPathComponent
+    let latin = name.applyingTransform(
+      StringTransform("NFC; Any-Latin; Latin-ASCII"), reverse: false)
+    let ascii = (latin ?? name).filter(\.isASCII)
+    return ascii == name ? staged : stage(staged, as: ascii) ?? staged
+  }
+
   static func sanitize(_ name: String) -> String {
     let invalid = CharacterSet(charactersIn: "/\0").union(.controlCharacters)
     let scrubbed = name.components(separatedBy: invalid).joined()
