@@ -26,9 +26,8 @@ public struct NamedShareItem: Identifiable, Sendable {
 }
 
 extension View {
-  /// Presents the system share sheet when `item` becomes non-nil, using
-  /// `NSItemProvider.suggestedName` so the share sheet shows the
-  /// caller-supplied display name instead of the URL's last path component.
+  /// Presents the system share sheet when `item` becomes non-nil, with the
+  /// file staged under the caller-supplied name (see ``NamedFileLink``).
   ///
   /// Attach to a view *outside* any `Menu` — SwiftUI menus flatten their
   /// content into UIKit menu items and discard `.sheet` modifiers attached
@@ -55,12 +54,10 @@ private struct NamedShareSheet: UIViewControllerRepresentable {
 
 /// Hands the file to the chosen app, under the name that app should get.
 private final class NamedShareItemSource: NSObject, UIActivityItemSource {
-  private let url: URL
   private let name: String
   private let staged: URL
 
   init(url: URL, name: String) {
-    self.url = url
     self.name = name
     // "Save to Files", AirDrop and friends name the file after the URL;
     // `NSItemProvider.suggestedName` is ignored by Files.
@@ -82,6 +79,8 @@ private final class NamedShareItemSource: NSObject, UIActivityItemSource {
       let replacement = ShareTarget.replacementName(
         for: name, activityType: activityType?.rawValue)
     else { return staged }
-    return NamedFileLink.stage(url, as: replacement) ?? staged
+    // Linked from the staged file: the stored one may have been replaced or
+    // removed since the sheet opened.
+    return NamedFileLink.stage(staged, as: replacement) ?? staged
   }
 }

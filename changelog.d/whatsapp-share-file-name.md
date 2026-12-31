@@ -1,1 +1,1 @@
-- Sharing a document to WhatsApp uses a file name without dashes, accents and other special characters that could make sending fail
+- Sharing a document to WhatsApp replaces long dashes in the file name with hyphens, which could make sending fail
