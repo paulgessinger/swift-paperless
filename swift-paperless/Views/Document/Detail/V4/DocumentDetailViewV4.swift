@@ -136,6 +136,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
   @State private var activeSheet: AuxiliarySheet? = nil
   @State private var showPreview = false
   @State private var previewPage = 0
+  @State private var pageZoomSource = PageZoomSource()
   // iPad-only: drives the .inspector-presented edit panel. Starts closed, so
   // the PDF isn't covered where the inspector can't sit beside it; the toolbar
   // button opens it. SceneStorage so the open/closed state persists across
@@ -966,6 +967,11 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           .ignoresSafeArea(.container)
           .navigationBarTitleDisplayMode(.inline)
           .navigationTitle(viewModel.document.title)
+          .background {
+            if #available(iOS 18.0, *) {
+              PageZoomTransition(source: pageZoomSource, page: previewPage)
+            }
+          }
         case .file(let url):
           QuickLookView(url: url)
             .ignoresSafeArea(.container, edges: .bottom)
@@ -1051,6 +1057,7 @@ struct DocumentDetailViewV4: DocumentDetailViewProtocol {
           currentPage: $previewPage,
           transitionID: TransitionID.doc,
           transitionNamespace: namespace,
+          zoomSource: pageZoomSource,
           onTap: previewEnabled ? { showPreview = true } : nil
         )
         .frame(maxWidth: .infinity)

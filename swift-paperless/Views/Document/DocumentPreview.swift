@@ -41,6 +41,7 @@ struct DocumentPreview: View {
 
   var transitionID: AnyHashable? = nil
   var transitionNamespace: Namespace.ID? = nil
+  var zoomSource: PageZoomSource? = nil
   var onTap: (() -> Void)? = nil
 
   var body: some View {
@@ -51,6 +52,7 @@ struct DocumentPreview: View {
       currentPage: $currentPage,
       transitionID: transitionID,
       transitionNamespace: transitionNamespace,
+      zoomSource: zoomSource,
       onTap: onTap
     )
   }
@@ -118,6 +120,7 @@ private struct PDFPageView: View {
   let document: PDFDocument
   let pageIndex: Int
   let aspectRatio: CGFloat
+  var zoomSource: PageZoomSource? = nil
 
   @Environment(\.displayScale) private var displayScale
 
@@ -130,15 +133,22 @@ private struct PDFPageView: View {
       userInteraction: false,
       displayPageBreaks: false,
       pageBreakMargins: .zero,
-      pageIndex: pageIndex
+      pageIndex: pageIndex,
+      onMake: { view in
+        // On the view rather than with SwiftUI modifiers: the zoom transition
+        // moves and hides only this view, so the rest would stay behind.
+        view.backgroundColor = .white
+        view.layer.cornerRadius = 20
+        view.layer.cornerCurve = .continuous
+        view.layer.borderColor = UIColor.black.withAlphaComponent(0.15).cgColor
+        view.layer.borderWidth = 1 / displayScale
+        view.clipsToBounds = true
+        zoomSource?.register(view, page: pageIndex)
+      }
     )
     .aspectRatio(aspectRatio, contentMode: .fit)
-    .background(.white)
-    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .overlay(
-      RoundedRectangle(cornerRadius: 20, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1 / displayScale)
-    )
+    // The PDF view takes no touches, so a button around it needs a shape to hit.
+    .contentShape(Rectangle())
   }
 }
 
@@ -156,6 +166,7 @@ private struct PDFPagingPreview: View {
 
   var transitionID: AnyHashable? = nil
   var transitionNamespace: Namespace.ID? = nil
+  var zoomSource: PageZoomSource? = nil
   var onTap: (() -> Void)? = nil
 
   @State private var scrolledPage: Int? = 0
@@ -188,7 +199,8 @@ private struct PDFPagingPreview: View {
             PDFPageView(
               document: document,
               pageIndex: index,
-              aspectRatio: aspectRatio(for: index)
+              aspectRatio: aspectRatio(for: index),
+              zoomSource: zoomSource
             )
             .containerRelativeFrame(.horizontal)
             .aspectRatio(aspectRatio(for: index), contentMode: .fit)
@@ -251,6 +263,7 @@ private struct IntegratedDocumentPreview: View {
 
   var transitionID: AnyHashable? = nil
   var transitionNamespace: Namespace.ID? = nil
+  var zoomSource: PageZoomSource? = nil
   var onTap: (() -> Void)? = nil
 
   @StateObject private var image = FetchImage()
@@ -323,6 +336,7 @@ private struct IntegratedDocumentPreview: View {
           currentPage: $currentPage,
           transitionID: transitionID,
           transitionNamespace: transitionNamespace,
+          zoomSource: zoomSource,
           onTap: onTap
         )
         .transition(.opacity)

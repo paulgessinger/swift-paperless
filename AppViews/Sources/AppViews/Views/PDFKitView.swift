@@ -26,6 +26,9 @@ public struct PDFKitView: UIViewRepresentable {
 
   public var pageIndex: Int?
 
+  /// Called with the view once it is created.
+  public var onMake: ((PDFKit.PDFView) -> Void)?
+
   public init(
     document: PDFDocument,
     displayMode: PDFDisplayMode = .singlePageContinuous,
@@ -37,7 +40,8 @@ public struct PDFKitView: UIViewRepresentable {
     minScaleFactor: CGFloat? = nil,
     maxScaleFactor: CGFloat? = nil,
     scaleFactor: CGFloat? = nil,
-    pageIndex: Int? = nil
+    pageIndex: Int? = nil,
+    onMake: ((PDFKit.PDFView) -> Void)? = nil
   ) {
     self.document = document
     self.displayMode = displayMode
@@ -50,6 +54,7 @@ public struct PDFKitView: UIViewRepresentable {
     self.maxScaleFactor = maxScaleFactor
     self.scaleFactor = scaleFactor
     self.pageIndex = pageIndex
+    self.onMake = onMake
   }
 
   // PDFView keeps whatever document `makeUIView` gave it, so without this a
@@ -99,6 +104,7 @@ public struct PDFKitView: UIViewRepresentable {
       view.go(to: page)
     }
 
+    onMake?(view)
     return view
   }
 }
