@@ -4,8 +4,10 @@
 //
 
 import AppShared
+import Common
 import SwiftUI
 import UIKit
+import os
 
 /// Identifies a file to be shared along with the display name the share
 /// sheet should show ("Save to Files" suggested filename, AirDrop label,
@@ -44,12 +46,42 @@ private struct NamedShareSheet: UIViewControllerRepresentable {
   let name: String
 
   func makeUIViewController(context _: Context) -> UIActivityViewController {
-    // "Save to Files", AirDrop and friends name the file after the URL;
-    // `NSItemProvider.suggestedName` is ignored by Files.
-    let item = NamedFileLink.stage(url, as: name) ?? url
-    return UIActivityViewController(
-      activityItems: [item], applicationActivities: nil)
+    UIActivityViewController(
+      activityItems: [NamedShareItemSource(url: url, name: name)], applicationActivities: nil)
   }
 
   func updateUIViewController(_: UIActivityViewController, context _: Context) {}
+}
+
+/// Hands the file to the chosen app, under the name that app should get.
+private final class NamedShareItemSource: NSObject, UIActivityItemSource {
+  private let url: URL
+  private let name: String
+  private let staged: URL
+
+  init(url: URL, name: String) {
+    self.url = url
+    self.name = name
+    // "Save to Files", AirDrop and friends name the file after the URL;
+    // `NSItemProvider.suggestedName` is ignored by Files.
+    staged = NamedFileLink.stage(url, as: name) ?? url
+  }
+
+  func activityViewControllerPlaceholderItem(_: UIActivityViewController) -> Any {
+    staged
+  }
+
+  func activityViewController(
+    _: UIActivityViewController, itemForActivityType activityType: UIActivity.ActivityType?
+  ) -> Any? {
+    if let activityType {
+      // Also asked for activities the user has not picked, such as Copy.
+      Logger.shared.info("File requested for \(activityType.rawValue, privacy: .public)")
+    }
+    guard
+      let replacement = ShareTarget.replacementName(
+        for: name, activityType: activityType?.rawValue)
+    else { return staged }
+    return NamedFileLink.stage(url, as: replacement) ?? staged
+  }
 }
