@@ -555,6 +555,30 @@
         }
       }
     },
+    "combineTooLargeMessage" : {
+      "comment" : "Message below 'Too large to combine here'. 'Keep them for later' refers to the button 'Keep for later'. 'Paperless' is the name of the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload the photos as separate documents, or keep them for later and combine them in Paperless."
+          }
+        }
+      }
+    },
+    "combineTooLargeTitle" : {
+      "comment" : "Title of the alert when photos cannot be made into one PDF in the share sheet because iOS gives it too little memory. The app can do it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large to combine here"
+          }
+        }
+      }
+    },
     "dateRemove" : {
       "comment" : "Button in the created date editor that leaves the document without a created date, so the server picks one.",
       "extractionState" : "manual",
@@ -927,6 +951,18 @@
         }
       }
     },
+    "keepForLater" : {
+      "comment" : "Button in the share sheet that closes it without uploading. The documents are kept as drafts, which the user finds when they open the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep for later"
+          }
+        }
+      }
+    },
     "originScanner" : {
       "comment" : "Part of a status line, lowercase because it follows another part: the document was scanned.",
       "extractionState" : "manual",
@@ -1007,6 +1043,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open preview"
+          }
+        }
+      }
+    },
+    "previewTooLargeMessage" : {
+      "comment" : "Below 'Too large to preview here' in the share sheet. 'Keep it for later' refers to the button 'Keep for later'. 'Paperless' is the name of the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can still upload it. To look at it first, keep it for later and open Paperless."
+          }
+        }
+      }
+    },
+    "previewTooLargeTitle" : {
+      "comment" : "Shown in place of the preview of a file when the device has too little memory for it, mostly in the share sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large to preview here"
           }
         }
       }

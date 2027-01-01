@@ -8,9 +8,8 @@ import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// PDFs of imports, opened once and shared by the page preview and the full
-/// preview, so opening the full preview shows the pages without loading them
-/// again. An import's file does not change while it is a draft.
+/// PDFs of imports, opened ahead of the full preview, so it shows the pages
+/// from the first frame. An import's file does not change while it is a draft.
 @MainActor
 enum ImportPreviewDocuments {
   private static let cache: NSCache<NSURL, PDFDocument> = {
@@ -19,13 +18,19 @@ enum ImportPreviewDocuments {
     return cache
   }()
 
+  /// Whether the full preview shows PDFs with PDFKit. In an extension it takes
+  /// QuickLook, which works in a process of its own: PDFKit can need more
+  /// memory than an extension has.
+  static let usesPDFKit = Bundle.main.bundleURL.pathExtension != "appex"
+
   static func cached(_ url: URL) -> PDFDocument? {
     cache.object(forKey: url as NSURL)
   }
 
   /// Opens `url` ahead of a preview, if it is a PDF.
   static func prefetch(_ url: URL?) async {
-    guard let url, UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true
+    guard usesPDFKit, let url,
+      UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true
     else { return }
     _ = await load(url)
   }
@@ -40,6 +45,7 @@ enum ImportPreviewDocuments {
 
 /// The large preview of files being imported, as the document screen shows a
 /// document: the searchable PDF view for a PDF, and QuickLook for the rest.
+/// See ``ImportPreviewDocuments/usesPDFKit`` for the exception.
 private struct ImportFilePreview: View {
   let files: [ImportPagePreview.File]
   @Binding var page: Int
@@ -48,6 +54,7 @@ private struct ImportFilePreview: View {
     case loading
     case pdf(PDFDocument)
     case files
+    case tooLarge
   }
 
   @State private var content: Content
@@ -56,13 +63,12 @@ private struct ImportFilePreview: View {
   init(files: [ImportPagePreview.File], page: Binding<Int>) {
     self.files = files
     _page = page
-    // A PDF the page preview has open shows from the first frame.
     let document = Self.pdfURL(of: files).flatMap(ImportPreviewDocuments.cached)
     _content = State(initialValue: document.map(Content.pdf) ?? .loading)
   }
 
   private static func pdfURL(of files: [ImportPagePreview.File]) -> URL? {
-    guard files.count == 1, let url = files.first?.url,
+    guard ImportPreviewDocuments.usesPDFKit, files.count == 1, let url = files.first?.url,
       UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true
     else { return nil }
     return url
@@ -95,6 +101,9 @@ private struct ImportFilePreview: View {
           )
           .ignoresSafeArea(.container, edges: .bottom)
           .toolbar { dismissButton }
+        case .tooLarge:
+          ImportTooLargeNotice()
+            .toolbar { dismissButton }
         }
       }
       .navigationBarTitleDisplayMode(.inline)
@@ -103,7 +112,11 @@ private struct ImportFilePreview: View {
     }
     .task {
       guard case .loading = content else { return }
-      if let url = Self.pdfURL(of: files), let document = await ImportPreviewDocuments.load(url) {
+      if !ImportMemory.allows(.preview, on: files.map(\.url)) {
+        content = .tooLarge
+      } else if let url = Self.pdfURL(of: files),
+        let document = await ImportPreviewDocuments.load(url)
+      {
         content = .pdf(document)
       } else {
         content = .files

@@ -115,6 +115,10 @@ public struct ImportBulkEditSheet<Header: View>: View {
     }
   }
 
+  private var keepForApp: (() -> Void)? {
+    onClose == nil ? nil : { keepAndClose() }
+  }
+
   private func open(_ draft: PendingImport) {
     run(showsProgress: false) {
       // Its form shows the shared fields and the title as edited so far.
@@ -128,12 +132,17 @@ public struct ImportBulkEditSheet<Header: View>: View {
   /// The choice while the drafts are being combined or split, so the control
   /// does not jump back to the old one until that is done.
   @State private var pendingGrouping: Bool?
+  @State private var showCombineTooLarge = false
 
   private var grouping: Binding<Bool> {
     Binding(
       get: { pendingGrouping ?? editor.isCombined },
       set: { combined in
         guard !working else { return }
+        guard !combined || ImportMemory.allows(.combining, on: editor.allFileURLs) else {
+          showCombineTooLarge = true
+          return
+        }
         pendingGrouping = combined
         run(showsProgress: false) {
           defer { pendingGrouping = nil }
@@ -389,6 +398,17 @@ public struct ImportBulkEditSheet<Header: View>: View {
           }
           .pickerStyle(.segmented)
           .labelsHidden()
+          .alert(
+            Text(String(localized: .imports(.combineTooLargeTitle))),
+            isPresented: $showCombineTooLarge
+          ) {
+            if let keepForApp {
+              Button(String(localized: .imports(.keepForLater)), action: keepForApp)
+            }
+            Button(String(localized: .app(.ok)), role: .cancel) {}
+          } message: {
+            Text(.imports(.combineTooLargeMessage))
+          }
           // Both texts take their space, so switching does not change the
           // height before the drafts are combined or split.
           ZStack(alignment: .topLeading) {
@@ -448,6 +468,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
     } else {
       NavigationStack { content }
         .interactiveDismissDisabled(editor.isNew)
+        .environment(\.keepImportsForApp, keepForApp)
     }
   }
 
