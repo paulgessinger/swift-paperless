@@ -5497,12 +5497,6 @@
       "comment" : "Menu item: closes a document while its edits are still being saved. Shown below the text explaining that the server may still apply them.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close without waiting"
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5513,6 +5507,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schließen, ohne zu warten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close without waiting"
           }
         },
         "fr" : {
@@ -5551,12 +5551,6 @@
       "comment" : "Menu item: closes a document and drops the edits that were not saved.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discard and close"
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5567,6 +5561,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verwerfen und schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard and close"
           }
         },
         "fr" : {
@@ -5605,12 +5605,6 @@
       "comment" : "Text of an alert shown when something would close a document that has unsaved edits, such as selecting another one. Its buttons are 'Save', 'Discard changes' and 'Cancel'. Also the details of an error message.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save or discard the changes to the open document first."
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5621,6 +5615,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speichere oder verwirf zuerst die Änderungen am geöffneten Dokument."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save or discard the changes to the open document first."
           }
         },
         "fr" : {
@@ -5659,12 +5659,6 @@
       "comment" : "Menu item: saves the edits to a document, then closes it.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save and close"
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5675,6 +5669,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speichern und schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save and close"
           }
         },
         "fr" : {
@@ -5713,12 +5713,6 @@
       "comment" : "Heading of the menu behind the close button of a document whose edits are being saved, above 'Close without waiting'.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Still saving. The server may apply your changes even if you close now."
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5729,6 +5723,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird noch gespeichert. Der Server übernimmt deine Änderungen eventuell auch, wenn du jetzt schließt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still saving. The server may apply your changes even if you close now."
           }
         },
         "fr" : {
@@ -5767,12 +5767,6 @@
       "comment" : "Heading of the menu behind the close button of a document with edits that were not saved yet, above 'Save and close' and 'Discard and close'. Also the title of an error message.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unsaved changes"
-          }
-        },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5783,6 +5777,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht gespeicherte Änderungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved changes"
           }
         },
         "fr" : {
