@@ -122,10 +122,13 @@ public final class Database: Sendable {
 
     let migrator = Migrations.migrator(legacyConnectionsUserDefaults: legacyConnectionsUserDefaults)
     #if DEBUG
-      if !opensMismatchedSchema, (try? pool.read(migrator.hasSchemaChanges)) == true {
-        let applied = (try? pool.read(migrator.appliedIdentifiers)) ?? []
-        throw DatabaseError.schemaMismatch(
-          unknownMigrations: applied.subtracting(migrator.migrations).sorted())
+      if !opensMismatchedSchema,
+        let unknownMigrations = try? pool.read({ db -> [String]? in
+          guard try migrator.hasSchemaChanges(db) else { return nil }
+          return try migrator.appliedIdentifiers(db).subtracting(migrator.migrations).sorted()
+        })
+      {
+        throw DatabaseError.schemaMismatch(unknownMigrations: unknownMigrations)
       }
     #endif
 

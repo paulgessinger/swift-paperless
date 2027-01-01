@@ -52,6 +52,10 @@ struct DatabaseSchemaMismatchTests {
 
         let database = try Persistence.Database(path: path, opensMismatchedSchema: true)
         #expect(try database.connection(id: server) != nil)
+
+        let inMemory = try Persistence.Database(
+          path: path, keepsCacheInMemory: true, opensMismatchedSchema: true)
+        #expect(try inMemory.connection(id: server) != nil)
       }
     }
 
@@ -59,9 +63,12 @@ struct DatabaseSchemaMismatchTests {
     func editedMigration() throws {
       try withDatabase(
         sql: "ALTER TABLE server ADD COLUMN edited TEXT", migration: nil
-      ) { path, _ in
+      ) { path, server in
         let unknown = try mismatch(opening: path)
         #expect(unknown == [])
+
+        let database = try Persistence.Database(path: path, opensMismatchedSchema: true)
+        #expect(try database.connection(id: server) != nil)
       }
     }
   #endif

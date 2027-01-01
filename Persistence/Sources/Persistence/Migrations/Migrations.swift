@@ -37,8 +37,12 @@ import GRDB
 /// GRDB ignores the migrations the older build doesn't know, so it runs against
 /// the newer schema. To keep that working:
 ///
-/// - Only add tables, indexes and columns. Make a new column nullable or give it
-///   a default.
+/// - Only add tables, non-unique indexes and columns. Make a new column nullable
+///   or give it a default.
+/// - Give a foreign key to an existing table `ON DELETE CASCADE` or `SET NULL`.
+///   The older build doesn't know the new rows, so its deletes would fail.
+/// - Don't let writes to existing tables reach a SQL function or tokenizer the
+///   older build doesn't register, through a trigger, index or cascade.
 /// - Don't drop, rename or move tables, columns or JSON keys, tighten a
 ///   constraint, change a primary or unique key, or change what a stored value
 ///   means.
