@@ -73,7 +73,8 @@ extension PendingImportMetadata {
           previous: previous?.customFields.map(\.field) ?? []
         ).map { CustomFieldValue(field: $0, value: entry.value) }
       },
-      useOriginalFilename: useOriginalFilename)
+      useOriginalFilename: useOriginalFilename,
+      reducesImages: previous?.reducesImages ?? false)
   }
 }
 

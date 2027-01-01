@@ -31,6 +31,15 @@ public final class ShareImportModel {
   public private(set) var server: StoredConnection
   /// The drafts are being moved to another server.
   public private(set) var isSwitchingServer = false
+  /// Smaller images are being made for the drafts, which stay on their server
+  /// until then.
+  public var isPreparingImages: Bool {
+    switch phase {
+    case .editing(.single(let session)): session.editor.pendingReduction != nil
+    case .editing(.bulk(let editor)): editor.pendingReduction != nil
+    case .status: false
+    }
+  }
   @ObservationIgnored private let close: () -> Void
 
   public private(set) var phase: Phase
@@ -69,7 +78,8 @@ public final class ShareImportModel {
   /// the new server's default tags are set. The editor stays the same, so the
   /// screen does too.
   public func switchServer(to target: StoredConnection) async throws {
-    guard case .editing(let presentation) = phase, !isSwitchingServer, target.id != server.id
+    guard case .editing(let presentation) = phase, !isSwitchingServer, !isPreparingImages,
+      target.id != server.id
     else { return }
     isSwitchingServer = true
     defer { isSwitchingServer = false }

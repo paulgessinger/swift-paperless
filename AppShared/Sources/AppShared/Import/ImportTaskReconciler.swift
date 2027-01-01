@@ -92,7 +92,6 @@ public actor ImportTaskReconciler {
   }
 
   private func poll() async {
-    let performWork = performWork
     while !Task.isCancelled {
       let waiting = OSAllocatedUnfairLock(initialState: false)
       await performWork {

@@ -984,13 +984,6 @@ public final class DocumentStore: Sendable {
     try await repository.update(settings: newSettings)
   }
 
-  public func create(document: ProtoDocument, file: URL, filename: String? = nil) async throws {
-    Logger.api.info("Creating document with name \(document.title)")
-    _ = try await repository.create(
-      document: document, file: file, filename: filename ?? file.lastPathComponent)
-    startTaskPolling()
-  }
-
   public func update(savedView: SavedView) async throws {
     Logger.api.info("Updating saved view with ID \(savedView.id)")
     try checkPermission(.change, for: .savedView)

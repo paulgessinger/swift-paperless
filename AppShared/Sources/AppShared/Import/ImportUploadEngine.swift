@@ -155,7 +155,6 @@ public actor ImportUploadEngine {
   public func kick(for ids: [UUID] = []) async {
     stopped = false
     if !ownsQueue { given.formUnion(ids) }
-    let performWork = performWork
     await performWork {
       await self.reattach()
       if self.ownsQueue { await self.recoverInterrupted() }
@@ -209,9 +208,8 @@ public actor ImportUploadEngine {
       kickedAgain.insert(serverID)
       return
     }
-    let performWork = performWork
     workers[serverID] = Task {
-      await performWork { await self.drain(serverID) }
+      await self.performWork { await self.drain(serverID) }
       self.workerFinished(serverID)
     }
   }
@@ -268,7 +266,10 @@ public actor ImportUploadEngine {
       case .unreachable: return false
       }
     }
-    let filename = pending.uploadFilename
+    // The name depends on the smaller image. If it cannot be made, that fails
+    // again below, where the import is this process's to mark as failed.
+    if pending.isReduced { try? store.files.prepareReducedImages(of: pending) }
+    let filename = store.files.uploadFilename(for: pending)
     do {
       pending.record = try await store.beginUpload(id, filename: filename, staleAfter: staleAfter)
     } catch PendingImportError.serverBusy {
@@ -560,7 +561,7 @@ public actor ImportUploadEngine {
     let record = pending.record
     let serverID = record.serverId
     do {
-      let payload = try store.files.preparePayload(for: pending)
+      let payload = try store.files.prepareSentPayload(for: pending)
       let transport = try await transport(serverID)
       switch try await findArrival(of: pending, payload: payload, transport: transport) {
       case .document(let documentID):

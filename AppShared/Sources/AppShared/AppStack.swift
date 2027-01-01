@@ -175,7 +175,9 @@ public final class AppStack {
     }
     // Out of background time: stop the work, and let iOS have the app back
     // even if a background launch's events are not all filed.
-    suspension.onExpire = { [weak sessionRegistry, weak fileDownloader] in
+    // Weak, since the import objects hold the suspension.
+    suspension.onExpire = {
+      [weak sessionRegistry, weak fileDownloader, weak importEngine, weak importReconciler] in
       sessionRegistry?.cancelAllWork()
       fileDownloader?.finishBackgroundEvents()
       Task {

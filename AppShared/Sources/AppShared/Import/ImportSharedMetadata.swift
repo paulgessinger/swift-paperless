@@ -22,7 +22,8 @@ extension PendingImportMetadata {
       customFields: first.customFields.filter { field in
         drafts.allSatisfy { $0.customFields.contains(field) }
       },
-      useOriginalFilename: drafts.allSatisfy(\.useOriginalFilename))
+      useOriginalFilename: drafts.allSatisfy(\.useOriginalFilename),
+      reducesImages: drafts.allSatisfy(\.reducesImages))
   }
 
   /// A field that several drafts can share.
@@ -53,8 +54,8 @@ extension PendingImportMetadata {
 
   /// Makes the changes that lead from `old` to `new` and leaves everything
   /// else, so a draft keeps what was set on it alone. Tags and custom fields
-  /// are added and removed one by one. The title and the filename option are
-  /// each draft's own.
+  /// are added and removed one by one. The title, the filename option and the
+  /// size of the images are each draft's own.
   public mutating func apply(
     changesFrom old: PendingImportMetadata, to new: PendingImportMetadata
   ) {

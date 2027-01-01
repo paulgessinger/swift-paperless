@@ -160,6 +160,7 @@ public enum ImportStateMachine {
       record.attemptCount += 1
       record.uploadStartedAt = now
       record.uploadFilename = filename
+      record.uploadReduced = record.metadata.reducesImages
       set(nil, on: &record)
     case .accept(let taskUUID):
       record.state = .accepted

@@ -47,7 +47,7 @@ struct ImportDetailView: View {
         let pending = item.pending
         ImportDetailContent(
           item: item, pending: pending, existing: existing, added: added,
-          thumbnailURL: thumbnailURL(pending),
+          thumbnailURL: thumbnailURL(pending), uploadSize: uploadSize(pending),
           isActiveServer: item.serverID == store.activeServerID,
           perform: { perform($0, pending: pending) })
       } else {
@@ -82,6 +82,12 @@ struct ImportDetailView: View {
     guard let file = pending.files.first, let files = queue?.store.files else { return nil }
     let url = files.url(for: file)
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
+  }
+
+  /// `nil` once smaller images are uploaded, as their size went with the files.
+  private func uploadSize(_ pending: PendingImport) -> Int64? {
+    guard pending.isReduced else { return pending.byteSize }
+    return pending.record.state == .consumed ? nil : queue?.store.files.uploadSize(of: pending)
   }
 
   private func perform(_ action: ImportDetailContent.Action, pending: PendingImport) {
@@ -154,6 +160,7 @@ struct ImportDetailContent: View {
   let existing: Document?
   let added: Document?
   let thumbnailURL: URL?
+  let uploadSize: Int64?
   let isActiveServer: Bool
   let perform: (Action) -> Void
 
@@ -216,7 +223,7 @@ struct ImportDetailContent: View {
           .fontWeight(.semibold)
         Text(
           ImportStatusText.joined([
-            ImportStatusText.size(pending.byteSize),
+            uploadSize.map(ImportStatusText.size),
             pending.pageCount.flatMap { $0 > 1 ? String(localized: .app(.pages($0))) : nil },
             ImportStatusText.origin(of: record),
           ])
@@ -447,6 +454,13 @@ struct ImportDetailContent: View {
       LabeledContent(
         String(localized: .customFields(.title)),
         value: metadata.customFields.map(\.field.name).formatted(.list(type: .and)))
+    }
+    if pending.hasImages {
+      LabeledContent(
+        String(localized: .imports(.imageSizeLabel)),
+        value: String(
+          localized: pending.isReduced
+            ? .imports(.imageSizeSmaller) : .imports(.imageSizeOriginal)))
     }
     if let filename = record.uploadFilename {
       LabeledContent(String(localized: .imports(.fieldFilename)), value: filename)

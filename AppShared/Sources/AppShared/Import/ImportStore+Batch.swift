@@ -67,6 +67,9 @@ public struct ImportCombination: Sendable {
     var part = parts[index]
     let asn = part.asn
     part.apply(changesFrom: combined, to: metadata)
+    if metadata.reducesImages != combined.reducesImages {
+      part.reducesImages = metadata.reducesImages
+    }
     // An archive serial number belongs to one document.
     if index > 0 { part.asn = asn }
     return part
@@ -74,11 +77,13 @@ public struct ImportCombination: Sendable {
 }
 
 extension PendingImportMetadata {
-  /// What stays on another server: the title, the date and the filename choice.
+  /// What stays on another server: the title, the date, the filename choice and
+  /// the size of the images.
   /// Everything else refers to the old one and is replaced by `tags`.
   fileprivate func moved(tags: [Reference]) -> PendingImportMetadata {
     PendingImportMetadata(
-      title: title, created: created, tags: tags, useOriginalFilename: useOriginalFilename)
+      title: title, created: created, tags: tags, useOriginalFilename: useOriginalFilename,
+      reducesImages: reducesImages)
   }
 }
 
@@ -103,8 +108,24 @@ extension ImportStore {
     }
   }
 
-  /// Moves drafts to another server. They keep their title, date and filename
-  /// choice; everything else refers to the old server and is replaced by
+  /// Sets whether smaller copies of the drafts' images are uploaded, all or
+  /// none. Throws ``ImportTransitionError`` if one is not a draft, or not of
+  /// `serverID`.
+  /// - Returns: the changed drafts, in the order of `ids`.
+  @discardableResult
+  public func setReducesImages(
+    _ value: Bool, drafts ids: [UUID], of serverID: UUID
+  ) async throws -> [PendingImportRecord] {
+    let date = now()
+    return try await database.updatePendingImports(ids: ids) { record in
+      try Self.checkDraft(record, of: serverID)
+      record.metadata.reducesImages = value
+      record.updatedAt = date
+    }
+  }
+
+  /// Moves drafts to another server. They keep their title, date, filename
+  /// choice and size of the images; everything else refers to the old server and is replaced by
   /// `tags`. All or none; throws ``ImportTransitionError/notADraft(_:)`` if
   /// one is not a draft.
   /// - Returns: the moved drafts, in the order of `ids`.
@@ -124,7 +145,8 @@ extension ImportStore {
   }
 
   /// Whether the drafts can become one document: same server, more than one
-  /// file between them, all images of one page.
+  /// file between them, all images of one page. The pages of a scan belong
+  /// together, so a scan is never combined with others.
   public static func canCombine(_ drafts: [PendingImport]) -> Bool {
     (try? checkCombinable(drafts)) != nil
   }
@@ -133,16 +155,14 @@ extension ImportStore {
     let files = drafts.flatMap(\.files)
     guard files.count > 1 else { throw .nothingToDo }
     guard Set(drafts.map(\.record.serverId)).count == 1 else { throw .differentServers }
-    guard
-      files.allSatisfy({
-        UTType($0.type)?.conforms(to: .image) == true && $0.pageCount ?? 1 == 1
-      })
+    guard files.allSatisfy({ $0.isImage && $0.pageCount ?? 1 == 1 }),
+      !drafts.contains(where: \.isScan)
     else { throw .notImages }
   }
 
   /// Replaces image drafts by one draft holding all their files, in the order
   /// of `ids`, to be uploaded as one PDF. It takes the first draft's metadata
-  /// and place.
+  /// and place, and smaller images only if all drafts have them.
   ///
   /// Throws ``PendingImportError/unexpectedState(_:_:)`` if one is no longer
   /// a draft, and leaves everything as it was.
@@ -150,9 +170,11 @@ extension ImportStore {
     let drafts = try await imports(ids)
     try Self.checkCombinable(drafts)
     let first = drafts[0].record
+    var metadata = first.metadata
+    metadata.reducesImages = drafts.allSatisfy(\.record.metadata.reducesImages)
     let record = PendingImportRecord(
       serverId: first.serverId, origin: first.origin, sourceApp: first.sourceApp,
-      batchId: first.batchId, batchPosition: first.batchPosition, metadata: first.metadata,
+      batchId: first.batchId, batchPosition: first.batchPosition, metadata: metadata,
       createdAt: first.createdAt)
     let combined = PendingImport(
       record: record, files: try files.adopt(drafts.flatMap(\.files), importID: record.id))

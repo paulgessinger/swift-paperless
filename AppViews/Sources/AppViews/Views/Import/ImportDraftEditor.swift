@@ -22,6 +22,9 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public private(set) var pending: PendingImport
   public private(set) var document: ProtoDocument
   public let suggestions = Suggestions()
+  /// The size of the images chosen last, until it is written. The smaller images
+  /// are made before that.
+  var pendingReduction: Bool?
 
   public nonisolated let id: UUID
 
@@ -48,8 +51,10 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
 
   public var useOriginalFilename: Bool { pending.record.metadata.useOriginalFilename }
 
-  /// Where the draft's files are, in order.
-  public var fileURLs: [URL] { pending.files.map { imports.files.url(for: $0) } }
+  /// Where the files are that the draft is uploaded with, in order.
+  public var fileURLs: [URL] {
+    pending.files.map { imports.files.uploadURL(for: $0, of: pending) }
+  }
 
   public func edit(_ change: (inout ProtoDocument) -> Void) async throws {
     var changed = document
@@ -64,6 +69,11 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public func setUseOriginalFilename(_ value: Bool) async throws {
     try await persist(document, useOriginalFilename: value)
     ImportDefaults.shared.useOriginalFilename = value
+  }
+
+  func setReducesImages(_ value: Bool) async throws {
+    pending.record = try await imports.setReducesImages(
+      value, drafts: [pending.id], of: pending.record.serverId)[0]
   }
 
   /// Shows the draft as it is after it was moved to another server.

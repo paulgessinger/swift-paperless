@@ -81,6 +81,7 @@ struct ShareServerPill: View {
         pill
       }
       .buttonStyle(.plain)
+      .disabled(model.isPreparingImages)
       .task(id: model.isSwitchingServer) {
         if model.isSwitchingServer {
           try? await Task.sleep(for: .seconds(0.5))

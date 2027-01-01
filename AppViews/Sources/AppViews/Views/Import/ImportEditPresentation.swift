@@ -22,13 +22,14 @@ public enum ImportEditPresentation: Identifiable {
   }
 
   /// Several drafts open in the bulk sheet, and so do photos combined into
-  /// one document, for its choice between one PDF and separate documents.
+  /// one document, for its choice between one PDF and separate documents. The
+  /// pages of a scan stay one document.
   /// - Returns: `nil` without drafts.
   public static func make(
     drafts: [PendingImport], isNew: Bool, queue: ImportQueue, store: DocumentStore
   ) -> ImportEditPresentation? {
     guard !drafts.isEmpty else { return nil }
-    if drafts.count > 1 || drafts[0].files.count > 1 {
+    if drafts.count > 1 || (drafts[0].files.count > 1 && !drafts[0].isScan) {
       return .bulk(ImportBulkEditor(queue: queue, store: store, drafts: drafts, isNew: isNew))
     }
     return .single(ImportEditSession(queue: queue, store: store, draft: drafts[0], isNew: isNew))
