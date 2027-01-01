@@ -35,7 +35,7 @@ struct PendingImportTests {
       })
   }
 
-  @Test("v28 creates the import tables, cascading from server and import")
+  @Test("The migrations create the import tables, cascading from server and import")
   func v28CreatesPendingImport() throws {
     let database = try Persistence.Database.inMemory()
     try database.writer.read { db in
@@ -45,7 +45,8 @@ struct PendingImportTests {
           "id", "server_id", "state", "origin", "source_app", "batch_id", "batch_position",
           "metadata", "created_at", "updated_at", "queued_at", "upload_started_at",
           "heartbeat_at", "accepted_at", "finished_at", "seen_at", "attempt_count",
-          "upload_filename", "task_uuid", "document_id", "duplicate_of", "error_kind",
+          "upload_filename", "upload_reduced", "task_uuid", "document_id", "duplicate_of",
+          "error_kind",
           "error_message", "error_status", "server_reached",
         ])
       #expect(try db.primaryKey("pending_import").columns == ["id"])

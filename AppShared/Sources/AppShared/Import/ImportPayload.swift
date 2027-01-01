@@ -52,14 +52,12 @@ extension PendingImport {
 }
 
 extension ImportFileStore {
-  /// The files an earlier attempt to upload `pending` may have sent. The size of
-  /// the images can be changed between two attempts.
-  func possiblePayloads(for pending: PendingImport) -> [URL] {
-    let urls =
-      pending.isCombined
-      ? [false, true].map { payloadURL(for: pending.id, reduced: $0) }
-      : pending.files.prefix(1).flatMap { [url(for: $0), reducedURL(for: $0)].compactMap(\.self) }
-    return urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+  /// The file the last upload of `pending` sent, also if the size of its images
+  /// was changed since.
+  func prepareSentPayload(for pending: PendingImport) throws -> URL {
+    var sent = pending
+    if let reduced = pending.record.uploadReduced { sent.record.metadata.reducesImages = reduced }
+    return try preparePayload(for: sent)
   }
 
   /// The name `pending` is uploaded under. Its smaller images have to be there,

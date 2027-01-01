@@ -72,6 +72,8 @@ public struct PendingImportRecord:
   public var seenAt: Date?
   public var attemptCount: Int
   public var uploadFilename: String?
+  /// Whether the last upload sent the smaller copies of the images.
+  public var uploadReduced: Bool?
   public var taskUuid: UUID?
   /// The document the server created.
   public var documentId: UInt?
@@ -119,6 +121,7 @@ public struct PendingImportRecord:
     case seenAt = "seen_at"
     case attemptCount = "attempt_count"
     case uploadFilename = "upload_filename"
+    case uploadReduced = "upload_reduced"
     case taskUuid = "task_uuid"
     case documentId = "document_id"
     case duplicateOf = "duplicate_of"

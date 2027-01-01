@@ -563,7 +563,7 @@ public actor ImportUploadEngine {
     let record = pending.record
     let serverID = record.serverId
     do {
-      let payload = try store.files.preparePayload(for: pending)
+      let payload = try store.files.prepareSentPayload(for: pending)
       let transport = try await transport(serverID)
       switch try await findArrival(of: pending, payload: payload, transport: transport) {
       case .document(let documentID):
@@ -613,10 +613,8 @@ public actor ImportUploadEngine {
     of pending: PendingImport, payload: URL, transport: any ImportTransport
   ) async throws -> Arrival? {
     let tasks = try await transport.recentTasks()
-    for file in store.files.possiblePayloads(for: pending) {
-      if let documentID = try await transport.documentID(of: file) {
-        return .document(documentID)
-      }
+    if let documentID = try await transport.documentID(of: payload) {
+      return .document(documentID)
     }
     guard let filename = pending.record.uploadFilename,
       let started = pending.record.uploadStartedAt

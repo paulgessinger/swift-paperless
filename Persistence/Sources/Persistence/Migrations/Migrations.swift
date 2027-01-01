@@ -180,6 +180,10 @@ enum Migrations {
       try V28_CreatePendingImport.run(db)
     }
 
+    migrator.registerMigration("v29_add_import_upload_reduced") { db in
+      try V29_AddImportUploadReduced.run(db)
+    }
+
     return migrator
   }
 }

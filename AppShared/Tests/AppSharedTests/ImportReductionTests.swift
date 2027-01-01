@@ -172,6 +172,24 @@ struct ImportReductionTests {
     #expect(try await harness.record(draft.id).documentId == 7)
   }
 
+  @Test("A document the server has in the other size is not taken for a lost upload")
+  func otherSizeOnServer() async throws {
+    let harness = try EngineHarness()
+    let image = try ImportFixtures.image("a.jpg", type: .jpeg, in: harness.imports.fixtures)
+    let draft = try await drafts([image], in: harness)[0]
+    let original = try ImportChecksum.candidates(of: image)[0]
+    harness.transport.state.withLock { $0.documents = [original: 7] }
+    try await harness.store.enqueue([draft.id], of: harness.server)
+    harness.transport.script(.fail(StubImportTransport.lost, sent: 1))
+    await harness.run()
+    try await harness.store.retry(draft.id)
+
+    await harness.run()
+
+    #expect(harness.transport.uploads.count == 2)
+    #expect(try await harness.record(draft.id).state == .accepted)
+  }
+
   @Test("Splitting keeps the smaller copies and the choice made while combined")
   func split() async throws {
     let harness = try EngineHarness()
