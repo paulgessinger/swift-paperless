@@ -1470,6 +1470,18 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
     try await wrapped.create(document: document, file: file, filename: filename)
   }
 
+  public func upload(
+    document: ProtoDocument, file: URL, filename: String,
+    progress: (@Sendable (Int64, Int64) -> Void)?
+  ) async throws -> UUID? {
+    try await wrapped.upload(
+      document: document, file: file, filename: filename, progress: progress)
+  }
+
+  public func documentID(checksum: String) async throws -> UInt? {
+    try await wrapped.documentID(checksum: checksum)
+  }
+
   public func document(id: UInt) async throws -> Document? {
     do {
       guard let fetched = try await wrapped.document(id: id) else {
@@ -2306,6 +2318,10 @@ public final class CachingRepository<Wrapped: Repository>: Repository, CachingBa
 
   public func task(id: UInt) async throws -> PaperlessTask? {
     try await wrapped.task(id: id)
+  }
+
+  public func task(uuid: UUID) async throws -> PaperlessTask? {
+    try await wrapped.task(uuid: uuid)
   }
 
   public func tasks(limit: UInt) async throws -> [PaperlessTask] {
