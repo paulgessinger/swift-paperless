@@ -53,6 +53,18 @@ enum ImportFixtures {
     return url
   }
 
+  static func tiff(_ name: String, pages: Int, in directory: URL) throws -> URL {
+    let page = try image("\(UUID().uuidString).jpg", type: .jpeg, in: directory)
+    let source = try #require(CGImageSourceCreateWithURL(page as CFURL, nil))
+    let url = directory.appendingPathComponent(name)
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(
+        url as CFURL, UTType.tiff.identifier as CFString, pages, nil))
+    for _ in 0..<pages { CGImageDestinationAddImageFromSource(destination, source, 0, nil) }
+    try #require(CGImageDestinationFinalize(destination))
+    return url
+  }
+
   static func pdf(_ name: String, pages: Int, in directory: URL) throws -> URL {
     let url = directory.appendingPathComponent(name)
     var box = CGRect(x: 0, y: 0, width: 100, height: 100)
@@ -145,10 +157,15 @@ struct ImportFileStoreTests {
       store.finishIngest(importID: id)
     }
     _ = try store.ingest(source, importID: incoming)
+    // Another process is about to give this one its name.
+    let staged = store.root.appendingPathComponent(
+      ImportFileStore.stagingPrefix + UUID().uuidString)
+    try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: false)
 
     #expect(await store.removeOrphans(keeping: { [kept] }) == [orphan])
     #expect(FileManager.default.fileExists(atPath: store.directory(for: kept).path))
     #expect(FileManager.default.fileExists(atPath: store.directory(for: incoming).path))
+    #expect(FileManager.default.fileExists(atPath: staged.path))
 
     // A marker older than the grace period no longer protects its directory.
     let later = Date.now.addingTimeInterval(ImportFileStore.incomingGrace + 1)

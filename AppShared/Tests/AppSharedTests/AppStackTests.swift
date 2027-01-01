@@ -115,6 +115,15 @@ struct AppStackTests {
       ).first)
     let onDisk = try Database(path: try #require(database.fileURL))
     #expect(try await onDisk.pendingImport(id: draft.id) != nil)
+
+    // What is not sent outlives a launch, a finished upload does not.
+    let imports = try #require(stack.importStore)
+    #expect(try await imports.pruneHistory().isEmpty)
+    try await imports.enqueue([draft.id], of: serverID)
+    try await imports.apply(.beginUpload(filename: "a.pdf"), to: draft.id)
+    try await imports.apply(.accept(taskUUID: nil), to: draft.id)
+    try await imports.apply(.consume(documentID: 1, duplicateOf: nil), to: draft.id)
+    #expect(try await imports.pruneHistory() == [draft.id])
   }
 
   @Test("Leaving Entire library calls the server's downloads off and removes the unopened archives")

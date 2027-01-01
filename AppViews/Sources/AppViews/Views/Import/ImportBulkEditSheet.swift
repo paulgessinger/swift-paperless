@@ -139,7 +139,11 @@ public struct ImportBulkEditSheet<Header: View>: View {
       get: { pendingGrouping ?? editor.isCombined },
       set: { combined in
         guard !working else { return }
-        guard !combined || ImportMemory.allows(.combining, on: editor.allFileURLs) else {
+        // The app has the memory, and is where the alert sends the user.
+        guard
+          !combined || keepForApp == nil
+            || ImportMemory.allows(.combining, on: editor.allFileURLs)
+        else {
           showCombineTooLarge = true
           return
         }
@@ -160,8 +164,8 @@ public struct ImportBulkEditSheet<Header: View>: View {
 
   private func title(of draft: PendingImport) -> Binding<String> {
     Binding(
-      get: { editor.titles[draft.id] ?? "" },
-      set: { editor.titles[draft.id] = $0 })
+      get: { editor.title(of: draft) },
+      set: { editor.setTitle($0, of: draft) })
   }
 
   /// One field a document will be uploaded with, as a chip in its row.
@@ -386,8 +390,10 @@ public struct ImportBulkEditSheet<Header: View>: View {
       .padding(.leading, 4)
 
       ImportFieldPills(
-        editor: editor, activeField: $activeField, transitionNamespace: namespace,
-        documents: editor.drafts.count, tagsInset: 4, varying: editor.differing)
+        editor: editor,
+        fields: store.importFields(for: editor.document, documents: editor.drafts.count),
+        activeField: $activeField, transitionNamespace: namespace, tagsInset: 4,
+        varying: editor.differing)
 
       if editor.canChooseGrouping {
         Divider()
@@ -535,6 +541,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
+        .animation(.default, value: store.importFields())
       }
       .onChange(of: focusedTitle) { _, id in
         // Above the keyboard, also when Rename in the menu focused it.

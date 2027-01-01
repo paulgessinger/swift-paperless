@@ -31,12 +31,12 @@ public final class ImportEditSession: Identifiable {
 
   /// Saves the draft for upload.
   public func save() async throws {
-    try await queue.save([editor.id])
+    try await queue.save([editor.id], of: editor.pending.record.serverId)
   }
 
   /// Deletes the draft, unless it was saved.
   public func discard() async throws {
-    try await queue.store.discardDrafts([editor.id])
+    try await queue.store.discard([editor.id], in: [.draft])
   }
 
   /// The imports as drafts, taking those that are queued, failed or rejected

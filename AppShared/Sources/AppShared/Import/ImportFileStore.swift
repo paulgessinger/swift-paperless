@@ -1,6 +1,7 @@
 import Common
 import CoreGraphics
 import Foundation
+import ImageIO
 import Persistence
 import UniformTypeIdentifiers
 import os
@@ -38,6 +39,9 @@ public struct ImportFileStore: Sendable {
   /// ``removeOrphans(keeping:now:)`` in one process could delete what
   /// ``ingest(_:importID:)`` in another has just copied.
   static let incomingMarker = ".incoming"
+
+  /// Starts the name of a directory that has no marker yet.
+  static let stagingPrefix = ".staging-"
 
   /// How long a marker protects a directory. The marker of a process that
   /// died before writing the row outlives it, and the directory goes then.
@@ -81,8 +85,8 @@ public struct ImportFileStore: Sendable {
   }
 
   /// Where the PDF built for an import's upload is kept. It stays until the
-  /// import is edited or removed, so a later check against the server hashes
-  /// the bytes that were sent.
+  /// import is removed, so a later check against the server hashes the bytes
+  /// that were sent. An import's files never change.
   public func payloadURL(for importID: UUID) -> URL {
     directory(for: importID).appendingPathComponent(Self.payloadName)
   }
@@ -177,11 +181,6 @@ public struct ImportFileStore: Sendable {
     }
   }
 
-  /// Removes the PDF built for an upload, so the next one builds it again.
-  public func removePayload(importID: UUID) {
-    try? FileManager.default.removeItem(at: payloadURL(for: importID))
-  }
-
   /// Removes the request body of an upload that ended. Missing is fine.
   public func removeUploadBody(importID: UUID) {
     try? FileManager.default.removeItem(at: uploadBodyURL(for: importID))
@@ -224,16 +223,24 @@ public struct ImportFileStore: Sendable {
     }
   }
 
+  /// The directory gets its name with the marker already in it, so
+  /// ``removeOrphans(keeping:now:)`` never sees it without.
   private func createIncomingDirectory(_ importID: UUID) throws {
-    let directory = directory(for: importID)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try Data().write(to: directory.appendingPathComponent(Self.incomingMarker))
+    let staged = root.appendingPathComponent(
+      Self.stagingPrefix + importID.uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
+    try Data().write(to: staged.appendingPathComponent(Self.incomingMarker))
+    try FileManager.default.moveItem(at: staged, to: directory(for: importID))
   }
 
-  /// Pages of a PDF, one for an image, unknown for anything else.
-  private static func pageCount(of url: URL, type: UTType) -> Int? {
+  /// Pages of a PDF or a TIFF, one for any other image, unknown for anything
+  /// else.
+  static func pageCount(of url: URL, type: UTType) -> Int? {
     if type.conforms(to: .pdf) {
       return CGPDFDocument(url as CFURL)?.numberOfPages
+    }
+    if type.conforms(to: .tiff), let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+      return max(1, CGImageSourceGetCount(source))
     }
     return type.conforms(to: .image) ? 1 : nil
   }

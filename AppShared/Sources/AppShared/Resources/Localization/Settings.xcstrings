@@ -2663,6 +2663,18 @@
         }
       }
     },
+    "inMemoryModeUploads" : {
+      "comment" : "Second paragraph of the footer explaining the 'Don't keep data on this device' toggle. 'The list' is the Uploads screen, which shows the documents added on this device",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents you add stay on this device until they're uploaded. Finished uploads are cleared from the list the next time you open the app."
+          }
+        }
+      }
+    },
     "localStorage" : {
       "extractionState" : "manual",
       "localizations" : {

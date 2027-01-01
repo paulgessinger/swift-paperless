@@ -7,7 +7,8 @@ import os
 /// files. iOS ends a share extension that goes over its limit, which depends
 /// on the device: 220 MB on an iPhone 18 Pro.
 ///
-/// The needs are estimates from an image's header, based on measured peaks.
+/// The needs are rough estimates from an image's header, based on measured
+/// peaks, so work that is allowed can still go over.
 /// Files are worked on one at a time, so the largest one decides.
 public enum ImportMemory {
   public enum Work {

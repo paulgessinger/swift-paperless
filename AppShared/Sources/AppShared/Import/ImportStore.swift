@@ -6,7 +6,8 @@ import os
 ///
 /// Every state change goes through ``ImportStateMachine`` inside one database
 /// transaction, so two writers, the Share Extension and the app included,
-/// cannot both take an import through the same step.
+/// cannot both take an import through the same step. What became of an upload
+/// is only written while the import is still at that attempt.
 public final class ImportStore: Sendable {
   public enum StoreError: Error, Equatable {
     /// The database is the in-memory fallback, which would lose the import
@@ -79,17 +80,24 @@ public final class ImportStore: Sendable {
 
   // MARK: - Editing
 
-  /// Changes a draft's metadata. Throws
-  /// ``ImportTransitionError/notADraft(_:)`` in any other state.
+  /// Throws unless `record` is a draft of `serverID`. Another process may have
+  /// moved it since it was read, and its metadata names the server's elements.
+  static func checkDraft(
+    _ record: PendingImportRecord, of serverID: UUID
+  ) throws(ImportTransitionError) {
+    guard record.state == .draft else { throw .notADraft(record.state) }
+    guard record.serverId == serverID else { throw .movedToOtherServer }
+  }
+
+  /// Changes a draft's metadata. Throws ``ImportTransitionError`` if it is not
+  /// a draft, or not of `serverID`.
   @discardableResult
   public func updateMetadata(
-    id: UUID, _ body: @escaping @Sendable (inout PendingImportMetadata) -> Void
+    id: UUID, of serverID: UUID, _ body: @escaping @Sendable (inout PendingImportMetadata) -> Void
   ) async throws -> PendingImportRecord {
     let now = now()
     return try await database.updatePendingImport(id: id) { record in
-      guard record.state == .draft else {
-        throw ImportTransitionError.notADraft(record.state)
-      }
+      try Self.checkDraft(record, of: serverID)
       body(&record.metadata)
       record.updatedAt = now
     }
@@ -101,12 +109,19 @@ public final class ImportStore: Sendable {
   /// ``ImportTransitionError/illegal(transition:from:)`` if one of them is in
   /// a state it does not apply to, and
   /// ``PendingImportError/notFound(_:)`` if one is gone.
+  ///
+  /// - Parameter attempt: the ``PendingImportRecord/attemptCount`` the
+  ///   transition is about, if it is about one. Throws
+  ///   ``ImportTransitionError/otherAttempt`` if the import has another.
   @discardableResult
   public func apply(
-    _ transition: ImportTransition, to ids: [UUID]
+    _ transition: ImportTransition, to ids: [UUID], attempt: Int? = nil
   ) async throws -> [PendingImportRecord] {
     let now = now()
     let records = try await database.updatePendingImports(ids: ids) { record in
+      guard attempt == nil || attempt == record.attemptCount else {
+        throw ImportTransitionError.otherAttempt
+      }
       try ImportStateMachine.apply(transition, to: &record, now: now)
     }
     // The server has the document now. The rows stay as the record of what
@@ -117,17 +132,40 @@ public final class ImportStore: Sendable {
     return records
   }
 
-  /// ``apply(_:to:)`` for one import.
+  /// ``apply(_:to:attempt:)`` for one import.
   @discardableResult
-  public func apply(_ transition: ImportTransition, to id: UUID) async throws
-    -> PendingImportRecord
-  {
-    try await apply(transition, to: [id])[0]
+  public func apply(
+    _ transition: ImportTransition, to id: UUID, attempt: Int? = nil
+  ) async throws -> PendingImportRecord {
+    try await apply(transition, to: [id], attempt: attempt)[0]
   }
 
-  /// Saves drafts for upload.
-  public func enqueue(_ ids: [UUID]) async throws {
-    try await apply(.enqueue, to: ids)
+  /// Takes a queued import to send it, through
+  /// ``ImportTransition/beginUpload(filename:)``. Throws
+  /// ``PendingImportError/serverBusy`` while any process sends another import
+  /// of its server, which is for as long as that one's last heartbeat is less
+  /// than `staleAfter` from now. One from further in the future is from before
+  /// the clock was set back, and does not count.
+  @discardableResult
+  public func beginUpload(
+    _ id: UUID, filename: String, staleAfter: TimeInterval
+  ) async throws -> PendingImportRecord {
+    let now = now()
+    return try await database.claimPendingImport(
+      id: id,
+      unlessBusyIn: now.addingTimeInterval(-staleAfter)...now.addingTimeInterval(staleAfter)
+    ) { record in
+      try ImportStateMachine.apply(.beginUpload(filename: filename), to: &record, now: now)
+    }
+  }
+
+  /// Saves drafts of `serverID` for upload, all or none.
+  public func enqueue(_ ids: [UUID], of serverID: UUID) async throws {
+    let now = now()
+    try await database.updatePendingImports(ids: ids) { record in
+      try Self.checkDraft(record, of: serverID)
+      try ImportStateMachine.apply(.enqueue, to: &record, now: now)
+    }
   }
 
   /// Queues a failed or rejected import again.
@@ -138,17 +176,21 @@ public final class ImportStore: Sendable {
   /// Takes a queued, failed or rejected import back to a draft.
   public func edit(_ id: UUID) async throws {
     try await apply(.edit, to: id)
-    // Built from the files as they were; an edit may change them.
-    files.removePayload(importID: id)
   }
 
-  /// Deletes imports in any state, with their files. Ids that no longer exist
-  /// are ignored.
-  public func discard(_ ids: [UUID]) async throws {
-    try await database.deletePendingImports(ids: ids)
-    for id in ids {
+  /// Deletes those of `ids` that are in one of `states`, with their files, and
+  /// leaves the others: an import the server took meanwhile is not lost to a
+  /// decision made before.
+  /// - Returns: the discarded ids.
+  @discardableResult
+  public func discard(
+    _ ids: [UUID], in states: Set<PendingImportRecord.State>
+  ) async throws -> [UUID] {
+    let discarded = try await database.deletePendingImports(ids: ids, inStates: states)
+    for id in discarded {
       files.remove(importID: id)
     }
+    return discarded
   }
 
   // MARK: - Maintenance
@@ -157,11 +199,13 @@ public final class ImportStore: Sendable {
   public static let historyRetention: TimeInterval = 30 * 24 * 3600
 
   /// Deletes the consumed imports that finished longer ago than
-  /// ``historyRetention``.
+  /// ``historyRetention``, or all of them if the user keeps no data on the
+  /// device.
   @discardableResult
   public func pruneHistory() async throws -> [UUID] {
+    let retention = database.keepsCacheInMemory ? 0 : Self.historyRetention
     let pruned = try await database.deleteConsumedPendingImports(
-      finishedBefore: now().addingTimeInterval(-Self.historyRetention))
+      finishedBefore: now().addingTimeInterval(-retention))
     for id in pruned {
       files.remove(importID: id)
     }
