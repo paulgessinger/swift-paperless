@@ -106,13 +106,15 @@ public enum ImportTransitionError: Error, Equatable {
   case notADraft(PendingImportRecord.State)
   /// The draft was moved to another server than the one it was edited for.
   case movedToOtherServer
+  /// The import was sent again since the attempt the transition is about.
+  case otherAttempt
 }
 
 extension ImportTransitionError: LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .movedToOtherServer: String(localized: .imports(.draftMoved))
-    case .illegal, .notADraft: nil
+    case .illegal, .notADraft, .otherAttempt: nil
     }
   }
 }

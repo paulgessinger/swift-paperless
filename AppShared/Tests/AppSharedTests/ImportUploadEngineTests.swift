@@ -23,7 +23,10 @@ struct EngineHarness {
   var server: UUID { imports.server }
 
   /// - Parameter background: whether uploads go through ``transfers``.
-  init(background: Bool = false, taskCheckInterval: TimeInterval = 600) throws {
+  init(
+    background: Bool = false, taskCheckInterval: TimeInterval = 600,
+    lookupRetryInterval: TimeInterval = 600
+  ) throws {
     let clock = clock
     transfers = background ? StubImportTransfers() : nil
     transport.state.withLock { $0.makesRequests = background }
@@ -31,7 +34,7 @@ struct EngineHarness {
     engine = Self.makeEngine(
       imports: imports, clock: clock, online: online, transport: transport,
       otherTransport: otherTransport, transfers: transfers,
-      taskCheckInterval: taskCheckInterval)
+      taskCheckInterval: taskCheckInterval, lookupRetryInterval: lookupRetryInterval)
   }
 
   /// Another engine over the same rows, as a second process would run one.
@@ -46,7 +49,7 @@ struct EngineHarness {
     imports: ImportHarness, clock: TestClock, online: OSAllocatedUnfairLock<Bool>,
     transport: StubImportTransport, otherTransport: StubImportTransport,
     transfers: StubImportTransfers?, ownsQueue: Bool = true,
-    taskCheckInterval: TimeInterval = 600
+    taskCheckInterval: TimeInterval = 600, lookupRetryInterval: TimeInterval = 600
   ) -> ImportUploadEngine {
     let server = imports.server
     return ImportUploadEngine(
@@ -55,6 +58,7 @@ struct EngineHarness {
       transfers: transfers, ownsQueue: ownsQueue,
       isOnline: { online.withLock { $0 } },
       taskCheckInterval: taskCheckInterval,
+      lookupRetryInterval: lookupRetryInterval,
       now: { clock.now })
   }
 
@@ -341,12 +345,23 @@ struct ImportUploadEngineTests {
       { try await harness.record(pending.id).state == .accepted }, "the import was not sent")
   }
 
-  @Test("An import whose task does not end is left to the user")
+  @Test(
+    "An import that waited long enough for running tasks is left to the user, however new they are")
   func taskNeverEnds() async throws {
     let harness = try EngineHarness()
-    let pending = try await harness.interrupted(age: ImportUploadEngine.taskPatience)
+    let pending = try await harness.interrupted()
     runTask(for: pending, harness)
+    await harness.run()
+    #expect(try await harness.record(pending.id).state == .queued)
 
+    harness.clock.advance(ImportUploadEngine.taskPatience)
+    harness.transport.state.withLock {
+      $0.tasks = [
+        PaperlessTask(
+          id: 3, taskId: UUID(), taskFileName: "a.pdf", dateCreated: harness.clock.now,
+          type: "file", status: .STARTED, acknowledged: false)
+      ]
+    }
     await harness.run()
 
     #expect(try await harness.record(pending.id).state == .failed)
@@ -505,6 +520,44 @@ struct ImportUploadEngineTests {
     harness.transport.state.withLock { $0.lookupError = nil }
     await harness.run()
     #expect(try await harness.record(pending.id).state == .accepted)
+  }
+
+  @Test("The engine asks again by itself once the server may be reached again")
+  func asksUnreachableServerAgain() async throws {
+    let harness = try EngineHarness(lookupRetryInterval: 0.02)
+    let pending = try await harness.interrupted()
+    harness.transport.state.withLock { $0.lookupError = StubImportTransport.offline }
+    await harness.run()
+    #expect(try await harness.record(pending.id).state == .queued)
+
+    harness.transport.state.withLock { $0.lookupError = nil }
+
+    try await waitUntil(
+      { try await harness.record(pending.id).state == .accepted }, "the import was not sent")
+  }
+
+  @Test("What became of an attempt does not touch the next one")
+  func lateOutcome() async throws {
+    let harness = try EngineHarness()
+    harness.transport.script(.hang, .hang)
+    let id = try await harness.queue("a.pdf")[0]
+    let suspended = harness.secondEngine(ownsQueue: false)
+    await suspended.kick(for: [id])
+    try await waitUntil({ suspended.progress[id] != nil }, "the first upload never started")
+
+    harness.clock.advance(60)
+    await harness.engine.kick()
+    try await waitUntil({ harness.engine.progress[id] != nil }, "the second upload never started")
+    await suspended.cancelUpload(id)
+    await suspended.waitUntilIdle()
+
+    let record = try await harness.record(id)
+    #expect(record.state == .uploading)
+    #expect(record.attemptCount == 2)
+
+    await harness.engine.cancelUpload(id)
+    await harness.engine.waitUntilIdle()
+    #expect(try await harness.record(id).state == .failed)
   }
 
   @Test("Several images go up as one PDF named after the title")

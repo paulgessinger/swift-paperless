@@ -6,7 +6,8 @@ import os
 ///
 /// Every state change goes through ``ImportStateMachine`` inside one database
 /// transaction, so two writers, the Share Extension and the app included,
-/// cannot both take an import through the same step.
+/// cannot both take an import through the same step. What became of an upload
+/// is only written while the import is still at that attempt.
 public final class ImportStore: Sendable {
   public enum StoreError: Error, Equatable {
     /// The database is the in-memory fallback, which would lose the import
@@ -108,12 +109,19 @@ public final class ImportStore: Sendable {
   /// ``ImportTransitionError/illegal(transition:from:)`` if one of them is in
   /// a state it does not apply to, and
   /// ``PendingImportError/notFound(_:)`` if one is gone.
+  ///
+  /// - Parameter attempt: the ``PendingImportRecord/attemptCount`` the
+  ///   transition is about, if it is about one. Throws
+  ///   ``ImportTransitionError/otherAttempt`` if the import has another.
   @discardableResult
   public func apply(
-    _ transition: ImportTransition, to ids: [UUID]
+    _ transition: ImportTransition, to ids: [UUID], attempt: Int? = nil
   ) async throws -> [PendingImportRecord] {
     let now = now()
     let records = try await database.updatePendingImports(ids: ids) { record in
+      guard attempt == nil || attempt == record.attemptCount else {
+        throw ImportTransitionError.otherAttempt
+      }
       try ImportStateMachine.apply(transition, to: &record, now: now)
     }
     // The server has the document now. The rows stay as the record of what
@@ -124,12 +132,12 @@ public final class ImportStore: Sendable {
     return records
   }
 
-  /// ``apply(_:to:)`` for one import.
+  /// ``apply(_:to:attempt:)`` for one import.
   @discardableResult
-  public func apply(_ transition: ImportTransition, to id: UUID) async throws
-    -> PendingImportRecord
-  {
-    try await apply(transition, to: [id])[0]
+  public func apply(
+    _ transition: ImportTransition, to id: UUID, attempt: Int? = nil
+  ) async throws -> PendingImportRecord {
+    try await apply(transition, to: [id], attempt: attempt)[0]
   }
 
   /// Takes a queued import to send it, through
