@@ -528,8 +528,7 @@ struct MainView: View {
     .environment(routeManager)
     .appOverlays(
       errorController: errorController,
-      networkMonitor: networkMonitor,
-      database: stack.database
+      networkMonitor: networkMonitor
     )
   }
 }

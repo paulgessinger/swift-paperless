@@ -20,7 +20,7 @@ struct DatabaseOpenLockTests {
       try db.execute(sql: "PRAGMA locking_mode = EXCLUSIVE")
     }
     let holder = try DatabaseQueue(path: path.path, configuration: configuration)
-    try await holder.write { try $0.execute(sql: "CREATE TABLE lock_holder (id INTEGER)") }
+    try await holder.write { try $0.execute(sql: "PRAGMA user_version = 1") }
     DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { try? holder.close() }
 
     _ = try Persistence.Database(path: path)

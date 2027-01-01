@@ -16,8 +16,7 @@ struct ShortenQueryKeyTests {
       db.add(tokenizer: SimpleSearchTokenizer.self)
     }
     let queue = try DatabaseQueue(configuration: config)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v25_promote_document_filter_columns")
 
     // SHA-256 of the server id, a zero byte and "ordering=-created".

@@ -177,7 +177,7 @@ struct DatabaseSchemaTests {
   func v20CarriesKeptDocuments() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v19_create_kept_offline")
     try queue.write { db in
       try db.execute(
@@ -189,7 +189,6 @@ struct DatabaseSchemaTests {
         sql: "INSERT INTO kept_offline (server_id, document_id, kept_at) VALUES (?, 7, 12.5)",
         arguments: [server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -240,7 +239,7 @@ struct DatabaseSchemaTests {
   func v11CarriesStaleFlag() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v10_add_query_viewed_at")
     try queue.write { db in
       try db.execute(
@@ -265,7 +264,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 'clean', 0, 1), (?, 'clean', 1, 2)
           """, arguments: [server, server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -287,7 +285,7 @@ struct DatabaseSchemaTests {
   func v12PromotesDocumentModified() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v11_track_query_order_staleness")
     try queue.write { db in
       try db.execute(
@@ -302,7 +300,6 @@ struct DatabaseSchemaTests {
             (?, 2, 'B', '{"created":0,"tags":[],"versions":[]}')
           """, arguments: [server, server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -320,7 +317,7 @@ struct DatabaseSchemaTests {
   func v13BackfillsFileMetadataDocumentModified() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v12_promote_document_modified")
     try queue.write { db in
       try db.execute(
@@ -340,7 +337,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 1, '{}'), (?, 9, '{}')
           """, arguments: [server, server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -359,7 +355,7 @@ struct DatabaseSchemaTests {
   func v14AddsSyncFreshnessColumns() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v13_track_file_metadata_document_modified")
     try queue.write { db in
       try db.execute(
@@ -373,7 +369,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 100.5, 200.5)
           """, arguments: [server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue, upTo: "v14_persist_sync_freshness")
 
     try queue.read { db in
@@ -404,7 +399,7 @@ struct DatabaseSchemaTests {
   func v15SingleFreshnessStamp() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v14_persist_sync_freshness")
     try queue.write { db in
       try db.execute(
@@ -419,7 +414,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 100.5, 200.5, 300.5, 400.5)
           """, arguments: [server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -444,7 +438,7 @@ struct DatabaseSchemaTests {
   func v18AddServerVersions() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v16_create_sync_run")
     try queue.write { db in
       try db.execute(
@@ -453,7 +447,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 'https://example.com/api/', '{"id":1,"isSuperUser":true,"username":"a","groups":[]}', '[]', 0, 'recentlyBrowsed')
           """, arguments: [server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.read { db in
@@ -468,7 +461,7 @@ struct DatabaseSchemaTests {
   func v22AddServerAuthMethod() throws {
     let server = UUID()
     let queue = try DatabaseQueue(configuration: .migrating)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v21_create_default_upload_tag")
     try queue.write { db in
       try db.execute(
@@ -477,7 +470,6 @@ struct DatabaseSchemaTests {
           VALUES (?, 'https://example.com/api/', '{"id":1,"isSuperUser":true,"username":"a","groups":[]}', '[]', 0, 'recentlyBrowsed')
           """, arguments: [server])
     }
-    migrator.eraseDatabaseOnSchemaChange = false
     try migrator.migrate(queue)
 
     try queue.write { db in

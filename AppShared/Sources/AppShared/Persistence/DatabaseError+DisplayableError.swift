@@ -42,6 +42,8 @@ extension DatabaseError {
       openFailedSummary(path: path)
     case .migrationFailed:
       String(localized: .persistence(.databaseErrorMigrationFailed))
+    case .schemaMismatch:
+      schemaMismatchSummary
     case .operationFailed:
       String(localized: .persistence(.databaseErrorOperationFailed))
     }
@@ -49,7 +51,7 @@ extension DatabaseError {
 
   fileprivate var underlyingSummary: String? {
     switch self {
-    case .appGroupUnavailable:
+    case .appGroupUnavailable, .schemaMismatch:
       nil
     case .openFailed(_, let underlying), .migrationFailed(let underlying),
       .operationFailed(_, let underlying):
@@ -66,6 +68,8 @@ extension DatabaseError {
     case .migrationFailed(let underlying):
       return appendUnderlying(
         String(localized: .persistence(.databaseErrorMigrationFailed)), underlying)
+    case .schemaMismatch:
+      return schemaMismatchSummary
     case .operationFailed(let operation, let underlying):
       #if DEBUG
         return appendUnderlying(
@@ -75,6 +79,11 @@ extension DatabaseError {
           String(localized: .persistence(.databaseErrorOperationFailed)), underlying)
       #endif
     }
+  }
+
+  /// Not localized: only DEBUG builds throw it.
+  fileprivate var schemaMismatchSummary: String {
+    "The local database does not match this build's schema."
   }
 
   fileprivate func openFailedSummary(path: String) -> String {

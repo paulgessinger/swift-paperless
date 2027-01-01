@@ -50,8 +50,84 @@ struct DatabaseBootstrapView: View {
     switch bootstrap.outcome {
     case .ready(let stack):
       MainView(stack: stack)
+    case .failed(DatabaseError.schemaMismatch(let unknownMigrations)):
+      SchemaMismatchView(unknownMigrations: unknownMigrations) { bootstrap.retry() }
     case .failed(let error):
       DatabaseFailureView(error: error) { bootstrap.retry() }
+    }
+  }
+}
+
+/// Asks a developer what to do with a database whose schema is not this build's.
+/// Only DEBUG builds get here, so the text is not localized.
+struct SchemaMismatchView: View {
+  let unknownMigrations: [String]
+  let onResolved: () -> Void
+
+  @State private var wipeError: String?
+
+  var body: some View {
+    VStack(spacing: 20) {
+      Image(systemName: "ladybug.fill")
+        .font(.system(size: 56))
+        .foregroundStyle(.orange)
+      Text(verbatim: "Database schema mismatch")
+        .font(.title2)
+      Text(
+        verbatim: unknownMigrations.isEmpty
+          ? "A migration this database already has was changed."
+          : "This database has migrations this build doesn't know:"
+      )
+      .multilineTextAlignment(.center)
+      if !unknownMigrations.isEmpty {
+        Text(verbatim: unknownMigrations.joined(separator: "\n"))
+          .font(.caption.monospaced())
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+      }
+      Text(
+        verbatim:
+          "Opening it as is works if the difference is only additive. Erasing removes all servers and cached data."
+      )
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+
+      VStack(spacing: 16) {
+        Button {
+          AppStackHolder.acceptsSchemaMismatch = true
+          onResolved()
+        } label: {
+          Text(verbatim: "Open as is")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+
+        Button(role: .destructive, action: erase) {
+          Text(verbatim: "Erase database")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+      }
+      .controlSize(.large)
+      .padding(.horizontal, 24)
+
+      if let wipeError {
+        Text(verbatim: wipeError)
+          .font(.caption)
+          .foregroundStyle(.red)
+      }
+    }
+    .padding()
+  }
+
+  private func erase() {
+    do {
+      try Database.wipe()
+      onResolved()
+    } catch {
+      Logger.shared.error("Wipe database failed: \(error)")
+      wipeError = error.localizedDescription
     }
   }
 }
@@ -216,6 +292,10 @@ private func previewSQLiteError(
   DatabaseFailureView(
     error: DatabaseError.migrationFailed(underlying: previewSQLiteError())
   ) {}
+}
+
+#Preview("Schema mismatch") {
+  SchemaMismatchView(unknownMigrations: ["v28_create_upload_queue"]) {}
 }
 
 #Preview("App group unavailable") {

@@ -210,6 +210,11 @@ public enum AppStackHolder {
   /// and only the app applies a change of ``InMemoryMode``.
   public static var isApp = false
 
+  /// Whether the developer chose to open a database with a mismatched schema as
+  /// it is, see ``Persistence/DatabaseError/schemaMismatch(unknownMigrations:)``.
+  /// Lasts until the app is relaunched.
+  public static var acceptsSchemaMismatch = false
+
   /// Only holds a stack over the on-disk database; the in-memory fallback is not
   /// cached so a transient failure does not outlive its cause.
   private static var cached: AppStack?
@@ -233,9 +238,12 @@ public enum AppStackHolder {
     // to clean.
     let leftovers = InMemoryMode.leftovers(
       keepsCacheInMemory: keepsCacheInMemory, container: isApp ? AppGroup.container() : nil)
+    // Only the app can ask what to do about the schema.
+    let opensMismatchedSchema = acceptsSchemaMismatch || !isApp
     let stack: AppStack
     if keepsCacheInMemory {
-      let database = try Database(keepsCacheInMemory: true)
+      let database = try Database(
+        keepsCacheInMemory: true, opensMismatchedSchema: opensMismatchedSchema)
       InMemoryMode.keepResponsesInMemory()
       if isApp {
         LibraryFileDownloader.cancelOutstandingDownloads()
@@ -247,8 +255,8 @@ public enum AppStackHolder {
         contentStore: isApp ? try? InMemoryMode.makeContentStore() : nil)
     } else {
       stack = AppStack(
-        database: try Database(), suspension: suspension, contentStore: try? ContentStore(),
-        buildsFileDownloader: isApp)
+        database: try Database(opensMismatchedSchema: opensMismatchedSchema),
+        suspension: suspension, contentStore: try? ContentStore(), buildsFileDownloader: isApp)
     }
     cached = stack
     if !leftovers.isEmpty {

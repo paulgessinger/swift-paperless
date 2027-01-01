@@ -21,8 +21,7 @@ struct DocumentColumnPromotionTests {
       db.add(tokenizer: SimpleSearchTokenizer.self)
     }
     let queue = try DatabaseQueue(configuration: config)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: Self.upToV8)
     try queue.write { db in
       try db.execute(
@@ -54,8 +53,7 @@ struct DocumentColumnPromotionTests {
   }
 
   private func finishMigrating(_ queue: DatabaseQueue) throws {
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue)
   }
 

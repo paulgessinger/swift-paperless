@@ -24,16 +24,6 @@ public final class Database: Sendable {
   /// Holds only the configuration tables; see `Database+InMemoryCache`.
   let configurationStore: (any DatabaseWriter)?
 
-  /// Whether opening this database found a schema mismatch and DEBUG-only
-  /// `eraseDatabaseOnSchemaChange` (see `Migrations.migrator`) wiped and
-  /// recreated it — e.g. the on-disk database has a migration applied that
-  /// this build's migrator doesn't register (testing an older revision
-  /// against a database a newer one already migrated further). Always
-  /// `false` in a Release build, where that option is never enabled. Read
-  /// once at launch so the app can tell a developer "this wasn't a bug"
-  /// instead of leaving a silently-emptied database unexplained.
-  public let didEraseForSchemaChangeAtLaunch: Bool
-
   /// Recently deleted documents, which list writes leave out — see
   /// ``QueryWriteBasis``.
   let deletionLog = DocumentDeletionLog()
@@ -42,9 +32,11 @@ public final class Database: Sendable {
 
   /// Production initializer. Opens (or creates) the app-group SQLite file.
   ///
-  /// - Parameter keepsCacheInMemory: see ``init(path:legacyConnectionsUserDefaults:observesSuspensionNotifications:keepsCacheInMemory:)``.
+  /// The parameters are those of
+  /// ``init(path:legacyConnectionsUserDefaults:observesSuspensionNotifications:keepsCacheInMemory:opensMismatchedSchema:)``.
   public convenience init(
-    appGroupIdentifier: String = AppGroup.identifier, keepsCacheInMemory: Bool = false
+    appGroupIdentifier: String = AppGroup.identifier, keepsCacheInMemory: Bool = false,
+    opensMismatchedSchema: Bool = false
   ) throws {
     guard let container = AppGroup.container(identifier: appGroupIdentifier) else {
       throw DatabaseError.appGroupUnavailable(identifier: appGroupIdentifier)
@@ -55,7 +47,8 @@ public final class Database: Sendable {
       path: url,
       legacyConnectionsUserDefaults: UserDefaults(suiteName: appGroupIdentifier),
       observesSuspensionNotifications: true,
-      keepsCacheInMemory: keepsCacheInMemory)
+      keepsCacheInMemory: keepsCacheInMemory,
+      opensMismatchedSchema: opensMismatchedSchema)
   }
 
   /// Test seam: explicit on-disk path.
@@ -74,11 +67,16 @@ public final class Database: Sendable {
   ///   deletes the rows the file had cached, and throws if it cannot. Clearing
   ///   the bytes they leave in the file is best effort: if another process is
   ///   using the file, they can remain until a later open.
+  /// - Parameter opensMismatchedSchema: open a file whose schema is not the one
+  ///   this build's migrations produce, instead of throwing
+  ///   ``DatabaseError/schemaMismatch(unknownMigrations:)``. Release builds
+  ///   always open it.
   public init(
     path: URL,
     legacyConnectionsUserDefaults: UserDefaults? = nil,
     observesSuspensionNotifications: Bool = false,
-    keepsCacheInMemory: Bool = false
+    keepsCacheInMemory: Bool = false,
+    opensMismatchedSchema: Bool = false
   ) throws {
     let directory = path.deletingLastPathComponent()
     try Self.createDirectory(directory)
@@ -124,13 +122,11 @@ public final class Database: Sendable {
 
     let migrator = Migrations.migrator(legacyConnectionsUserDefaults: legacyConnectionsUserDefaults)
     #if DEBUG
-      // Predicts what `eraseDatabaseOnSchemaChange` (enabled below in
-      // `Migrations.migrator`) is about to do, so it can be surfaced instead
-      // of just silently emptying the database. `hasSchemaChanges` is GRDB's
-      // own detector for the same condition — see its doc comment.
-      didEraseForSchemaChangeAtLaunch = (try? pool.read(migrator.hasSchemaChanges)) ?? false
-    #else
-      didEraseForSchemaChangeAtLaunch = false
+      if !opensMismatchedSchema, (try? pool.read(migrator.hasSchemaChanges)) == true {
+        let applied = (try? pool.read(migrator.appliedIdentifiers)) ?? []
+        throw DatabaseError.schemaMismatch(
+          unknownMigrations: applied.subtracting(migrator.migrations).sorted())
+      }
     #endif
 
     do {
@@ -195,7 +191,6 @@ public final class Database: Sendable {
   private init(writer: any DatabaseWriter) {
     self.writer = writer
     configurationStore = nil
-    didEraseForSchemaChangeAtLaunch = false
   }
 
   // MARK: - Destructive maintenance
@@ -298,6 +293,11 @@ public enum DatabaseError: Error {
   case appGroupUnavailable(identifier: String)
   case openFailed(path: String, underlying: Error)
   case migrationFailed(underlying: Error)
+  /// The file's schema is not the one this build's migrations produce: another
+  /// revision migrated it further, or an applied migration was edited.
+  /// `unknownMigrations` is empty in the second case. Nothing was changed.
+  /// Thrown in DEBUG builds only.
+  case schemaMismatch(unknownMigrations: [String])
   /// A read or write against an open database failed. `operation` names the
   /// call site (not user-facing) so a log or bug report says which one.
   case operationFailed(operation: String, underlying: Error)

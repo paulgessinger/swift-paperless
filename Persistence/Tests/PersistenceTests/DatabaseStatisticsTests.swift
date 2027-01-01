@@ -32,7 +32,6 @@ struct DatabaseStatisticsTests {
 
     #expect(stats.appliedMigrations.count == stats.registeredMigrationCount)
     #expect(stats.appliedMigrations.first == "v1_create_server")
-    #expect(!stats.didEraseForSchemaChangeAtLaunch)
     #expect(!stats.sqliteVersion.isEmpty)
     #expect(stats.journalMode == "memory")
     #expect(stats.pageCount > 0)
