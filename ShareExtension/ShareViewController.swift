@@ -15,19 +15,23 @@ import os
 class ShareViewController: UIViewController {
   @IBOutlet var container: UIView!
 
-  let attachmentManager = AttachmentManager()
-
   var childView: UIViewController? = nil
 
   override func viewDidLoad() {
     super.viewDidLoad()
     Logger.shared.notice("Paperless share extension viewDidLoad fired")
 
+    let attachments =
+      (extensionContext?.inputItems as? [NSExtensionItem])?.flatMap { $0.attachments ?? [] } ?? []
+    Logger.shared.notice("Received \(attachments.count) shared item(s)")
+
     let shareView = ShareView(
-      attachmentManager: attachmentManager,
-      callback: {
+      files: { try await ShareAttachmentLoader.files(from: attachments) },
+      // While an upload runs, a swipe would end it with the extension.
+      setLocked: { [weak self] in self?.isModalInPresentation = $0 },
+      callback: { [weak self] in
         ExtensionDatabaseLifecycle.shared.didDisappear()
-        self.extensionContext!.completeRequest(returningItems: nil, completionHandler: nil)
+        self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
       })
 
     childView = UIHostingController(rootView: shareView)
@@ -44,18 +48,6 @@ class ShareViewController: UIViewController {
       childView.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
     ])
     childView.didMove(toParent: self)
-
-    Logger.shared.notice("Receiving shared items")
-    if let item = extensionContext?.inputItems.first as? NSExtensionItem {
-      if let attachments = item.attachments {
-        Logger.shared.debug("Recived item(s): \(attachments)")
-        attachmentManager.receive(attachments: attachments)
-      } else {
-        Logger.shared.warning("Attachment was nil")
-      }
-    } else {
-      Logger.shared.warning("Did not receive any items")
-    }
   }
 
   override func viewWillAppear(_ animated: Bool) {

@@ -19,7 +19,22 @@
                     $extensionItem.attachments,
                     $attachment,
 			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;com.adobe.pdf&quot; ||
-			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.image&quot;
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.image&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.plain-text&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.comma-separated-values-text&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.email-message&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;public.rtf&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.openxmlformats.wordprocessingml.document&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;com.microsoft.word.doc&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.openxmlformats.spreadsheetml.sheet&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;com.microsoft.excel.xls&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.openxmlformats.presentationml.presentation&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.openxmlformats.presentationml.slideshow&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;com.microsoft.powerpoint.ppt&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.oasis-open.opendocument.text&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.oasis-open.opendocument.spreadsheet&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.oasis-open.opendocument.presentation&quot; ||
+			ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO &quot;org.oasis-open.opendocument.graphics&quot;
                 ).@count == $extensionItem.attachments.@count
 				).@count > 0</string>
 			<key>NSExtensionActivationSupportsAttachmentsWithMaxCount</key>
