@@ -43,8 +43,8 @@ public protocol DocumentFieldEditor: AnyObject, Observable, Sendable {
   /// Values the sheets offer as shortcuts.
   var suggestions: Suggestions { get }
 
-  /// Applies `change` to the document. ``document`` keeps its values if that
-  /// throws. Whether the change is also saved right away is up to the editor.
+  /// Applies `change` to ``document``, which does not have it if that throws.
+  /// Whether the change is also saved right away is up to the editor.
   func edit(_ change: (inout Subject) -> Void) async throws
 
   /// Whether the title may be saved empty.

@@ -126,10 +126,10 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
         document: document, useOriginalFilename: previous.useOriginalFilename, names: names,
         previous: previous)
     }
-    try await imports.applyShared(
-      changesFrom: metadata(stored), to: metadata(document), titles: editedTitles,
-      drafts: ids, of: serverID)
-    try await reload()
+    adopt(
+      try await imports.applyShared(
+        changesFrom: metadata(stored), to: metadata(document), titles: editedTitles,
+        drafts: ids, of: serverID))
   }
 
   /// Reads the drafts again and drops those that are no longer drafts of the
@@ -154,9 +154,13 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
     guard let first = records.first else { return }
     serverID = first.serverId
     combination?.move(tags: tags)
-    withAnimation {
-      adopt(zip(drafts, records).map { PendingImport(record: $1, files: $0.files) })
-    }
+    withAnimation { adopt(records) }
+  }
+
+  /// Shows the drafts with changed records, one for each of ``ids``, in that
+  /// order.
+  private func adopt(_ records: [PendingImportRecord]) {
+    adopt(zip(drafts, records).map { PendingImport(record: $1, files: $0.files) })
   }
 
   private func adopt(_ drafts: [PendingImport]) {

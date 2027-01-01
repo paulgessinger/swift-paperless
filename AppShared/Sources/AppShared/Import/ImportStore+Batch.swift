@@ -88,12 +88,14 @@ extension ImportStore {
   /// ``Persistence/PendingImportMetadata/apply(changesFrom:to:)``, and sets
   /// the title from `titles` where it names the draft. All or none; throws
   /// ``ImportTransitionError`` if one is not a draft, or not of `serverID`.
+  /// - Returns: the changed drafts, in the order of `ids`.
+  @discardableResult
   public func applyShared(
     changesFrom old: PendingImportMetadata, to new: PendingImportMetadata,
     titles: [UUID: String] = [:], drafts ids: [UUID], of serverID: UUID
-  ) async throws {
+  ) async throws -> [PendingImportRecord] {
     let date = now()
-    try await database.updatePendingImports(ids: ids) { record in
+    return try await database.updatePendingImports(ids: ids) { record in
       try Self.checkDraft(record, of: serverID)
       record.metadata.apply(changesFrom: old, to: new)
       if let title = titles[record.id] { record.metadata.title = title }
