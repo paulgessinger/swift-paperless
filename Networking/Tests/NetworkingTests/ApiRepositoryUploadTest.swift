@@ -85,6 +85,29 @@ struct ApiRepositoryUploadTest {
     return url
   }
 
+  @Test("The request for another session carries the same body, written to the given file")
+  func uploadRequest() async throws {
+    let file = try Self.file(Data("%PDF".utf8))
+    let body = file.deletingLastPathComponent().appendingPathComponent("body.multipart")
+    try Data("stale".utf8).write(to: body)
+
+    let request = try #require(
+      try await Self.makeRepo().uploadRequest(
+        document: ProtoDocument(title: "Invoice"), file: file, filename: "in.pdf", body: body))
+
+    #expect(Mock.state.requests.isEmpty)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.path == "/api/documents/post_document")
+    #expect(request.value(forHTTPHeaderField: "Authorization") != nil)
+    let contentType = try #require(request.value(forHTTPHeaderField: "Content-Type"))
+    let boundary = try #require(contentType.components(separatedBy: "boundary=").last)
+    let text = String(decoding: try Data(contentsOf: body), as: UTF8.self)
+    #expect(text.hasPrefix("--\(boundary)"))
+    #expect(text.contains("Invoice"))
+    #expect(text.contains("%PDF"))
+    #expect(!text.contains("stale"))
+  }
+
   @Test("An upload posts the fields and the exact file bytes, and returns the task id")
   func upload() async throws {
     let task = UUID()
