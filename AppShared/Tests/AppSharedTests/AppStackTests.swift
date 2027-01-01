@@ -71,6 +71,23 @@ struct AppStackTests {
     #expect(stack.importReconciler == nil)
   }
 
+  @Test("A discarded stack leaves nothing of its import queue behind")
+  func discardedStackFreesImportQueue() async throws {
+    let suspension = DatabaseSuspensionController()
+    var stack: AppStack? = AppStack(
+      database: try Database.seeded(serverID: UUID()), suspension: suspension,
+      importFiles: try ImportFixtures.store())
+    weak let engine = stack?.importEngine
+    weak let reconciler = stack?.importReconciler
+    #expect(engine != nil)
+    #expect(reconciler != nil)
+
+    stack = nil
+
+    try await waitUntil(
+      { engine == nil && reconciler == nil }, "the suspension still holds the import queue")
+  }
+
   @Test("Only a stack asked to builds the file downloader, and hands it to the registry")
   func fileDownloaderIsOptIn() async throws {
     let serverID = UUID()

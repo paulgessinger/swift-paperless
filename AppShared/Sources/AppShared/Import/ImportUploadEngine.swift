@@ -155,7 +155,6 @@ public actor ImportUploadEngine {
   public func kick(for ids: [UUID] = []) async {
     stopped = false
     if !ownsQueue { given.formUnion(ids) }
-    let performWork = performWork
     await performWork {
       await self.reattach()
       if self.ownsQueue { await self.recoverInterrupted() }
@@ -209,9 +208,8 @@ public actor ImportUploadEngine {
       kickedAgain.insert(serverID)
       return
     }
-    let performWork = performWork
     workers[serverID] = Task {
-      await performWork { await self.drain(serverID) }
+      await self.performWork { await self.drain(serverID) }
       self.workerFinished(serverID)
     }
   }
