@@ -167,7 +167,9 @@ previous build tag (`scripts/changelog.py`).
   changes. `Fixes`, `Closes`, and `Resolves` close the whole issue on merge.
 - **Database migrations** are forward-only once a build has shipped: add a new
   migration instead of editing one that a TestFlight or App Store build already
-  carries.
+  carries. Keep new ones backward compatible, so an older build can still open
+  the database: the rules are in the doc comment of `Migrations`
+  (`Persistence/Sources/Persistence/Migrations/Migrations.swift`).
 - **API wire types** in `Networking/` use snake_case Swift properties and plain
   `Codable`. Reach for MetaCodable only where it removes real work.
 - **Releases and betas** are described in `docs/development/releases.md`.

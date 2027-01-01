@@ -29,6 +29,31 @@ import GRDB
 /// that does not exist at V2 time, and the migration threw at launch for every
 /// user upgrading from before it. Caught by tests, but it would have shipped as
 /// an app that refuses to start.
+///
+/// ## Migrations should be backward compatible
+///
+/// An older build may open a database a newer one has migrated, such as after
+/// going from TestFlight back to the App Store version or switching branches.
+/// GRDB ignores the migrations the older build doesn't know, so it runs against
+/// the newer schema. To keep that working:
+///
+/// - Only add tables, non-unique indexes and columns. Make a new column nullable
+///   or give it a default.
+/// - Give a foreign key to an existing table `ON DELETE CASCADE` or `SET NULL`.
+///   The older build doesn't know the new rows, so its deletes would fail.
+/// - Don't let writes to existing tables reach a SQL function or tokenizer the
+///   older build doesn't register, through a trigger, index or cascade.
+/// - Don't drop, rename or move tables, columns or JSON keys, tighten a
+///   constraint, change a primary or unique key, or change what a stored value
+///   means.
+/// - Expect rows the older build wrote after the migration to lack the new data.
+///   The migration counts as applied, so its backfill doesn't run again: current
+///   code has to tolerate or repair such rows.
+///
+/// Tables with data that can't be fetched again (servers and their settings,
+/// what is kept offline, pending uploads) must follow these rules. Cache tables
+/// should; a migration that breaks them for older builds says so in its doc
+/// comment, with the reason.
 enum Migrations {
   /// Build a migrator parameterised by the legacy `UserDefaults` to read
   /// from during the v2 connection import.
@@ -38,14 +63,6 @@ enum Migrations {
   ///   for in-memory test seams that have no legacy data to import.
   static func migrator(legacyConnectionsUserDefaults: UserDefaults?) -> DatabaseMigrator {
     var migrator = DatabaseMigrator()
-    #if DEBUG
-      // Convenience for local development — never enabled in release.
-      // Wipes the database when a registered migration's identifier changes,
-      // which is appropriate while a migration is still being authored.
-      // Once shipped, migrations are immutable.
-      migrator.eraseDatabaseOnSchemaChange = true
-    #endif
-
     migrator.registerMigration("v1_create_server") { db in
       try V1_CreateServer.run(db)
     }

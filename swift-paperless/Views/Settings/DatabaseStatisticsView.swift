@@ -83,9 +83,6 @@ struct DatabaseStatisticsView: View {
     Section {
       row("Migrations", "\(stats.appliedMigrations.count) of \(stats.registeredMigrationCount)")
       row("Latest migration", stats.appliedMigrations.last ?? "none")
-      if stats.didEraseForSchemaChangeAtLaunch {
-        row("Erased at launch", "schema change")
-      }
       row("SQLite", stats.sqliteVersion)
       row("Journal mode", stats.journalMode)
       row("Page size", bytes(Int64(stats.pageSize)))

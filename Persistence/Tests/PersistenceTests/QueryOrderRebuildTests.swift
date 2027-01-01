@@ -27,10 +27,7 @@ struct QueryOrderRebuildTests {
       db.add(tokenizer: SimpleSearchTokenizer.self)
     }
     let queue = try DatabaseQueue(configuration: config)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    // The DEBUG convenience that wipes on a schema change would defeat the point
-    // of migrating in two steps.
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: Self.upToV5)
 
     try queue.write { db in
@@ -59,8 +56,7 @@ struct QueryOrderRebuildTests {
   }
 
   private func finishMigrating(_ queue: DatabaseQueue) throws {
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue)
   }
 

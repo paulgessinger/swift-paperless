@@ -12,8 +12,6 @@
 //    a user-initiated read is blocked by being offline
 //    (`ErrorController.offlineNotices`), so the announcement is available for
 //    the whole offline session and not just the moment the link drops.
-//  - `SchemaChangeEraseToastBridge` surfaces a DEBUG-only database erase
-//    (see `Database.didEraseForSchemaChangeAtLaunch`) once, at launch.
 //
 //  None of this reaches the Share Extension: a toast renders into a
 //  screen-level window, which the extension's sheet doesn't own. Its
@@ -26,7 +24,6 @@
 //
 
 import AppShared
-import Persistence
 import SwiftUI
 import Toasts
 
@@ -34,8 +31,7 @@ extension View {
   @MainActor
   public func appOverlays(
     errorController: ErrorController,
-    networkMonitor: NetworkMonitor,
-    database: Database
+    networkMonitor: NetworkMonitor
   ) -> some View {
     self
       // The toast-bridge modifiers read `\.presentToast` from the
@@ -46,7 +42,6 @@ extension View {
       .modifier(
         OfflineToastBridge(networkMonitor: networkMonitor, errorController: errorController)
       )
-      .modifier(SchemaChangeEraseToastBridge(database: database))
       .installToast(position: .top)
   }
 }

@@ -9,8 +9,6 @@ public struct DatabaseStatistics: Sendable, Equatable {
   public var appliedMigrations: [String]
   /// Migrations this build registers.
   public var registeredMigrationCount: Int
-  /// Copied from ``Database/didEraseForSchemaChangeAtLaunch``.
-  public var didEraseForSchemaChangeAtLaunch: Bool
 
   public var sqliteVersion: String
   public var journalMode: String
@@ -105,17 +103,16 @@ extension Database {
   /// Async only, like every cache table — see the rule in `Database+Connections`.
   public func statistics() async throws -> DatabaseStatistics {
     let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    let erased = didEraseForSchemaChangeAtLaunch
     let diskUsage = diskUsage()
     return try await wrappingAsync("statistics") {
       try await writer.read { db in
-        try Self.statistics(db, migrator: migrator, erased: erased, diskBytes: diskUsage.bytes)
+        try Self.statistics(db, migrator: migrator, diskBytes: diskUsage.bytes)
       }
     }
   }
 
   private static func statistics(
-    _ db: GRDB.Database, migrator: DatabaseMigrator, erased: Bool, diskBytes: Int64
+    _ db: GRDB.Database, migrator: DatabaseMigrator, diskBytes: Int64
   ) throws -> DatabaseStatistics {
     let tableNames = try String.fetchAll(
       db,
@@ -261,7 +258,6 @@ extension Database {
     return DatabaseStatistics(
       appliedMigrations: try migrator.appliedMigrations(db),
       registeredMigrationCount: migrator.migrations.count,
-      didEraseForSchemaChangeAtLaunch: erased,
       sqliteVersion: try String.fetchOne(db, sql: "SELECT sqlite_version()") ?? "",
       journalMode: try String.fetchOne(db, sql: "PRAGMA journal_mode") ?? "",
       pageSize: try Int.fetchOne(db, sql: "PRAGMA page_size") ?? 0,

@@ -20,8 +20,7 @@ struct DocumentFilterColumnTests {
       db.add(tokenizer: SimpleSearchTokenizer.self)
     }
     let queue = try DatabaseQueue(configuration: config)
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue, upTo: "v24_create_text_index")
     try queue.write { db in
       try db.execute(
@@ -38,8 +37,7 @@ struct DocumentFilterColumnTests {
   }
 
   private func finishMigrating(_ queue: DatabaseQueue) throws {
-    var migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
-    migrator.eraseDatabaseOnSchemaChange = false
+    let migrator = Migrations.migrator(legacyConnectionsUserDefaults: nil)
     try migrator.migrate(queue)
   }
 
