@@ -20,4 +20,8 @@ import SwiftUI
 @MainActor
 class RouteManager {
   var pendingRoute: Route?
+
+  /// Whether the document screen opens Uploads when it next appears: a switch
+  /// of servers made there remounts the screen, which closes the sheet.
+  var opensUploads = false
 }

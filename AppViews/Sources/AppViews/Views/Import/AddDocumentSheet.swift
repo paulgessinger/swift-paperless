@@ -1,0 +1,121 @@
+//
+//  AddDocumentSheet.swift
+//  AppViews
+//
+
+import AppShared
+import Persistence
+import SwiftUI
+import os
+
+/// Edits one draft and saves it for upload.
+///
+/// Closing a new draft asks whether to keep or discard it; a kept draft stays
+/// in Uploads.
+public struct AddDocumentSheet<Header: View>: View {
+  @State private var session: ImportEditSession
+  let onSaved: (PendingImport) -> Void
+  let onClose: (() -> Void)?
+  let header: Header
+
+  @Environment(\.dismiss) private var dismiss
+  @EnvironmentObject private var errorController: ErrorController
+
+  @State private var saving = false
+  @State private var showCloseDialog = false
+
+  /// - Parameters:
+  ///   - onSaved: called when the draft was saved for upload.
+  ///   - onClose: called in place of dismissing, where the sheet is not a
+  ///     presentation of its own, as in the Share Extension.
+  ///   - header: shown in the form above the fields.
+  public init(
+    session: ImportEditSession, onSaved: @escaping (PendingImport) -> Void = { _ in },
+    onClose: (() -> Void)? = nil, @ViewBuilder header: () -> Header = { EmptyView() }
+  ) {
+    _session = State(initialValue: session)
+    self.onSaved = onSaved
+    self.onClose = onClose
+    self.header = header()
+  }
+
+  private func finish() {
+    if let onClose { onClose() } else { dismiss() }
+  }
+
+  private func save() {
+    guard !saving else { return }
+    saving = true
+    Task {
+      defer { saving = false }
+      do {
+        try await session.save()
+        Haptics.shared.notification(.success)
+        onSaved(session.editor.pending)
+        finish()
+      } catch {
+        Logger.shared.error("Saving an import failed: \(error)")
+        errorController.push(error: error)
+      }
+    }
+  }
+
+  private func close() {
+    if session.isNew {
+      showCloseDialog = true
+    } else {
+      finish()
+    }
+  }
+
+  private func discardAndClose() {
+    Task {
+      do {
+        try await session.discard()
+      } catch {
+        Logger.shared.error("Discarding a draft failed: \(error)")
+        errorController.push(error: error)
+      }
+      finish()
+    }
+  }
+
+  public var body: some View {
+    NavigationStack {
+      ImportDraftForm(editor: session.editor) { header }
+        .navigationTitle(Text(.app(.documentAdd)))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            CancelIconButton(action: close)
+          }
+          ToolbarItem(placement: .confirmationAction) {
+            if saving {
+              ProgressView()
+            } else {
+              Button(String(localized: .imports(.upload)), action: save)
+                .fontWeight(.semibold)
+            }
+          }
+        }
+    }
+    .interactiveDismissDisabled(session.isNew)
+    .confirmationDialog(
+      Text(String(localized: .imports(.closeTitle(1)))),
+      isPresented: $showCloseDialog,
+      titleVisibility: .visible
+    ) {
+      Button(String(localized: .imports(.closeKeep(1)))) {
+        finish()
+      }
+      Button(String(localized: .imports(.closeDiscard(1))), role: .destructive) {
+        discardAndClose()
+      }
+      // Not a cancel action: the system hides that one where the dialog is a
+      // popover.
+      Button(String(localized: .imports(.closeContinue))) {}
+    } message: {
+      Text(.imports(.closeMessage))
+    }
+  }
+}

@@ -7,6 +7,7 @@ import AppShared
 import AppViews
 import Persistence
 import SwiftUI
+import Toasts
 
 /// Drives the import queue from the app's lifecycle and puts it into the
 /// environment.
@@ -20,13 +21,35 @@ struct ImportQueueLifecycle: ViewModifier {
   let store: DocumentStore?
 
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.presentToast) private var presentToast
 
   private func resume() {
     guard let queue = stack.importQueue else { return }
     Task { await queue.resume() }
   }
 
+  /// Says that an upload failed, with a way to try again.
+  private func presentFailure(of id: UUID) {
+    Task {
+      guard let queue = stack.importQueue,
+        let pending = try? await stack.database.pendingImport(id: id)
+      else { return }
+      presentToast(
+        ToastValue(
+          icon: Image(systemName: "exclamationmark.triangle.fill")
+            .foregroundStyle(.orange),
+          message: String(localized: .imports(.toastUploadFailed(pending.displayTitle))),
+          button: ToastButton(
+            title: String(localized: .imports(.actionRetry)), color: .accentColor,
+            action: { Task { try? await queue.retry(id) } }),
+          duration: 5.0))
+    }
+  }
+
   private func handle(_ event: ImportUploadEngine.Event) {
+    if case .changed(let id, let state) = event, state == .failed || state == .rejected {
+      presentFailure(of: id)
+    }
     guard case .changed(let id, .accepted) = event else { return }
     // The server has a new task; the poller's idle interval is a minute.
     store?.startTaskPolling()
