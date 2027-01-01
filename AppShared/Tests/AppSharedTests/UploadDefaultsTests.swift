@@ -1,5 +1,6 @@
 import DataModel
 import Foundation
+import Persistence
 import Testing
 
 @testable import AppShared
@@ -21,6 +22,18 @@ struct UploadDefaultsTests {
 
     let reloaded = try #require(await harness.store.loadUploadDefaults())
     #expect(reloaded.tags == [2, 3])
+  }
+
+  @Test("An import gets the default tags before the store has loaded its tags")
+  func importDefaultsBeforeTags() async throws {
+    let harness = try await StoreHarness.make(tags: [tag(1), tag(2)])
+    try await harness.database.setDefaultUploadTags([2], serverID: harness.serverID)
+
+    let store = DocumentStore(session: harness.session)
+    #expect(store.tags.isEmpty)
+    let metadata = await store.importDefaults()
+
+    #expect(metadata.tags == [.init(id: 2, name: tag(2).name)])
   }
 
   @Test("existingTags drops the tags the server does not have, keeping the order")

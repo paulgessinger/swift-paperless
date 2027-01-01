@@ -19,23 +19,34 @@ extension StoredConnection {
   }
 }
 
-private struct ConnectionSelectionViews: View {
-  public var connectionManager: ConnectionManager
-  public let animated: Bool
+extension ConnectionManager {
+  /// How a server is listed: its friendly name, and its address with the user
+  /// name where several logins share it.
+  func title(of connection: StoredConnection) -> (name: String?, address: String) {
+    (
+      connection.nonEmptyFriendlyName,
+      isServerUnique(connection.url) ? connection.shortLabel : connection.label
+    )
+  }
+}
 
-  public var body: some View {
+/// The servers as buttons of a menu, with `selected` disabled.
+struct ConnectionSelectionViews: View {
+  let connectionManager: ConnectionManager
+  let selected: UUID?
+  let onSelect: (StoredConnection) -> Void
+
+  var body: some View {
     ForEach(
       connectionManager.connections.values.sorted(by: {
         $0.url.absoluteString < $1.url.absoluteString
       })
     ) { conn in
       Button {
-        connectionManager.setActiveConnection(
-          id: conn.id,
-          animated: animated)
+        onSelect(conn)
       } label: {
-        let urlLabel = connectionManager.isServerUnique(conn.url) ? conn.shortLabel : conn.label
-        let text = conn.nonEmptyFriendlyName.map { "\($0) (\(urlLabel))" } ?? urlLabel
+        let title = connectionManager.title(of: conn)
+        let text = title.name.map { "\($0) (\(title.address))" } ?? title.address
         HStack {
           // Bit of a hack to have by-character line breaks
           Text(text.map { String($0) }.joined(separator: "\u{200B}"))
@@ -45,48 +56,7 @@ private struct ConnectionSelectionViews: View {
           }
         }
       }
-      .disabled(conn.id == connectionManager.activeConnectionId)
-    }
-  }
-}
-
-public struct ConnectionSelectionMenu: View {
-  public var connectionManager: ConnectionManager
-  public let animated: Bool
-
-  public var body: some View {
-    if let stored = connectionManager.storedConnection {
-      Menu {
-        ConnectionSelectionViews(connectionManager: connectionManager, animated: animated)
-      } label: {
-        let urlLabel =
-          connectionManager.isServerUnique(stored.url) ? stored.shortLabel : stored.label
-        HStack {
-          if let friendlyName = stored.nonEmptyFriendlyName {
-            VStack(alignment: .leading, spacing: 0) {
-              Text(friendlyName)
-                .font(.body)
-                .foregroundStyle(.gray)
-                .multilineTextAlignment(.leading)
-              Text(urlLabel)
-                .font(.caption2)
-                .foregroundStyle(.gray.opacity(0.7))
-                .multilineTextAlignment(.leading)
-            }
-          } else {
-            Text(urlLabel)
-              .font(.body)
-              .foregroundStyle(.gray)
-              .multilineTextAlignment(.leading)
-          }
-          Label(
-            String(localized: .settings(.chooseServerAccessibilityLabel)),
-            systemImage: "chevron.up.chevron.down"
-          )
-          .labelStyle(.iconOnly)
-          .foregroundStyle(.gray)
-        }
-      }
+      .disabled(conn.id == selected)
     }
   }
 }
@@ -170,8 +140,8 @@ public struct ConnectionsView: View {
           Text(.settings(.activeServerUrl))
           Menu {
             ConnectionSelectionViews(
-              connectionManager: connectionManager,
-              animated: false)
+              connectionManager: connectionManager, selected: connectionManager.activeConnectionId
+            ) { connectionManager.setActiveConnection(id: $0.id, animated: false) }
           } label: {
             Text(stored.url.absoluteString)
               .font(.body)
@@ -340,7 +310,9 @@ public struct ConnectionQuickChangeMenu: View {
   public var body: some View {
     if connectionManager.connections.count > 1 {
       Menu {
-        ConnectionSelectionViews(connectionManager: connectionManager, animated: true)
+        ConnectionSelectionViews(
+          connectionManager: connectionManager, selected: connectionManager.activeConnectionId
+        ) { connectionManager.setActiveConnection(id: $0.id) }
       } label: {
         Label(localized: .settings(.activeServer), systemImage: "server.rack")
       }

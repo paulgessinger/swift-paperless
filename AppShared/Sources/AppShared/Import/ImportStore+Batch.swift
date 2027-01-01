@@ -57,6 +57,27 @@ extension ImportStore {
     }
   }
 
+  /// Moves drafts to another server. They keep their title, date and filename
+  /// choice; everything else refers to the old server and is replaced by
+  /// `tags`. All or none; throws ``ImportTransitionError/notADraft(_:)`` if
+  /// one is not a draft.
+  public func move(
+    _ ids: [UUID], to serverID: UUID, tags: [PendingImportMetadata.Reference]
+  ) async throws {
+    let date = now()
+    try await database.updatePendingImports(ids: ids) { record in
+      guard record.state == .draft else {
+        throw ImportTransitionError.notADraft(record.state)
+      }
+      let old = record.metadata
+      record.serverId = serverID
+      record.metadata = PendingImportMetadata(
+        title: old.title, created: old.created, tags: tags,
+        useOriginalFilename: old.useOriginalFilename)
+      record.updatedAt = date
+    }
+  }
+
   /// Whether the drafts can become one document: same server, more than one
   /// file between them, all images.
   public static func canCombine(_ drafts: [PendingImport]) -> Bool {

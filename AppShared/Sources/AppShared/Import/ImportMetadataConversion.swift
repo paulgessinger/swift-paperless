@@ -120,8 +120,8 @@ public struct ImportDefaults: Sendable {
 extension DocumentStore {
   /// The metadata a new import for the active server starts with.
   public func importDefaults() async -> PendingImportMetadata {
-    let defaults = ImportDefaults.shared
-    let tags = await loadUploadDefaults()?.tags ?? []
-    return defaults.metadata(tags: tags, names: ImportElementNames(store: self))
+    ImportDefaults.shared.metadata(
+      tags: await loadUploadDefaults()?.tags ?? [],
+      names: ImportElementNames(tags: await storedTagNames()))
   }
 }
