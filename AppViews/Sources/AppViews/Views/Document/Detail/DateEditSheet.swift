@@ -1,18 +1,17 @@
 //
 //  DateEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 05.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct DateEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct DateEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
 
   @Environment(DocumentStore.self) private var store
   @EnvironmentObject private var errorController: ErrorController
@@ -27,16 +26,16 @@ struct DateEditSheet: View {
     }
   }
 
-  init(viewModel: DocumentDetailModel) {
+  public init(viewModel: Editor) {
     self.viewModel = viewModel
-    _date = State(initialValue: viewModel.document.created)
+    _date = State(initialValue: viewModel.document.editableCreated ?? .now)
   }
 
   private func save() {
     Task {
       do {
         saving = true
-        try await viewModel.edit { $0.created = date }
+        try await viewModel.edit { $0.editableCreated = date }
         saving = false
         dismiss()
       } catch {
@@ -46,7 +45,7 @@ struct DateEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     NavigationStack {
       ScrollView(.vertical) {
         CustomSection {

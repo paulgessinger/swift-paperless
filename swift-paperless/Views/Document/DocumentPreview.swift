@@ -116,139 +116,6 @@ private final class IntegratedDocumentPreviewModel {
   }
 }
 
-private struct PDFPageView: View {
-  let document: PDFDocument
-  let pageIndex: Int
-  let aspectRatio: CGFloat
-  var zoomSource: PageZoomSource? = nil
-
-  @Environment(\.displayScale) private var displayScale
-
-  var body: some View {
-    PDFKitView(
-      document: document,
-      displayMode: .singlePage,
-      pageShadows: false,
-      autoScales: true,
-      userInteraction: false,
-      displayPageBreaks: false,
-      pageBreakMargins: .zero,
-      pageIndex: pageIndex,
-      onMake: { view in
-        // On the view rather than with SwiftUI modifiers: the zoom transition
-        // moves and hides only this view, so the rest would stay behind.
-        view.backgroundColor = .white
-        view.layer.cornerRadius = 20
-        view.layer.cornerCurve = .continuous
-        view.layer.borderColor = UIColor.black.withAlphaComponent(0.15).cgColor
-        view.layer.borderWidth = 1 / displayScale
-        view.clipsToBounds = true
-        zoomSource?.register(view, page: pageIndex)
-      }
-    )
-    .aspectRatio(aspectRatio, contentMode: .fit)
-    // The PDF view takes no touches, so a button around it needs a shape to hit.
-    .contentShape(Rectangle())
-  }
-}
-
-// Per-cell sentinel id used by inactive PDF pages so that the
-// `matchedTransitionSource` modifier can be applied unconditionally without
-// every page colliding on the real transition id. The destination only ever
-// looks for the caller's real id, so these sentinels never match anything.
-private struct InactivePageSourceID: Hashable {
-  let index: Int
-}
-
-private struct PDFPagingPreview: View {
-  let document: PDFDocument
-  @Binding var currentPage: Int
-
-  var transitionID: AnyHashable? = nil
-  var transitionNamespace: Namespace.ID? = nil
-  var zoomSource: PageZoomSource? = nil
-  var onTap: (() -> Void)? = nil
-
-  @State private var scrolledPage: Int? = 0
-
-  static let pageInset: CGFloat = 80
-  private static let pageSpacing: CGFloat = 16
-
-  private var pageCount: Int {
-    document.pageCount
-  }
-
-  private func aspectRatio(for pageIndex: Int) -> CGFloat {
-    guard let page = document.page(at: pageIndex) else { return 1.0 }
-    let size = page.bounds(for: .trimBox).size
-    return size.width / size.height
-  }
-
-  private var firstPageAspectRatio: CGFloat {
-    aspectRatio(for: 0)
-  }
-
-  var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      LazyHStack(spacing: Self.pageSpacing) {
-        ForEach(0..<pageCount, id: \.self) { index in
-          let isActive = index == (scrolledPage ?? 0)
-          Button {
-            onTap?()
-          } label: {
-            PDFPageView(
-              document: document,
-              pageIndex: index,
-              aspectRatio: aspectRatio(for: index),
-              zoomSource: zoomSource
-            )
-            .containerRelativeFrame(.horizontal)
-            .aspectRatio(aspectRatio(for: index), contentMode: .fit)
-          }
-          .buttonStyle(.plain)
-          .allowsHitTesting(isActive && onTap != nil)
-          // The matchedTransitionSource modifier is *always* applied — only
-          // the `id` value differs between active and inactive pages. The
-          // outer `if let` is stable across a swipe (transitionID/namespace
-          // are fixed by the parent), so SwiftUI sees the same modifier
-          // chain on every render and the PDFKit view's identity does not
-          // churn when `isActive` flips. Inactive pages register under a
-          // per-cell sentinel id that the destination never looks for, so
-          // matching behaves as if only the active page were registered.
-          .apply { view in
-            if let transitionID, let transitionNamespace {
-              view.backport.matchedTransitionSource(
-                id: isActive
-                  ? transitionID
-                  : AnyHashable(InactivePageSourceID(index: index)),
-                in: transitionNamespace
-              )
-            } else {
-              view
-            }
-          }
-        }
-      }
-      .scrollTargetLayout()
-      .fixedSize(horizontal: false, vertical: true)
-    }
-    .contentMargins(.horizontal, Self.pageInset, for: .scrollContent)
-    .scrollTargetBehavior(.viewAligned)
-    .scrollPosition(id: $scrolledPage, anchor: .center)
-    .scrollClipDisabled()
-    .onChange(of: scrolledPage) { _, newValue in
-      if let newValue {
-        currentPage = newValue
-      }
-    }
-    .onChange(of: currentPage) { _, newValue in
-      if scrolledPage != newValue {
-        scrolledPage = newValue
-      }
-    }
-  }
-}
-
 private struct IntegratedDocumentPreview: View {
   @Environment(DocumentStore.self) private var store
   @Environment(\.displayScale) private var displayScale
@@ -336,7 +203,7 @@ private struct IntegratedDocumentPreview: View {
           currentPage: $currentPage,
           transitionID: transitionID,
           transitionNamespace: transitionNamespace,
-          zoomSource: zoomSource,
+          onMakePage: { zoomSource?.register($0, page: $1) },
           onTap: onTap
         )
         .transition(.opacity)

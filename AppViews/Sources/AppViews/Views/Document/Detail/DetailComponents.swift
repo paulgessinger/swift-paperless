@@ -1,12 +1,11 @@
 //
-//  Support.swift
-//  swift-paperless
+//  DetailComponents.swift
+//  AppViews
 //
 //  Created by Paul Gessinger on 21.02.26.
 //
 
 import AppShared
-import AppViews
 import Common
 import DataModel
 import SwiftUI
@@ -23,7 +22,7 @@ extension Common.SchemeToken where Value == Color {
 
 /// Large list and detail views that never show as popovers. Metadata, notes and
 /// content cover the full screen on compact width; the rest are sheets.
-enum AuxiliarySheet: Identifiable, Hashable {
+public enum AuxiliarySheet: Identifiable, Hashable {
   case metadata
   case notes
   case content
@@ -31,18 +30,18 @@ enum AuxiliarySheet: Identifiable, Hashable {
   case shareLink
   case detailFields
 
-  var id: Self { self }
+  public var id: Self { self }
 }
 
 /// What a zoom transition starts from, named after what it opens.
-enum TransitionID: Hashable {
+public enum TransitionID: Hashable {
   /// The full screen preview.
   case doc
   case editor(DetailField)
   case sheet(AuxiliarySheet)
 }
 
-enum AspectLabel {
+public enum AspectLabel {
   case text(String)
   /// Each on its own line.
   case lines([String])
@@ -50,7 +49,7 @@ enum AspectLabel {
   case `private`
   case invalid
 
-  var displayText: String? {
+  public var displayText: String? {
     switch self {
     case .text(let value): value
     case .lines(let lines): lines.joined(separator: "\n")
@@ -60,15 +59,15 @@ enum AspectLabel {
     }
   }
 
-  var isPrivate: Bool {
+  public var isPrivate: Bool {
     if case .private = self { return true }
     return false
   }
 }
 
-struct EditableAspect: View {
+public struct EditableAspect: View {
   /// What tapping does, shown by the symbol at the trailing edge.
-  enum Accessory {
+  public enum Accessory {
     case edit
     case locked
     /// Opens something other than an editor.
@@ -76,7 +75,7 @@ struct EditableAspect: View {
     /// The value is only shown.
     case none
 
-    var systemImage: String? {
+    public var systemImage: String? {
       switch self {
       case .edit: "pencil"
       case .locked: "lock.fill"
@@ -85,7 +84,7 @@ struct EditableAspect: View {
       }
     }
 
-    var isTappable: Bool {
+    public var isTappable: Bool {
       switch self {
       case .edit, .disclosure: true
       case .locked, .none: false
@@ -94,10 +93,16 @@ struct EditableAspect: View {
   }
 
   /// Something the value refers to, which can be opened without editing it.
-  struct OpenItem: Identifiable {
-    let id: String
-    let title: String
-    let open: () -> Void
+  public struct OpenItem: Identifiable {
+    public let id: String
+    public let title: String
+    public let open: () -> Void
+
+    public init(id: String, title: String, open: @escaping () -> Void) {
+      self.id = id
+      self.title = title
+      self.open = open
+    }
   }
 
   let title: String?
@@ -139,7 +144,7 @@ struct EditableAspect: View {
   @SchemeValue(.editButtonColor)
   private var editButtonColor
 
-  init(
+  public init(
     title: String? = nil,
     label: AspectLabel,
     systemImage: String,
@@ -195,7 +200,7 @@ struct EditableAspect: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     Button {
       action?()
     } label: {
@@ -304,7 +309,7 @@ struct EditableAspect: View {
   }
 }
 
-struct DocumentTagsSection: View {
+public struct DocumentTagsSection: View {
   @SchemeValue(.editButtonColor)
   private var editButtonColor
 
@@ -320,9 +325,20 @@ struct DocumentTagsSection: View {
   let action: (() -> Void)?
   let transitionID: TransitionID?
   let namespace: Namespace.ID?
-  var enabled: Bool = true
+  let enabled: Bool
 
-  var body: some View {
+  public init(
+    tags: [Tag?], action: (() -> Void)?, transitionID: TransitionID?, namespace: Namespace.ID?,
+    enabled: Bool = true
+  ) {
+    self.tags = tags
+    self.action = action
+    self.transitionID = transitionID
+    self.namespace = namespace
+    self.enabled = enabled
+  }
+
+  public var body: some View {
     HStack(alignment: .top) {
       Button {
         action?()
@@ -359,12 +375,23 @@ struct DocumentTagsSection: View {
   }
 }
 
-struct DocumentTitleView: View {
+public struct DocumentTitleView: View {
   let title: String
   let transitionID: TransitionID?
   let namespace: Namespace.ID?
   let action: () -> Void
-  var enabled: Bool = true
+  let enabled: Bool
+
+  public init(
+    title: String, transitionID: TransitionID?, namespace: Namespace.ID?,
+    action: @escaping () -> Void, enabled: Bool = true
+  ) {
+    self.title = title
+    self.transitionID = transitionID
+    self.namespace = namespace
+    self.action = action
+    self.enabled = enabled
+  }
 
   private let lineLimit = 3
 
@@ -389,7 +416,7 @@ struct DocumentTitleView: View {
       .fontWeight(.semibold)
   }
 
-  var body: some View {
+  public var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top, spacing: 8) {
         Button(action: action) {
@@ -486,11 +513,16 @@ struct DocumentTitleView: View {
 
 // MARK: - Suggestions
 
-struct SuggestionPill: View {
+public struct SuggestionPill: View {
   let text: String
   let action: () -> Void
 
-  var body: some View {
+  public init(text: String, action: @escaping () -> Void) {
+    self.text = text
+    self.action = action
+  }
+
+  public var body: some View {
     Button(action: action) {
       Text(text)
         .font(.footnote)
@@ -506,10 +538,14 @@ struct SuggestionPill: View {
   }
 }
 
-struct SuggestionsRow<Content: View>: View {
-  @ViewBuilder let content: () -> Content
+public struct SuggestionsRow<Content: View>: View {
+  let content: () -> Content
 
-  var body: some View {
+  public init(@ViewBuilder content: @escaping () -> Content) {
+    self.content = content
+  }
+
+  public var body: some View {
     Divider()
     CustomSectionRow {
       HFlow {

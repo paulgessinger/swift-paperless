@@ -1,18 +1,21 @@
 //
 //  DocumentTypeEditSheet.swift
-//  swift-paperless
+//  AppViews
 //
 //  Created by Paul Gessinger on 01.04.26.
 //
 
 import AppShared
-import AppViews
 import DataModel
 import Networking
 import SwiftUI
 
-struct DocumentTypeEditSheet: View {
-  @Bindable var viewModel: DocumentDetailModel
+public struct DocumentTypeEditSheet<Editor: DocumentFieldEditor>: View {
+  @Bindable var viewModel: Editor
+
+  public init(viewModel: Editor) {
+    self.viewModel = viewModel
+  }
 
   @Environment(DocumentStore.self) private var store
 
@@ -40,7 +43,7 @@ struct DocumentTypeEditSheet: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     SingleSelectPickerSheet(
       viewModel: viewModel,
       storeKeyPath: \.documentTypes,
