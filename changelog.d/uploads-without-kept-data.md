@@ -1,0 +1,1 @@
+- If you keep no data on your device, documents you add still stay on it until they are uploaded, and finished uploads are cleared the next time you open the app

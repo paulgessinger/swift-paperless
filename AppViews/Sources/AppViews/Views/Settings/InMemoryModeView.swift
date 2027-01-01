@@ -68,7 +68,8 @@ struct InMemoryModeView: View {
             Text(.settings(.inMemoryModeConfirmMessage))
           }
       } footer: {
-        Text(.settings(.inMemoryModeDescription))
+        Text(.settings(.inMemoryModeDescription)) + Text(verbatim: "\n\n")
+          + Text(.settings(.inMemoryModeUploads))
       }
 
       if needsRestart {

@@ -199,11 +199,13 @@ public final class ImportStore: Sendable {
   public static let historyRetention: TimeInterval = 30 * 24 * 3600
 
   /// Deletes the consumed imports that finished longer ago than
-  /// ``historyRetention``.
+  /// ``historyRetention``, or all of them if the user keeps no data on the
+  /// device.
   @discardableResult
   public func pruneHistory() async throws -> [UUID] {
+    let retention = database.keepsCacheInMemory ? 0 : Self.historyRetention
     let pruned = try await database.deleteConsumedPendingImports(
-      finishedBefore: now().addingTimeInterval(-Self.historyRetention))
+      finishedBefore: now().addingTimeInterval(-retention))
     for id in pruned {
       files.remove(importID: id)
     }
