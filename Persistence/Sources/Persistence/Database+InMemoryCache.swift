@@ -8,8 +8,9 @@ import os
 /// cached from the servers.
 ///
 /// Cache tables use the in-memory ``Database/writer``. The configuration tables
-/// (`server`, `default_upload_tag`, `field_selection`) are read, observed and
-/// written through ``Database/configuration``. `server` is also mirrored into
+/// (`server`, `default_upload_tag`, `field_selection`, `pending_import`,
+/// `pending_import_file`) are read, observed and written through
+/// ``Database/configuration``. `server` is also mirrored into
 /// memory, for the cache's foreign keys and queries, so its writes go through
 /// ``Database/writeConnections(_:)``.
 ///

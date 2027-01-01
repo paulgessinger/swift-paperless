@@ -84,6 +84,42 @@ struct DatabaseInMemoryCacheTests {
     }
   }
 
+  @Test("Pending imports stay in the file, shared with other processes, until their server goes")
+  func pendingImportsPersist() async throws {
+    try await withPath { path in
+      let server = UUID()
+      let record = PendingImportRecord(serverId: server, origin: .shareExtension)
+      let pending = PendingImport(
+        record: record,
+        files: [
+          PendingImportFileRecord(
+            importId: record.id, position: 0, originalFilename: "a.pdf", storedName: "a.pdf",
+            byteSize: 1, pageCount: 1, type: "com.adobe.pdf")
+        ])
+      do {
+        let app = try Persistence.Database(path: path, keepsCacheInMemory: true)
+        try app.upsertConnection(connection(server))
+        let shareExtension = try Persistence.Database(path: path, keepsCacheInMemory: true)
+        try await shareExtension.replacePendingImports(inserting: [pending])
+
+        #expect(try await app.pendingImport(id: pending.id)?.files.count == 1)
+        for try await observed in app.observePendingImports() {
+          #expect(observed.map(\.id) == [pending.id])
+          break
+        }
+      }
+
+      for keepsCacheInMemory in [true, false] {
+        let reopened = try Persistence.Database(path: path, keepsCacheInMemory: keepsCacheInMemory)
+        #expect(try await reopened.pendingImports().map(\.id) == [pending.id])
+      }
+
+      let database = try Persistence.Database(path: path, keepsCacheInMemory: true)
+      #expect(try database.deleteConnection(id: server))
+      #expect(try await database.pendingImports().isEmpty)
+    }
+  }
+
   @Test("Cached rows are readable but never reach the file")
   func cacheStaysInMemory() async throws {
     try await withPath { path in
@@ -149,7 +185,10 @@ struct DatabaseInMemoryCacheTests {
         .subtracting(Persistence.Database.dependentTables)
         // Every row cascades from one in `document` or `file`.
         .subtracting(["document_tag", "document_custom_field", "text_index"])
-        .subtracting(["server", "default_upload_tag", "field_selection"])
+        .subtracting([
+          "server", "default_upload_tag", "field_selection", "pending_import",
+          "pending_import_file",
+        ])
     }
     #expect(
       unclassified.isEmpty,
