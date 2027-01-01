@@ -4,14 +4,9 @@ import Observation
 import Persistence
 import os
 
-/// One row of the Activity screen: a pending import, a server task, or an
-/// import together with the task processing it.
+/// One row of the Uploads screen: a pending import, with the server task
+/// processing it once there is one.
 public struct ImportActivityItem: Identifiable, Sendable, Equatable {
-  public enum ID: Hashable, Sendable {
-    case pendingImport(UUID)
-    case serverTask(server: UUID, task: UInt)
-  }
-
   /// Why an item waits for the user.
   public enum Attention: Sendable, Hashable {
     /// Queued for a server that wants a sign-in first.
@@ -26,11 +21,10 @@ public struct ImportActivityItem: Identifiable, Sendable, Equatable {
     case unconfirmed
   }
 
-  public let id: ID
-  public let serverID: UUID
-  public let pending: PendingImport?
-  /// The server's task: the one processing `pending`, or one not started
-  /// from this device.
+  public var id: UUID { pending.id }
+  public var serverID: UUID { pending.record.serverId }
+  public let pending: PendingImport
+  /// The server's task processing the import, while the server lists it.
   public let task: PaperlessTask?
   /// Bytes sent, while this process uploads the import.
   public let progress: ImportUploadEngine.Progress?
@@ -38,12 +32,11 @@ public struct ImportActivityItem: Identifiable, Sendable, Equatable {
 
   /// A draft the Share Extension created and did not finish.
   public var isLeftByShareExtension: Bool {
-    pending?.record.state == .draft && pending?.record.origin == .shareExtension
+    pending.record.state == .draft && pending.record.origin == .shareExtension
   }
 }
 
-/// The pending imports and server tasks, grouped as the Activity screen shows
-/// them.
+/// The pending imports, grouped as the Uploads screen shows them.
 public struct ImportActivitySnapshot: Sendable, Equatable {
   public enum Section: Sendable, CaseIterable {
     /// Being sent, or queued to be: saved first on top.
@@ -72,7 +65,8 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
   }
 
   /// - Parameters:
-  ///   - tasks: each server's unacknowledged tasks, as far as known.
+  ///   - tasks: each server's unacknowledged tasks, as far as known. Those no
+  ///     import of this device started are left out.
   ///   - serversNeedingSignIn: the servers whose credential was rejected.
   ///   - progress: the uploads in flight, by import.
   public init(
@@ -81,14 +75,12 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
     progress: [UUID: ImportUploadEngine.Progress] = [:], now: Date = .now
   ) {
     var sections: [Section: [ImportActivityItem]] = [:]
-    var claimedTasks: Set<UUID> = []
     let tasksByUUID = Dictionary(
       tasks.values.joined().map { ($0.taskId, $0) }, uniquingKeysWith: { first, _ in first })
 
     for pending in imports {
       let record = pending.record
       let task = record.taskUuid.flatMap { tasksByUUID[$0] }
-      if let task { claimedTasks.insert(task.taskId) }
       let section: Section
       var attention: ImportActivityItem.Attention?
       switch record.state {
@@ -120,8 +112,7 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
       }
       sections[section, default: []].append(
         ImportActivityItem(
-          id: .pendingImport(pending.id), serverID: record.serverId, pending: pending, task: task,
-          progress: progress[pending.id], attention: attention))
+          pending: pending, task: task, progress: progress[pending.id], attention: attention))
 
       if PendingImportRecord.State.unsent.contains(record.state) {
         unsentCounts[record.serverId, default: 0] += 1
@@ -130,27 +121,6 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
       case .failed, .rejected: badgeCount += 1
       case .consumed where record.seenAt == nil: badgeCount += 1
       default: break
-      }
-    }
-
-    // Tasks no import of this device started: uploads from elsewhere.
-    for (serverID, serverTasks) in tasks {
-      for task in serverTasks where !claimedTasks.contains(task.taskId) {
-        let section: Section
-        var attention: ImportActivityItem.Attention?
-        switch task.status {
-        case .PENDING, .STARTED, .RETRY:
-          section = .processing
-        case .SUCCESS:
-          section = .recent
-        case .FAILURE, .REVOKED, .UNKNOWN:
-          section = .needsAttention
-          attention = task.duplicateDocumentId.map { .duplicate(of: $0) } ?? .rejected
-        }
-        sections[section, default: []].append(
-          ImportActivityItem(
-            id: .serverTask(server: serverID, task: task.id), serverID: serverID, pending: nil,
-            task: task, progress: nil, attention: attention))
       }
     }
 
@@ -166,9 +136,7 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
   /// was saved, with those being sent ahead of those queued; the others by
   /// the stamp of the state they show.
   private static func sortDate(_ item: ImportActivityItem) -> Date {
-    guard let record = item.pending?.record else {
-      return item.task?.dateDone ?? item.task?.dateCreated ?? .distantPast
-    }
+    let record = item.pending.record
     return switch record.state {
     case .draft: record.createdAt
     case .uploading: .distantPast
@@ -180,7 +148,7 @@ public struct ImportActivitySnapshot: Sendable, Equatable {
   }
 }
 
-/// The observable state behind the Activity screen, its toolbar badge and the
+/// The observable state behind the Uploads screen, its toolbar badge and the
 /// remove-server confirmation.
 ///
 /// The import rows are observed, and so are the servers' needs-auth flags and
