@@ -22,6 +22,9 @@ public final class ImportDraftEditor: DocumentFieldEditor, Identifiable, Hashabl
   public private(set) var pending: PendingImport
   public private(set) var document: ProtoDocument
   public let suggestions = Suggestions()
+  /// The size of the images chosen last, until it is written. The smaller images
+  /// are made before that.
+  var pendingReduction: Bool?
 
   public nonisolated let id: UUID
 

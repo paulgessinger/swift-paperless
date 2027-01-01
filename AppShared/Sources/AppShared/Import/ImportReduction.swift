@@ -43,6 +43,12 @@ extension PendingImport {
 
   /// Whether smaller copies of the import's images are uploaded.
   public var isReduced: Bool { record.metadata.reducesImages && hasImages }
+
+  /// Whether images that are not smaller copies are converted to JPEG for the
+  /// PDF they become.
+  public var convertsImages: Bool {
+    isCombined && files.contains { $0.isImage && UTType($0.type) != .jpeg }
+  }
 }
 
 extension ImportFileStore {

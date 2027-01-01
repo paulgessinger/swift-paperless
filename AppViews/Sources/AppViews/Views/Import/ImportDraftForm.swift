@@ -137,6 +137,7 @@ public struct ImportDraftForm<Header: View>: View {
 
           ImportImageSizeChoice(
             drafts: [editor.pending], files: editor.imports.files,
+            pending: Bindable(editor).pendingReduction,
             setReduced: editor.setReducesImages
           )
           .padding(.top, 4)

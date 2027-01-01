@@ -71,8 +71,13 @@ public struct ImportBulkEditSheet<Header: View>: View {
     if let onClose { onClose() } else { dismiss() }
   }
 
+  /// Smaller images are being made, and the drafts do not know of them yet.
+  private var isPreparing: Bool {
+    editor.pendingReduction != nil || opened?.pendingReduction != nil
+  }
+
   private func run(showsProgress: Bool = true, _ work: @escaping () async throws -> Void) {
-    guard !working else { return }
+    guard !working, !isPreparing else { return }
     working = true
     self.showsProgress = showsProgress
     Task {
@@ -138,7 +143,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
     Binding(
       get: { pendingGrouping ?? editor.isCombined },
       set: { combined in
-        guard !working else { return }
+        guard !working, !isPreparing else { return }
         // The app has the memory, and is where the alert sends the user.
         guard
           !combined || keepForApp == nil
@@ -407,6 +412,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
           }
           .pickerStyle(.segmented)
           .labelsHidden()
+          .disabled(isPreparing)
           .alert(
             Text(String(localized: .imports(.combineTooLargeTitle))),
             isPresented: $showCombineTooLarge
@@ -438,6 +444,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
         Divider()
         ImportImageSizeChoice(
           drafts: editor.drafts, files: editor.queue.store.files,
+          pending: $editor.pendingReduction,
           setReduced: editor.setReducesImages
         )
         .padding(.horizontal, 4)
@@ -494,7 +501,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
   /// in place while going back and forth.
   private var uploadItem: some ToolbarContent {
     ToolbarItem(placement: .confirmationAction) {
-      if showsProgress {
+      if showsProgress || isPreparing {
         ProgressView()
       } else {
         Button(
@@ -570,6 +577,8 @@ public struct ImportBulkEditSheet<Header: View>: View {
         .navigationTitle(Text(position(of: draft)))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { uploadItem }
+        // The list reads the draft again on the way back.
+        .navigationBarBackButtonHidden(isPreparing)
     }
     .onChange(of: opened) { _, opened in
       // Back in the list, which shows what was edited.
@@ -579,6 +588,7 @@ public struct ImportBulkEditSheet<Header: View>: View {
       if !pushed {
         ToolbarItem(placement: .cancellationAction) {
           CancelIconButton(action: close)
+            .disabled(isPreparing)
             // Anchored to the button that opens it.
             .confirmationDialog(
               Text(String(localized: .imports(.closeTitle(editor.drafts.count)))),

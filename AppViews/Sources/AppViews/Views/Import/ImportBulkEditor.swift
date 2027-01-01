@@ -37,6 +37,9 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
   /// What the photos were before they were combined here.
   @ObservationIgnored private var combination: ImportCombination?
   public let suggestions = Suggestions()
+  /// The size of the images chosen last, until it is written. The smaller images
+  /// are made before that.
+  var pendingReduction: Bool?
 
   public var allowsRemovingCreated: Bool { true }
 
@@ -177,8 +180,7 @@ public final class ImportBulkEditor: DocumentFieldEditor, Identifiable {
 
   func setReducesImages(_ value: Bool) async throws {
     try await persist()
-    try await imports.setReducesImages(value, drafts: ids, of: serverID)
-    try await reload()
+    adopt(try await imports.setReducesImages(value, drafts: ids, of: serverID))
   }
 
   /// Makes one document of all the photos, or one of each.

@@ -56,23 +56,11 @@ public enum ImportIntake {
     defer { accessed.forEach { $0.stopAccessingSecurityScopedResource() } }
 
     let sources = urls.map { ImportSource(url: $0) }
-    var metadata = await store.importDefaults()
-    if metadata.reducesImages, !ImportMemory.allows(.reducing, on: urls) {
-      metadata.reducesImages = false
-    }
     Logger.shared.info("Creating drafts from \(urls.count) file(s)")
-    let drafts = try await queue.store.createDrafts(
+    return try await queue.store.createDrafts(
       documents: ImportGrouping.documents(for: sources, combineImages: combineImages),
-      serverID: serverID, origin: origin, sourceApp: sourceApp, metadata: metadata)
-    if metadata.reducesImages {
-      do {
-        try await queue.store.files.reduceImages(of: drafts)
-      } catch {
-        // Tried again for the upload.
-        Logger.shared.error("Could not make smaller images: \(error)")
-      }
-    }
-    return drafts
+      serverID: serverID, origin: origin, sourceApp: sourceApp,
+      metadata: await store.importDefaults())
   }
 
   /// Writes the picked photos to temporary files in their original encoding,

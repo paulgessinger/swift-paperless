@@ -975,6 +975,30 @@
         }
       }
     },
+    "imageSizeCombineTooLargeMessage" : {
+      "comment" : "Message of the alert 'Too large to combine here' in the share sheet, after choosing to upload the original images in one PDF. 'Keep them for later' refers to the button 'Keep for later'. 'Paperless' is the name of the app",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload the smaller images, or keep them for later and choose the size in Paperless."
+          }
+        }
+      }
+    },
+    "imageSizeConvertedFooter" : {
+      "comment" : "Below the 'Image size' choice when images that are not JPEG files are combined into one PDF without making them smaller. %@ is the size of the images before that, such as '18.1 MB'. The PDF's size can differ",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images keep their full resolution and are converted to JPEG for the PDF. They take up about %@ now."
+          }
+        }
+      }
+    },
     "imageSizeLabel" : {
       "comment" : "Header of the choice between uploading images as they are and uploading smaller copies, when adding documents. Also the label of that choice in the details of an upload.",
       "extractionState" : "manual",
@@ -983,6 +1007,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image size"
+          }
+        }
+      }
+    },
+    "imageSizeMixedFooter" : {
+      "comment" : "Below the 'Image size' choice for several documents, while 'Smaller' is set for some of them only and neither option is selected. %1$@ is the size of what is uploaded, %2$@ the size of the original images, such as '18.1 MB'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some documents are set to Smaller and others to Original: about %1$@ in total instead of %2$@. What you choose here applies to all of them."
           }
         }
       }

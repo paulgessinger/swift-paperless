@@ -53,8 +53,11 @@ public struct AddDocumentSheet<Header: View>: View {
     onClose == nil ? nil : { finish() }
   }
 
+  /// The smaller images are being made, and the draft does not know of them yet.
+  private var isPreparing: Bool { session.editor.pendingReduction != nil }
+
   private func save() {
-    guard !saving else { return }
+    guard !saving, !isPreparing else { return }
     saving = true
     Task {
       defer { saving = false }
@@ -111,6 +114,7 @@ public struct AddDocumentSheet<Header: View>: View {
         if !pushed {
           ToolbarItem(placement: .cancellationAction) {
             CancelIconButton(action: close)
+              .disabled(isPreparing)
               // Anchored to the button that opens it.
               .confirmationDialog(
                 Text(String(localized: .imports(.closeTitle(1)))),
@@ -132,7 +136,7 @@ public struct AddDocumentSheet<Header: View>: View {
           }
         }
         ToolbarItem(placement: .confirmationAction) {
-          if saving {
+          if saving || isPreparing {
             ProgressView()
           } else {
             Button(String(localized: .imports(.upload)), action: save)

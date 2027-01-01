@@ -67,7 +67,9 @@ public struct ImportCombination: Sendable {
     var part = parts[index]
     let asn = part.asn
     part.apply(changesFrom: combined, to: metadata)
-    part.reducesImages = metadata.reducesImages
+    if metadata.reducesImages != combined.reducesImages {
+      part.reducesImages = metadata.reducesImages
+    }
     // An archive serial number belongs to one document.
     if index > 0 { part.asn = asn }
     return part
@@ -160,7 +162,7 @@ extension ImportStore {
 
   /// Replaces image drafts by one draft holding all their files, in the order
   /// of `ids`, to be uploaded as one PDF. It takes the first draft's metadata
-  /// and place.
+  /// and place, and smaller images only if all drafts have them.
   ///
   /// Throws ``PendingImportError/unexpectedState(_:_:)`` if one is no longer
   /// a draft, and leaves everything as it was.
@@ -168,9 +170,11 @@ extension ImportStore {
     let drafts = try await imports(ids)
     try Self.checkCombinable(drafts)
     let first = drafts[0].record
+    var metadata = first.metadata
+    metadata.reducesImages = drafts.allSatisfy(\.record.metadata.reducesImages)
     let record = PendingImportRecord(
       serverId: first.serverId, origin: first.origin, sourceApp: first.sourceApp,
-      batchId: first.batchId, batchPosition: first.batchPosition, metadata: first.metadata,
+      batchId: first.batchId, batchPosition: first.batchPosition, metadata: metadata,
       createdAt: first.createdAt)
     let combined = PendingImport(
       record: record, files: try files.adopt(drafts.flatMap(\.files), importID: record.id))

@@ -190,6 +190,25 @@ struct ImportReductionTests {
     #expect(try await harness.record(draft.id).state == .accepted)
   }
 
+  @Test("Drafts of different sizes are combined in the original one and keep theirs when split")
+  func combineMixed() async throws {
+    let harness = try EngineHarness()
+    let fixtures = harness.imports.fixtures
+    let images = try ["a.jpg", "b.jpg"].map {
+      try ImportFixtures.image($0, type: .jpeg, in: fixtures)
+    }
+    var parts = try await drafts(images, reduced: false, in: harness)
+    parts[0].record = try await harness.store.setReducesImages(
+      true, drafts: [parts[0].id], of: harness.server)[0]
+
+    let pdf = try await harness.store.combine(parts.map(\.id))
+    #expect(!pdf.isReduced)
+    let split = try await harness.store.split(
+      pdf.id, restoring: ImportCombination(of: parts, as: pdf))
+
+    #expect(split.map(\.isReduced) == [true, false])
+  }
+
   @Test("Splitting keeps the smaller copies and the choice made while combined")
   func split() async throws {
     let harness = try EngineHarness()
