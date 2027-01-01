@@ -78,6 +78,8 @@ private struct UploadsList: View {
 
   @State private var selection = Set<ImportActivityItem.ID>()
   @State private var editMode: EditMode = .inactive
+  /// The server whose sign-in sheet is open.
+  @State private var reauth: StoredConnection?
   /// The drafts whose discarding waits for a confirmation.
   @State private var discardedGroup: ImportDraftGroup?
 
@@ -86,7 +88,8 @@ private struct UploadsList: View {
   }
 
   private var isEmpty: Bool {
-    ImportActivitySnapshot.Section.displayOrder.allSatisfy { items(in: $0).isEmpty }
+    awaitingSignIn.isEmpty
+      && ImportActivitySnapshot.Section.displayOrder.allSatisfy { items(in: $0).isEmpty }
   }
 
   /// The drafts that can be edited here: the edit sheets offer the active
@@ -287,12 +290,74 @@ private struct UploadsList: View {
     }
   }
 
+  /// The imports queued for a server whose credential was rejected. They
+  /// wait rather than fail, so they are listed apart from what needs a retry.
+  private var awaitingSignIn: [ImportActivityItem] {
+    snapshot[.needsAttention].filter { $0.attention == .signIn }
+  }
+
   private func items(in section: ImportActivitySnapshot.Section) -> [ImportActivityItem] {
-    section == .drafts ? drafts : snapshot[section]
+    switch section {
+    case .needsAttention: snapshot[section].filter { $0.attention != .signIn }
+    case .drafts: drafts
+    default: snapshot[section]
+    }
+  }
+
+  private func signInBanner(_ connection: StoredConnection, count: Int) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Label {
+        Text(.imports(.statusSignIn))
+          .fontWeight(.semibold)
+      } icon: {
+        Image(systemName: "lock.trianglebadge.exclamationmark")
+          .foregroundStyle(.orange)
+      }
+      // A plain string: as a resource, the server's user@host becomes a mail link.
+      Text(String(localized: .imports(.signInBannerMessage(count, connection.label))))
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+      Button {
+        reauth = connection
+      } label: {
+        Text(.imports(.signInAction))
+          .fontWeight(.semibold)
+          .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(.orange)
+    }
+    .padding(.vertical, 4)
+  }
+
+  @ViewBuilder
+  private var signInSections: some View {
+    let waiting = awaitingSignIn
+    if !waiting.isEmpty {
+      let servers = Dictionary(grouping: waiting, by: \.serverID)
+      Section {
+        ForEach(servers.keys.sorted(), id: \.self) { serverID in
+          if let connection = connectionManager.connections[serverID] {
+            signInBanner(connection, count: servers[serverID]?.count ?? 0)
+          }
+        }
+      }
+      Section {
+        ForEach(waiting) { item in
+          row(item)
+        }
+      } header: {
+        Text(.imports(.sectionWaiting(waiting.count)))
+      } footer: {
+        Text(.imports(.signInWaitingFooter))
+      }
+    }
   }
 
   private var list: some View {
     List(selection: $selection) {
+      signInSections
+
       ForEach(ImportActivitySnapshot.Section.displayOrder, id: \.self) { section in
         let items = items(in: section)
         if !items.isEmpty {
@@ -353,6 +418,9 @@ private struct UploadsList: View {
     }
     .animation(.default, value: snapshot)
     .animation(.default, value: editMode)
+    .sheet(item: $reauth) { stored in
+      ReauthSheet(stored: stored)
+    }
     .environment(\.editMode, $editMode)
 
     // Opening the list is what clears finished imports from the badge.

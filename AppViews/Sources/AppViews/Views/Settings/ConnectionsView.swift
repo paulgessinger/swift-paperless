@@ -110,9 +110,23 @@ public struct ConnectionsView: View {
   @State private var showExtraHeader = false
 
   @Environment(DocumentStore.self) private var store
+  @Environment(ImportActivityModel.self) private var activity: ImportActivityModel?
 
-  public init(connectionManager: ConnectionManager, showLoginSheet: Binding<Bool>) {
+  /// Shows the pending imports, for a look before they go with their server.
+  let reviewImports: (() -> Void)?
+
+  /// The active server's imports that exist only on this device.
+  private var unsentImports: Int {
+    guard let id = connectionManager.activeConnectionId else { return 0 }
+    return activity?.unsentCount(serverID: id) ?? 0
+  }
+
+  public init(
+    connectionManager: ConnectionManager, showLoginSheet: Binding<Bool>,
+    reviewImports: (() -> Void)? = nil
+  ) {
     self.connectionManager = connectionManager
+    self.reviewImports = reviewImports
     _extraHeaders = State(initialValue: connectionManager.storedConnection?.extraHeaders ?? [])
     _showLoginSheet = showLoginSheet
   }
@@ -240,13 +254,31 @@ public struct ConnectionsView: View {
         .bold()
 
         .confirmationDialog(
-          String(localized: .app(.confirmationPromptTitle)), isPresented: $logoutRequested,
-          titleVisibility: .visible
+          unsentImports > 0
+            ? String(localized: .imports(.removeServerTitle(stored.label)))
+            : String(localized: .app(.confirmationPromptTitle)),
+          isPresented: $logoutRequested, titleVisibility: .visible
         ) {
-          Button(String(localized: .app(.logout)), role: .destructive) {
-            connectionManager.logout(animated: false)
+          if unsentImports > 0 {
+            Button(
+              String(localized: .imports(.removeServerConfirm(unsentImports))),
+              role: .destructive
+            ) {
+              connectionManager.logout(animated: false)
+            }
+            if let reviewImports {
+              Button(String(localized: .imports(.removeServerReview)), action: reviewImports)
+            }
+          } else {
+            Button(String(localized: .app(.logout)), role: .destructive) {
+              connectionManager.logout(animated: false)
+            }
           }
           Button(String(localized: .app(.cancel)), role: .cancel) {}
+        } message: {
+          if unsentImports > 0 {
+            Text(String(localized: .imports(.removeServerMessage(unsentImports))))
+          }
         }
       }
     } header: {
