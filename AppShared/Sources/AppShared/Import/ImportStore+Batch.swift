@@ -6,16 +6,20 @@ public enum ImportBatchError: Error, Equatable {
   /// Fewer imports or files than the operation needs.
   case nothingToDo
   case differentServers
-  /// Only images can be combined into one document.
+  /// Only images can be combined into one document, each of them one page.
   case notImages
 }
 
 /// How a selection of files becomes documents.
 public enum ImportGrouping {
   /// Whether the choice between one PDF and separate documents exists: more
-  /// than one file, and all of them images.
+  /// than one file, and all of them images of one page.
   public static func canCombine(_ sources: [ImportSource]) -> Bool {
-    sources.count > 1 && sources.allSatisfy { type(of: $0)?.conforms(to: .image) == true }
+    sources.count > 1
+      && sources.allSatisfy { source in
+        guard let type = type(of: source), type.conforms(to: .image) else { return false }
+        return ImportFileStore.pageCount(of: source.url, type: type) == 1
+      }
   }
 
   /// The documents for `sources`, as ``ImportStore/createDrafts`` takes them.
@@ -118,7 +122,7 @@ extension ImportStore {
   }
 
   /// Whether the drafts can become one document: same server, more than one
-  /// file between them, all images.
+  /// file between them, all images of one page.
   public static func canCombine(_ drafts: [PendingImport]) -> Bool {
     (try? checkCombinable(drafts)) != nil
   }
@@ -127,9 +131,11 @@ extension ImportStore {
     let files = drafts.flatMap(\.files)
     guard files.count > 1 else { throw .nothingToDo }
     guard Set(drafts.map(\.record.serverId)).count == 1 else { throw .differentServers }
-    guard files.allSatisfy({ UTType($0.type)?.conforms(to: .image) == true }) else {
-      throw .notImages
-    }
+    guard
+      files.allSatisfy({
+        UTType($0.type)?.conforms(to: .image) == true && $0.pageCount ?? 1 == 1
+      })
+    else { throw .notImages }
   }
 
   /// Replaces image drafts by one draft holding all their files, in the order

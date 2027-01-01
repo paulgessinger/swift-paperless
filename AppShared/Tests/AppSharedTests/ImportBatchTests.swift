@@ -27,6 +27,25 @@ struct ImportBatchTests {
     #expect(ImportGrouping.documents(for: mixed, combineImages: true).map(\.count) == [1, 1, 1])
   }
 
+  @Test("An image of several pages stays a document of its own")
+  func multipageImage() async throws {
+    let harness = try ImportHarness()
+    let sources =
+      try images(harness, "a.jpg") + [
+        ImportSource(url: try ImportFixtures.tiff("b.tiff", pages: 3, in: harness.fixtures))
+      ]
+    #expect(!ImportGrouping.canCombine(sources))
+
+    let drafts = try await harness.store.createDrafts(
+      documents: ImportGrouping.documents(for: sources, combineImages: true),
+      serverID: harness.server, origin: .app)
+    #expect(drafts.map(\.pageCount) == [1, 3])
+    #expect(!ImportStore.canCombine(drafts))
+    await #expect(throws: ImportBatchError.notImages) {
+      try await harness.store.combine(drafts.map(\.id))
+    }
+  }
+
   @Test("A share creates its drafts at once, with shared metadata and a title each")
   func sharedMetadata() async throws {
     let harness = try ImportHarness()

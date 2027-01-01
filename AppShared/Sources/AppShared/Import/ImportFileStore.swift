@@ -1,6 +1,7 @@
 import Common
 import CoreGraphics
 import Foundation
+import ImageIO
 import Persistence
 import UniformTypeIdentifiers
 import os
@@ -232,10 +233,14 @@ public struct ImportFileStore: Sendable {
     try FileManager.default.moveItem(at: staged, to: directory(for: importID))
   }
 
-  /// Pages of a PDF, one for an image, unknown for anything else.
-  private static func pageCount(of url: URL, type: UTType) -> Int? {
+  /// Pages of a PDF or a TIFF, one for any other image, unknown for anything
+  /// else.
+  static func pageCount(of url: URL, type: UTType) -> Int? {
     if type.conforms(to: .pdf) {
       return CGPDFDocument(url as CFURL)?.numberOfPages
+    }
+    if type.conforms(to: .tiff), let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+      return max(1, CGImageSourceGetCount(source))
     }
     return type.conforms(to: .image) ? 1 : nil
   }

@@ -53,6 +53,18 @@ enum ImportFixtures {
     return url
   }
 
+  static func tiff(_ name: String, pages: Int, in directory: URL) throws -> URL {
+    let page = try image("\(UUID().uuidString).jpg", type: .jpeg, in: directory)
+    let source = try #require(CGImageSourceCreateWithURL(page as CFURL, nil))
+    let url = directory.appendingPathComponent(name)
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(
+        url as CFURL, UTType.tiff.identifier as CFString, pages, nil))
+    for _ in 0..<pages { CGImageDestinationAddImageFromSource(destination, source, 0, nil) }
+    try #require(CGImageDestinationFinalize(destination))
+    return url
+  }
+
   static func pdf(_ name: String, pages: Int, in directory: URL) throws -> URL {
     let url = directory.appendingPathComponent(name)
     var box = CGRect(x: 0, y: 0, width: 100, height: 100)
